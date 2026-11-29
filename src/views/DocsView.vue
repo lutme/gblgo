@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { NDrawer, NDrawerContent } from 'naive-ui'
 import { Icon } from '@iconify/vue'
@@ -11,6 +11,7 @@ import { bindCopyButtons, renderDoc, type TocItem } from '@/lib/markdown'
 
 const props = defineProps<{ section: string }>()
 const route = useRoute()
+const router = useRouter()
 const { t, locale } = useI18n()
 
 const html = ref('')
@@ -59,6 +60,16 @@ async function load() {
 
 function onNavigate() {
   mobileNav.value = false
+}
+
+function onContentClick(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const target = event.target instanceof Element ? event.target.closest('a') : null
+  if (!target || target.target === '_blank') return
+  const href = target.getAttribute('href')
+  if (!href?.startsWith('/') || href.startsWith('//')) return
+  event.preventDefault()
+  router.push(href)
 }
 
 watch(
@@ -118,7 +129,7 @@ onBeforeUnmount(() => {
         </div>
 
         <template v-else>
-          <div ref="contentRef" class="doc-body" v-html="html"></div>
+          <div ref="contentRef" class="doc-body" v-html="html" @click="onContentClick"></div>
 
           <nav class="docs-pager">
             <router-link v-if="adjacent.prev" :to="`/docs/${adjacent.prev.slug}`" class="pager-card glass-card prev">

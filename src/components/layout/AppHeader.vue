@@ -39,13 +39,12 @@ function scrollToSection(id: string) {
 
 function goAnchor(id: string) {
   store.mobileNavOpen = false
+  const hash = `#${id}`
   if (isHome.value) {
-    // 旧版跨页锚点在 hash 路由下留下 #/#xxx 残参；先清掉再滚
-    if (route.hash) router.replace({ name: 'home' }).then(() => setTimeout(() => scrollToSection(id), 60))
-    else scrollToSection(id)
+    if (route.hash === hash) scrollToSection(id)
+    else router.replace({ name: 'home', hash })
   } else {
-    store.pendingAnchor = id
-    router.push({ name: 'home' })
+    router.push({ name: 'home', hash })
   }
 }
 

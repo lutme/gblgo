@@ -9,7 +9,5 @@ export const useAppStore = defineStore('app', () => {
 
   const mobileNavOpen = ref(false)
 
-  const pendingAnchor = ref('')
-
-  return { locale, mobileNavOpen, pendingAnchor }
+  return { locale, mobileNavOpen }
 })
