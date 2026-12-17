@@ -10,7 +10,11 @@ export interface DocSection {
 export const docSections: DocSection[] = [
   { slug: 'introduction', group: 'start', title: { 'zh-CN': '简介', 'en-US': 'Introduction' } },
   { slug: 'getting-started', group: 'start', title: { 'zh-CN': '快速上手', 'en-US': 'Getting Started' } },
+  { slug: 'annotations', group: 'start', title: { 'zh-CN': '注解路由与扫描', 'en-US': 'Annotated Routes & Scanning' } },
+  { slug: 'cli', group: 'start', title: { 'zh-CN': 'CLI 与 IDE 集成', 'en-US': 'CLI & IDE Integration' } },
   { slug: 'handlers', group: 'core', title: { 'zh-CN': 'Handler 与参数装配', 'en-US': 'Handlers & Binding' } },
+  { slug: 'json-binding', group: 'core', title: { 'zh-CN': 'JSON 参数绑定', 'en-US': 'JSON Binding' } },
+  { slug: 'form-binding', group: 'core', title: { 'zh-CN': 'Query 与表单绑定', 'en-US': 'Query & Form Binding' } },
   { slug: 'response-writer', group: 'core', title: { 'zh-CN': 'ResponseWriter 进阶', 'en-US': 'ResponseWriter Control' } },
   { slug: 'routing', group: 'core', title: { 'zh-CN': '路由', 'en-US': 'Routing' } },
   { slug: 'groups', group: 'core', title: { 'zh-CN': '路由分组', 'en-US': 'Route Groups' } },

@@ -1,89 +1,148 @@
 # Deployment & Builds
 
-Binding by name is GBL's core feel and the only point strongly tied to how you build. The good news: **ordinary production builds work out of the box** — no wrapper command, nothing to install, no code generation, no extra build step.
+Keep DWARF in production builds and run the resulting standalone binary. Manual and annotated routes use different build entry points, but neither needs the CLI, generator, or source at runtime.
 
-## Two-level parameter-name recovery
+## Choose the correct build entry point
 
-Go reflection keeps parameter types, not parameter names. At startup GBL recovers parameter names from two independent sources, tried in order, matched by the function's **source position** (`<file>:<line>`, the position key the runtime reports):
+Use Go **1.27 or later** and a suitable `github.com/gblgo/gbl` module dependency.
 
-1. **the handler's own source file (on disk)** — the development path: `go run`, or a plain `go build` executed next to the source tree. When both sources exist, disk wins, so stale DWARF baked into an older binary never shadows your just-edited source;
-2. **the binary's own DWARF debug info** — the sourceless production path: multi-stage images, bare-binary distribution. The compiler emits DWARF by default, and `-trimpath` only rewrites the recorded source paths — **it does not strip DWARF**.
+| Registration style | Build with | Why |
+|---|---|---|
+| Only manual `gbl.Get` / `Post` / group calls | Ordinary `go build` | No annotation discovery needed |
+| Includes `@Get` and other annotations | GBL CLI `build` | Plain go build does not turn comments into registrations |
+| Both styles | GBL CLI `build` | Manual calls still work; CLI adds annotated registrations |
 
-Position keys resolve closures and function literals too, and are immune to the merging/renaming of identical literals introduced in Go 1.27.
-
-## Production builds: just build
+These are **independent alternatives**, run from the application's main package directory using package target `.`, not individual `main.go` files:
 
 ```bash
-# -trimpath does not affect name recovery; no generated files in the image, no extra tools
-go build -trimpath -o app ./cmd/api
+# Manual routes only
+go build -trimpath -ldflags="-s=false -w=false" -o app .
+
+# Annotated routes, without installing a shortcut
+go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s=false -w=false" -o app .
 ```
 
-Ship this binary into a container and run it without source: `func(id string)` still binds by name. Your project, repository and final image contain **no generated files** and require **no extra tools**.
+`-s=false -w=false` explicitly retains symbols and DWARF. Also inspect CI `GOFLAGS` for additional debug-stripping settings. On Windows, use output name `app.exe` and start it with `./app.exe` or PowerShell's `.\app.exe`; on Unix use `./app`.
 
-## The only caveat: `-ldflags "-w"` / `"-s"`
+The CLI generates temporary Go source and an overlay outside your project. They participate in the build without editing application `.go` files. The binary already contains route registrations and does not scan annotations again at runtime. See [CLI](/docs/cli) and [Annotations](/docs/annotations).
 
-These two linker flags strip debug information — `-w` disables DWARF, `-s` omits the symbol table and debug info. In a binary built with them (and with no source on disk), GBL cannot read the parameter names, so handlers that bind by name **abort startup outright** (fail-fast: logged, then panic) instead of silently binding to nothing:
+## Parameter-name recovery: DWARF first
 
-```text
-gbl: handler for GET /user/:id binds parameters by name, but the parameter
-names are unavailable at runtime: no source on disk and no DWARF debug info
-in the binary. The binary was likely built with `-ldflags "-w"` or `"-s"`,
-which strip DWARF; rebuild without them so gbl can read the names from the
-binary, or bind through a struct / *struct parameter whose field names come
-from reflection
-```
+Go reflection preserves parameter types, not parameter names. GBL checks each handler's executable metadata at startup, **preferring usable DWARF**, then considering restricted local-source fallback if names are missing.
 
-Before stripping, think about what these two flags still buy you today: panic stacks and `pprof` symbolization come from a call table the flags never touch, and "hiding internals" is an illusion — function names and type strings stay in the binary regardless. All that remains is roughly a 30% size cut: a long-running service rarely haggles over a few megabytes, and the cost lands squarely on handlers that bind by name. A GBL app's build script has no reason to carry these flags.
+| Source | Rules |
+|---|---|
+| Executable DWARF | Preferred; conflicting entries or input-count mismatches are not overwritten by source guesses |
+| Local source | Only go test and recognized go run executable layouts; requires the handler's absolute `.go` path and a uniquely matching signature |
+| Ordinary deployed go build binary | Having source nearby does not enable fallback; retain DWARF |
 
-If your deployment environment truly cannot ship debug info, two ways out:
+Fallback also rejects overly recent files, files changed during parsing, ambiguous source positions, and mismatched signatures. Do not edit handler source between compilation and startup. This is not “AST first, DWARF second,” nor a universal source scanner for arbitrary build tools.
 
-- **drop `-w` / `-s`** and keep DWARF — the recommended fix; the size increase is usually acceptable;
-- **bind through a `struct` / `*struct` parameter** — field names come from reflection, not DWARF, and survive any build flag:
+### trimpath, stripping, and overlays
+
+| Build setting | Effect |
+|---|---|
+| `-trimpath` | Does not itself strip DWARF; DWARF remains usable, but absolute-source-path fallback is unavailable |
+| `-ldflags=-w` | Disables DWARF |
+| `-ldflags=-s` | Omits symbol/debug information, normally also removing DWARF |
+| Active `-overlay` in `GOFLAGS` | Disk files may differ from compiler inputs; local fallback rejects this while DWARF still takes precedence |
+| Command-line overlay | Runtime cannot reliably verify disk source matches the build overlay; retain DWARF |
+| GBL CLI overlay | Also retain DWARF, especially with trimpath or debugger workflows |
+
+A successful local go run does not prove a sourceless deployment will work. Start and inspect **the final artifact** in an isolated deployment environment. Do not blindly copy `-s -w` size-reduction templates.
+
+## Which bindings require names?
+
+| Handler inputs | Name dependency |
+|---|---|
+| Ordinary business parameters such as `func(id string)` | Name-based path / query binding requires parameter names |
+| Multiple JSON business parameters | Top-level members are split by parameter name |
+| One `struct` / `*struct` business parameter | Field names come from reflection; whole-body JSON normally does not require the variable name |
+| Only Context / ResponseWriter / SSEWriter collaborators | Injection does not use business names; raw `*http.Request` is unsupported |
+
+A single struct reduces **binding-name** dependency, not all constraints on stripped builds or handler forms. Handler identity is still validated. Runtime-name collisions with method-expression identities may require DWARF's first-input type identity to distinguish them.
+
+### Complete self-describing request example
 
 ```go
-// Depends on parameter names: needs source or DWARF
-gbl.Get("/search", func(keyword string, limit int) string { ... })
+package main
 
-// Self-describing: works under any build flag
+import (
+    "fmt"
+
+    "github.com/gblgo/gbl"
+)
+
 type SearchQuery struct {
     Keyword string
     Limit   int
 }
-gbl.Get("/search", func(q SearchQuery) string { ... })
+
+func search(q SearchQuery) string {
+    return fmt.Sprintf("keyword=%s limit=%d", q.Keyword, q.Limit)
+}
+
+func main() {
+    gbl.Get("/search", search)
+    gbl.Run()
+}
 ```
 
-> Note: with multiple business parameters, the JSON body is split into top-level members keyed by parameter name — still name-dependent; a lone struct parameter decodes the whole body and is fully self-describing.
+This program can use ordinary go build; retaining DWARF is still recommended. If stripping is mandatory, validate all actual handler identities and binding paths at startup instead of assuming conversion to structs completes the migration. See [Handlers](/docs/handlers).
 
-## Unaffected cases
+## TLS and runtime configuration
 
-- **a lone struct / pointer-to-struct parameter**: field names come from reflection — fine under any build;
-- handlers declaring only injected parameters (`*Context`, `*http.Request`, `http.ResponseWriter`, upload files): never name-dependent;
-- when names are unrecoverable but the handler needs none: startup proceeds, falling back to positional placeholders silently (a self-describing binding is name-independent, so a per-handler warning would be noise).
-
-## TLS
-
-Set both `CertFile` and `KeyFile` in `Configure` to enable HTTPS:
+Configuration fragment inside `main`, requiring a `time` import. Do not execute it alongside another SetConfig call:
 
 ```go
-gbl.Configure(func(c *gbl.Config) {
-    c.Port     = "443"
-    c.CertFile = "/etc/tls/server.crt"
-    c.KeyFile  = "/etc/tls/server.key"
+gbl.SetConfig(&gbl.Config{
+    Port:              "8443",
+    CertFile:          "/etc/tls/server.crt",
+    KeyFile:           "/etc/tls/server.key",
+    ReadTimeout:       10 * time.Second,
+    ReadHeaderTimeout: 5 * time.Second,
+    WriteTimeout:      10 * time.Second,
+    IdleTimeout:       time.Minute,
 })
 ```
 
-One of the two enables nothing. Certificate paths resolve against the **working directory at process start**, not the executable's directory; use absolute paths in containers.
+Certificate/key paths must both be nonempty or both empty. Supplying only one is invalid. Relative paths use the working directory. Materials are loaded at startup, without automatic reload. Plan permissions, working directory, and restart policy for mounted certificates.
 
-## Container checklist
+SetConfig replaces everything: supplying only Port zeros all timeouts rather than retaining defaults. Your application resolves environment variables, ConfigMaps, or files, validates them, and calls SetConfig once. The kernel does not automatically read a port environment variable. See [Configuration](/docs/configuration).
 
-- **Signals**: `Run` ships SIGTERM graceful shutdown (5-second window); set Kubernetes `terminationGracePeriodSeconds` ≥ 10;
-- **Ports**: `Configure`'s `Port` or the default 9801, aligned with the Service/container port;
-- **Logging**: console-only by default; collectors scrape stdout; for files point `SetLogger` at a mounted path (see [Logging](/docs/logging));
-- **Configuration**: the kernel reads no configuration file — parse env vars/ConfigMaps in your own code, then call `Configure`;
-- **Builds**: no `-ldflags "-w"/"-s"` (or switch name-dependent endpoints to struct binding); **source does not need to ship in the image**.
+## Multi-stage container example
 
-## Version display
+This Dockerfile assumes an **annotated application whose main package is the module root and which can disable cgo**. Register `/health` manually or with an annotation in the application first.
 
-The banner's `version` comes from `debug.ReadBuildInfo()`: compiled into your app as a tagged dependency it shows the gbl version your `go.mod` requires; `go run` / a local replace build shows `(devel)`. No version constant to maintain in code.
+```dockerfile
+FROM golang:1.27 AS build
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s=false -w=false" -o /out/app .
 
-Next: [Performance](/docs/performance).
+FROM scratch
+COPY --from=build /out/app /app
+EXPOSE 9801
+ENTRYPOINT ["/app"]
+```
+
+For manual-only routes, replace RUN with `CGO_ENABLED=0 go build -trimpath -ldflags="-s=false -w=false" -o /out/app .`. Both run the final binary directly; source and overlay need not enter the runtime image.
+
+`scratch` is not universal: HTTPS clients, time zones, cgo libraries, file logging, or temporary files require appropriate CA/data/libraries/writable mounts, or a suitable minimal runtime image. This bare image also cannot guarantee writable emergency Logger diagnostic files.
+
+## Production checklist
+
+| Concern | Verify |
+|---|---|
+| Port | Default 9801 or SetConfig.Port matches container, Service, and proxy; default wildcard binding is not changed by the banner displaying localhost |
+| Health | Use an actual registered HTTP endpoint, not only startup logs |
+| Signals | Run the binary directly in exec form; Unix SIGINT / SIGTERM use five seconds, so the orchestrator must allow more plus cleanup margin |
+| Windows services | Invoke Shutdown from service-control hooks rather than relying on SIGTERM |
+| Long connections | SSE is canceled when draining begins; Hijack closes after successful shutdown; explicit timeouts require application retry/forced-exit policy |
+| Logs | Collect default **stderr**; recognize custom Logger startup WARN / ERROR probes as tests |
+| Emergency diagnostics | A custom Logger panic attempts executable-directory or system-temp files, then stderr, and exits with status 1 |
+| Sizes and proxy | Align total-body/per-file caps, proxy limits, and multipart memory thresholds |
+| CORS / gzip | CORS is not authorization; compression only transforms eligible staged responses, not SSE streams |
+| Artifact validation | Test final-binary startup, routes, TLS, binding, and shutdown; CLI annotation registration happens at build time only |
+
+Related: [Lifecycle](/docs/lifecycle), [Logging](/docs/logging), [CORS](/docs/cors), [Compression](/docs/compression), and [CLI](/docs/cli).

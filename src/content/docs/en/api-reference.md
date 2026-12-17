@@ -1,155 +1,247 @@
 # API Reference
 
-A quick lookup of every exported symbol in GBL. Each symbol's details and examples live in the linked chapter.
+This page lists the current public interfaces of `github.com/gblgo/gbl`. The internal engine, binders, routing trees, writer implementations, and CLI internal packages are not application APIs. Go 1.27+ is required.
 
-## Route registration
+## Routing and groups
 
-| Symbol | Signature | Description |
-|---|---|---|
-| `Get` | `func Get(path string, fn any)` | register GET; no body read |
-| `Head` | `func Head(path string, fn any)` | register HEAD; borrows GET when unregistered |
-| `Post` | `func Post(path string, fn any)` | register POST; reads body per Content-Type |
-| `Put` | `func Put(path string, fn any)` | register PUT; reads body |
-| `Patch` | `func Patch(path string, fn any)` | register PATCH; reads body |
-| `Delete` | `func Delete(path string, fn any)` | register DELETE; no body read |
-| `Options` | `func Options(path string, fn any)` | register OPTIONS; automatic 204 + Allow when unregistered |
-| `Group` | `func Group(prefix string) RouteGroup` | create a group with a prefix and scoped middleware |
+```go
+func Get(path string, fn any)
+func Head(path string, fn any)
+func Post(path string, fn any)
+func Put(path string, fn any)
+func Patch(path string, fn any)
+func Delete(path string, fn any)
+func Options(path string, fn any)
+func Group(group string) RouteGroup
+```
 
-See [Routing](/docs/routing), [Route Groups](/docs/groups).
+`any` is the static registration argument type, not permission to pass arbitrary values or signatures. Handlers undergo identity, input, and return checks.
 
-## Engine & lifecycle
+```go
+type RouteGroup interface {
+    GroupUse(...HandlerFunc) RouteGroup
+    Get(string, any) RouteGroup
+    Head(string, any) RouteGroup
+    Post(string, any) RouteGroup
+    Put(string, any) RouteGroup
+    Patch(string, any) RouteGroup
+    Delete(string, any) RouteGroup
+    Options(string, any) RouteGroup
+}
+```
 
-| Symbol | Signature | Description |
-|---|---|---|
-| `Run` | `func Run()` | start the single engine and block; signal-driven graceful shutdown; the engine serves once — a second Run panics |
-| `Shutdown` | `func Shutdown(ctx context.Context) error` | cancels SSE, closes the listener and drains requests; success closes tracked hijacked connections; timeout preserves remaining connections and can be retried; before Run returns `http.ErrServerClosed` |
-| `Use` | `func Use(middleware ...HandlerFunc)` | append global middleware (register before Run) |
+Group methods return the same handle. Global and group middleware freeze at `Run()`; `GroupUse` affects all routes registered earlier or later through that object. There is no public `Any`, `New`, `Reset`, `Static`, or nested `RouteGroup.Group`.
 
-> **The engine is read-only after Run.** Every assembling API — route registration, `Use` / `GroupUse`, `SetLogger`, `Configure`, `SetCorsConfig`, `RegisterPanicProcessor`, `SetMax*` — must be called **before** `Run`; calling one afterward panics with an explicit *"must be called before Run"* message instead of being silently swallowed.
+See [Routing](/docs/routing) and [Route Groups](/docs/groups).
 
-See [Lifecycle](/docs/lifecycle), [Middleware](/docs/middleware).
+## Middleware and lifecycle
 
-## Context
+```go
+type HandlerFunc func(c *Context)
 
-| Symbol | Description |
-|---|---|
-| `Context` | request context struct; exported field `Request *http.Request`; pooled, never hold across requests |
-| `Context.Next` | execute the rest of the chain |
-| `Context.Abort` / `Aborted` | abort the chain / query whether aborted |
-| `Context.AbortWithStatusString` / `AbortWithStatusJSON` | reject with plain text / JSON and abort |
-| `Context.PathParam` | read a path parameter by name (for middleware) |
-| `Context.Set` / `Get[T]` / `Value[T]` | request-scoped key/value; generic typed reads |
-| `Context.Result` / `IsWritten` / `StatusCode` / `Size` | response-phase observation |
-| `HandlerFunc` | `type HandlerFunc func(c *Context)`, the middleware type |
-| `RouteGroup` | group interface: GroupUse + all verbs, each returning itself for chaining |
+func Use(middleware ...HandlerFunc)
+func Run()
+func Shutdown(ctx context.Context) error
+```
 
-See [Context](/docs/context).
+| API | Contract |
+| --- | --- |
+| `Use` | Appends global middleware; a batch containing nil fails |
+| `Run` | Starts the only engine and blocks; only its first claim is allowed, even if startup fails |
+| `Shutdown` | May run in another goroutine; waits for publication during startup; before startup returns `http.ErrServerClosed`; failed drains can retry, successful repeats are no-ops |
 
-## Response control
+Routes, group creation, middleware, and setters must precede the first `Run()` claim. Signal-triggered shutdown has a five-second window; explicit `Shutdown` uses the caller's context.
 
-| Symbol/capability | Description |
-|---|---|
-| `http.ResponseWriter` parameter | injects the wrapped writer for status codes, direct bodies, Flush, Hijack and Push |
-| `http.NewResponseController` | recommended for Flush, Hijack, read/write deadlines and full-duplex control; unsupported capabilities return `http.ErrNotSupported` |
-| `Unwrap() http.ResponseWriter` | the wrapper's forwarding entry point for `ResponseController` to reach underlying capabilities |
-| `http.Flusher` / `http.Hijacker` / `http.Pusher` | assert the standard interfaces; actual support depends on the underlying writer |
+See [Middleware](/docs/middleware) and [Server Lifecycle](/docs/lifecycle).
 
-The wrapper type itself is unexported, but the injected value satisfies these standard interfaces. See [ResponseWriter Control](/docs/response-writer).
+## Context: all public methods
 
-## Request-scoped values
+Context has no exported request or writer fields. It is pooled, must not be retained across requests, and normally belongs to the request goroutine.
 
-| Symbol | Signature | Description |
-|---|---|---|
-| `Context.Get[T]` | `func (c *Context) Get[T any](key string) (T, bool)` | generic-method typed read; missing/wrong type → zero value + false; nil-safe; explicit nil reads as `(nil, true)` through `Get[any]` |
-| `Context.Value[T]` | `func (c *Context) Value[T any](key string) T` | same, returning the value only |
+### Request information
 
-Since Go 1.27 methods may carry type parameters — the former package-level `Value` / `MustValue` helpers are removed.
+| Signature | Meaning |
+| --- | --- |
+| `Method() string` | Current HTTP method; HEAD fallback still reports HEAD |
+| `Path() string` | Normalized request path, not the registration pattern |
+| `RequestURI() string` | Original request target, including query |
+| `Host() string` | Request Host |
+| `RemoteAddr() string` | Network peer address; proxy headers are not automatically trusted |
+| `Header(name string) string` | First request header value |
+| `HeaderValues(name string) []string` | Copy of request header values |
+| `Cookie(name string) (string, bool)` | Cookie value and whether lookup succeeded |
+| `Query(name string) string` | First query value; tolerant accessor, not strict automatic binding |
+| `QueryValues(name string) []string` | Copy of query values |
+| `FormValue(name string) string` | Parsed body first, then query; does not parse the body |
+| `PostFormValue(name string) string` | Parsed body form only; does not trigger parsing |
+| `ContentType() string` | Original request Content-Type header |
+| `ContentLength() int64` | Body length, or -1 when unknown |
+| `Body() io.ReadCloser` | Bounded body stream; can record/replay before automatic binding |
+| `Context() context.Context` | Request cancellation/deadline context |
+| `PathParam(name string) string` | One matched path parameter |
 
-See [Request-scoped Values](/docs/values).
+### Chain, data, and response observations
 
-## Errors & panics
+| Signature | Meaning |
+| --- | --- |
+| `Next()` | Executes the remaining chain; omitting it is not rejection |
+| `Set(key string, value any)` | Stores request-scoped data |
+| `Get[T any](key string) (T, bool)` | Typed lookup; missing/wrong type yields zero and false |
+| `Value[T any](key string) T` | Value-only Get |
+| `Result() any` | Lazily boxed handler result; does not replace it |
+| `IsWritten() bool` | Whether Write was attempted, including zero-length writes |
+| `StatusCode() int` | Recorded status, default 200 |
+| `Size() int` | Written or staged logical body size; HEAD may be nonzero |
+| `AbortWithStatusString(status int, body string)` | Writes text when no response status exists, then unwinds |
+| `AbortWithStatusJSON(status int, body any)` | Writes JSON when no response status exists, then unwinds |
 
-| Symbol | Signature | Description |
-|---|---|---|
-| `RegisterPanicProcessor` | `func RegisterPanicProcessor(p PanicProcessor)` | install a panic renderer that takes over rendering of every recovered value |
-| `PanicProcessor` | `type PanicProcessor func(err any) (any, HttpStatus)` | the renderer type |
-| `HttpStatus` | `type HttpStatus int` | the status type returned by renderers; codes outside 100–999 are clamped to 500 |
+Explicit rejection statuses must be 200–999. A recorded status, Write, Flush, or Hijack preserves the existing response. Ordinary upstream return-phase code is skipped; defers still run. There is no `Abort()`, `Aborted()`, `JSON()`, `String()`, or `Writer` field.
 
-See [Errors & Panics](/docs/errors).
+`Get` and `Value` are Go 1.27 generic methods. Nil Context reads are safe. Stored nil is `(nil, true)` with `Get[any]`; typed nil retains its dynamic type. See [Context Reference](/docs/context) and [Request-scoped Values](/docs/values).
 
-## Validation
+## Handler inputs and outputs
 
-| Symbol | Signature | Description |
-|---|---|---|
-| `Validatable` | `interface { Validate() error }` | implemented by a business parameter ⇒ validated automatically (after binding, before the handler); nil pointers skip validation; missing multi-parameter JSON members use zero values |
+| Category | Supported scope |
+| --- | --- |
+| Framework injection | `*Context`, `http.ResponseWriter` or compatible writer interface, `SSEWriter` |
+| Upload arguments | `multipart.FileHeader`, `*multipart.FileHeader`, `[]multipart.FileHeader`, `[]*multipart.FileHeader` |
+| Business data | Depends on method/source; valid scalars, pointers, structs, and appropriate containers |
+| Automatic results | Zero or one result; concrete text/numeric/composite types, dereferenceable pointers, and error implementations |
+| Unsupported | `*http.Request` injection, variadic handlers, two results, ordinary `any` or non-error interface results, chan/func/unsafe.Pointer results |
 
-See [Validation](/docs/validation).
+Missing argument metadata does not create an `arg0` placeholder. Business/file arguments requiring names fail when unnamed or named `_`. A lone self-describing struct generally avoids argument-name recovery.
+
+See [Handlers & Binding](/docs/handlers), [JSON Binding](/docs/json-binding), and [Query & Form Binding](/docs/form-binding).
+
+## Response writers
+
+Declare `http.ResponseWriter` as a handler argument; the raw writer is not exported.
+
+- `Header`, `WriteHeader`, and `Write` control the response. Zero-length Write also owns automatic result writeback.
+- `http.Flusher`, `http.Hijacker`, and `http.Pusher` are exposed only when supported underneath; assertions do not always succeed.
+- Stronger combined writer interfaces may be declared; views combine declared requirements with underlying capabilities. Missing support does not guarantee an automatic request-time 501; check operation errors.
+- `http.NewResponseController(w)` handles Flush, Hijack, read/write deadlines, and full-duplex control. Missing support usually yields `http.ErrNotSupported`.
+- `Unwrap` supports controller capability discovery. Current wrappers can be unwrapped down to the raw sink; do not manually write through it, which bypasses framework tracking and policy.
+
+See [ResponseWriter Control](/docs/response-writer).
+
+## Validation and errors
+
+```go
+type Validatable interface {
+    Validate() error
+}
+
+type HTTPStatus int
+type PanicProcessor func(err any) (any, HTTPStatus)
+func RegisterPanicProcessor(p PanicProcessor)
+```
+
+`Validatable` runs after business binding and before the handler. Pointer receivers on value arguments can be invoked; nil pointers are skipped. Error messages are logged and returned verbatim with 400.
+
+PanicProcessor handles only panics reaching the outer request recovery boundary while uncommitted and unhijacked. Explicit rejection usually already commits; 404/405 and automatic OPTIONS are direct responses. SSE local send failures have their own handling. Processor statuses outside 200–999 become 500. Custom processors own logging and disclosure. Nil removes the processor, but only during assembly.
+
+See [Validation](/docs/validation) and [Errors & Panics](/docs/errors).
 
 ## SSE
 
-| Symbol | Signature | Description |
-|---|---|---|
-| `SSEWriter` | `interface { Send(any) error; Done() <-chan struct{}; OnError(func(error)); OnComplete(func()) }` | streaming writer for GET routes; manages headers, Flush, heartbeats, write deadlines and cancellation |
+```go
+type SSEWriter interface {
+    Send(any) error
+    Done() <-chan struct{}
+    OnError(func(error))
+    OnComplete(func())
+}
+```
 
-SSE handlers cannot return values. Binding and validation finish before streaming starts; the first runtime stream failure is logged by default, and lifecycle callbacks are optional. See [Server-Sent Events](/docs/sse).
+GET only; no return value or simultaneous response-writer argument. Binding and validation precede stream commitment. Send supports concurrency, but applications must finish their sending work before the handler returns. `Done()` signals cancellation; it does not forcibly stop a business handler.
 
-## Upload limits
+See [Server-Sent Events](/docs/sse).
 
-| Symbol | Signature | Default | Description |
-|---|---|---|---|
-| `ByteSize` | `type ByteSize int` | — | named byte-count type |
-| `SetMaxBodySize` | `func SetMaxBodySize(size ByteSize)` | 5 MiB | hard cap on the total body, 413 when exceeded |
-| `SetMaxFileSize` | `func SetMaxFileSize(size ByteSize)` | 2 MiB | multipart memory threshold (not a cap) |
-| `SetMaxUploadFileSize` | `func SetMaxUploadFileSize(size ByteSize)` | 1 MiB | hard cap per file, 413 when exceeded |
+## Configuration, sizes, and compression
 
-See [File Uploads](/docs/uploads).
+```go
+type Config struct {
+    Port string
+    CertFile string
+    KeyFile string
+    ReadTimeout time.Duration
+    ReadHeaderTimeout time.Duration
+    WriteTimeout time.Duration
+    IdleTimeout time.Duration
+}
 
-## Logging
+func SetConfig(cfg *Config)
+type ByteSize int
+func SetMaxBodySize(size ByteSize)
+func SetMaxFileSize(size ByteSize)
+func SetMaxUploadFileSize(size ByteSize)
+func SetCompress(level int)
+```
 
-| Symbol | Signature | Description |
-|---|---|---|
-| `Logger` | `interface { Info/Warn/Error(msg string, kv ...any) }` | the structured logging contract |
-| `BannerLogger` | `interface { Banner(block string) }` | optional companion interface, prints the startup banner verbatim |
-| `SetLogger` | `func SetLogger(l Logger)` | install a Logger; nil is ignored; call before Run |
-| `Info` / `Warn` / `Error` | `func Info(msg string, kv ...any)` etc. | package-level business logging entry, routed through the engine's current Logger |
+`SetConfig` copies a full replacement; nil is invalid. Port is mandatory, both TLS paths must be present or absent, and timeouts must be nonnegative. Size setters require positive values and control total body, multipart file-memory threshold, and per-file size respectively.
 
-See [Logging](/docs/logging).
+Compression constants match `compress/gzip`: `HuffmanOnly=-2`, `DefaultCompression=-1`, `NoCompression=0`, `BestSpeed=1`, `BestCompression=9`. Levels 2–8 are also valid. Without `SetCompress`, compression is disabled. `NoCompression` is store-only gzip, not a disabled policy.
 
-## CORS
+All listed setters are single-use, and an invalid first call still consumes its slot. See [Configuration](/docs/configuration), [File Uploads](/docs/uploads), and [Compression](/docs/compression).
 
-| Symbol | Signature | Description |
-|---|---|---|
-| `SetCorsConfig` | `func SetCorsConfig(cc *CorsConfig)` | install the cross-origin policy; nil disables; dangerous combinations blocked at startup |
-| `CorsConfig` | struct (6 exported fields) | AllowedOrigins/Methods/Headers, ExposedHeaders, AllowCredentials, MaxAge |
+## CORS and logging
 
-See [CORS](/docs/cors).
+```go
+type CorsConfig struct {
+    AllowedOrigins []string
+    AllowedMethods []string
+    AllowedHeaders []string
+    ExposedHeaders []string
+    AllowCredentials bool
+    MaxAge time.Duration
+}
+func SetCorsConfig(cc *CorsConfig)
 
-## Compression
+type Logger interface {
+    Info(msg string, keysAndValues ...any)
+    Warn(msg string, keysAndValues ...any)
+    Error(msg string, keysAndValues ...any)
+    Print(msg string, keysAndValues ...any)
+}
+func SetLogger(l Logger)
+func Info(msg string, keysAndValues ...any)
+func Warn(msg string, keysAndValues ...any)
+func Error(msg string, keysAndValues ...any)
+func Print(msg string, keysAndValues ...any)
+```
 
-| Symbol | Signature | Description |
-|---|---|---|
-| `Compress` | `func Compress(level int) HandlerFunc` | gzip response-compression middleware; gated on Accept-Encoding, compressible type and a 1 KB minimum; honors `q=0`, and every valid instance adds `Vary: Accept-Encoding` |
-| `NoCompression` / `BestSpeed` / `DefaultCompression` / `BestCompression` / `HuffmanOnly` | `const` (= the `compress/gzip` values) | compression levels, re-exported — no stdlib import needed |
+`SetCorsConfig` is single-use; nil keeps it disabled but consumes the slot. It copies slices and validates the policy. `SetLogger` accepts one custom sink implementing all four methods; nil is not a valid substitute. Print handles preformatted text without timestamp or level.
 
-See [Compression](/docs/compression).
+A custom Logger panic enters emergency diagnostics and exits the process, rather than behaving like an ordinary business panic. Logger methods must return promptly and avoid recursive calls to package logging. See [CORS](/docs/cors) and [Logging](/docs/logging).
 
-## Configuration
+## Defaults
 
-| Symbol | Signature | Description |
-|---|---|---|
-| `Configure` | `func Configure(fn func(*Config))` | override configuration in code; fn receives the Config pre-filled with defaults; call before Run; nil is a no-op |
-| `Config` | struct (7 exported fields) | Port/CertFile/KeyFile + four timeouts; TLS derived from the two paths |
+| Setting | Without a setter |
+| --- | --- |
+| Port | 9801 |
+| Read / ReadHeader / Write / IdleTimeout | 10s / 5s / 10s / 60s |
+| Total body | 5 MiB |
+| Multipart file-memory setting | 2 MiB; effective threshold is the smaller value of this and the per-file cap |
+| Per file | 1 MiB |
+| TLS / CORS / gzip | Disabled |
+| Signal drain window | 5s |
+| Ordinary logger | Standard-error console; custom-sink failures have emergency diagnostics |
 
-See [Configuration](/docs/configuration).
+## Replacing older usage
 
-## Defaults at a glance
+| Older usage | Current replacement/behavior |
+| --- | --- |
+| `Configure(func(*Config))` | `SetConfig(&Config{...})`, full replacement, once |
+| `Use(Compress(level))` / group Compress | `SetCompress(level)`, one global policy |
+| `Context.Request` / `*http.Request` argument | Context request accessors and `Body()` |
+| `HttpStatus` | `HTTPStatus` |
+| Optional `BannerLogger` | Required `Logger.Print` in the four-method interface |
+| `Abort()` / `Aborted()` | No counterpart; use the two explicit response rejection methods |
+| Registration-time group middleware snapshots | Freeze at `Run()`, including earlier routes in that group |
+| AST first, DWARF fallback | DWARF first, restricted local-source fallback |
+| Case-insensitive JSON struct binding | Exact automatic field matching; custom decoders choose their own semantics |
 
-| Item | Default |
-|---|---|
-| port | 9801 |
-| readTimeout / readHeaderTimeout / writeTimeout / idleTimeout | 10s / 5s / 10s / 60s |
-| total body / memory threshold / per file | 5 MiB / 2 MiB / 1 MiB |
-| signal shutdown window | 5s |
-| TLS | off (enabled only when CertFile+KeyFile are both present) |
-| CORS | off |
-| log output | console only (file logging via `SetLogger` integration) |
+## CLI entry point
+
+The CLI at `github.com/gblgo/gbl/cmd/gbl` provides `run`, `test`, `build`, `init`, and `help`; these are not framework package functions. See [Annotated Routes & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli).

@@ -1,67 +1,56 @@
 # 快速上手
 
-本节带你在五分钟内跑起第一个 GBL 服务，并理解一个请求从进入到返回的完整路径。
+本节先建立一个可运行的手动注册应用，再演示 query、路径、JSON 和中间件。所有完整程序都使用当前 API，要求 Go 1.27+。
 
-## 安装
+## 1. 创建应用模块
+
+在新的应用目录执行：
 
 ```bash
+go mod init example.com/hello
 go get github.com/gblgo/gbl
 ```
 
-GBL 零依赖，这一步不会给你的 `go.mod` 引入任何间接依赖。要求 Go 1.27+。
+已有 `go.mod` 时跳过第一条命令。GBL 框架不引入第三方 Go 依赖；应用自己的依赖由应用管理。
 
-## 第一个服务
+## 2. 编写第一个服务
 
-新建 `main.go`：
+创建 `main.go`：
 
 ```go
 package main
 
 import "github.com/gblgo/gbl"
 
-func main() {
-    gbl.Get("/hello", func() string {
-        return "hello, gbl"
-    })
+func hello(name string) string {
+    return "Hello, " + name + "!"
+}
 
-    // 默认监听 :9801；Ctrl+C / SIGTERM 触发优雅停机
+func main() {
+    gbl.Get("/hello", hello)
     gbl.Run()
 }
 ```
 
-运行：
+运行并在另一个终端验证：
 
 ```bash
 go run .
 ```
 
-启动后你会看到 GBL 的横幅、状态表，以及最后一条启动成功提示：
-
-```text
-  ┏━╸  ┏┓   ╻
-  ┃╺┓  ┣┻┓  ┃      zero-dependency Go web framework
-  ┗━┛  ┗━┛  ┗━╸
-
-  version    (devel)
-  listening  http://localhost:9801
-  tls        disabled
-  routes     1
-
-2026/11/15 10:00:00 INFO started successfully, ready to accept requests
-```
-
-> `version` 取自构建信息：`go run` 或未打标签的本地构建显示 `(devel)`，tagged 版本会显示真实版本号。`listening` 会把 `0.0.0.0` / `::` 这类通配绑定显示为 `localhost`，方便直接点开。横幅块原样输出、不带前缀；最后的成功提示是普通 Info 记录，带时间戳与级别。
-
-验证：
-
 ```bash
-curl http://localhost:9801/hello
-# hello, gbl
+curl "http://localhost:9801/hello?name=Ada"
 ```
 
-## 加上参数与 JSON
+响应是 `Hello, Ada!`，状态码 200，媒体类型 `text/plain; charset=utf-8`。省略 `name` 时绑定为字符串零值，得到 `Hello, !`，不会自动视为必填失败。
 
-GBL 的核心能力是签名装配。把 `main.go` 扩展成：
+在把 `curl` 当成 PowerShell 别名的 Windows 环境中使用 `curl.exe`。本文多行命令使用 Bash 续行；其它 shell 可改写为单行。
+
+默认监听 `:9801`，不是只绑定回环地址。仅本机或受控网络访问的服务，应通过操作系统或反向代理限制入口。
+
+## 3. 路径、query 和 JSON
+
+用下面的完整程序替换前面的示例：
 
 ```go
 package main
@@ -74,120 +63,149 @@ import (
 )
 
 type User struct {
-    ID   int
+    Id   int
     Name string
 }
 
 func main() {
-    // 路径参数：:id 装配给名为 id 的参数
-    gbl.Get("/user/:id", func(id string) string {
-        return "user " + id
+    gbl.Get("/users/:id", func(id int) string {
+        return fmt.Sprintf("user %d", id)
     })
-
-    // query 参数：按名字绑定，自动转 int
     gbl.Get("/search", func(keyword string, limit int) string {
         return fmt.Sprintf("%s (limit=%d)", keyword, limit)
     })
-
-    // JSON body：单个结构体参数 ← 整个 body
-    gbl.Post("/user", func(u User) *User {
+    gbl.Post("/users", func(u User) User {
         u.Name = strings.ToUpper(u.Name)
-        return &u
+        return u
     })
-
     gbl.Run()
 }
 ```
 
-> 结构体字段必须导出（大写开头）：JSON 绑定走 `encoding/json`，只给导出字段赋值；小写字段被静默忽略、保持零值且不报错。响应序列化同理。
-
-逐个验证：
+停止旧进程后重新 `go run .`，逐个验证：
 
 ```bash
-curl http://localhost:9801/user/42
+curl "http://localhost:9801/users/42"
 # user 42
 
 curl "http://localhost:9801/search?keyword=gbl&limit=5"
 # gbl (limit=5)
 
-curl -X POST http://localhost:9801/user \
+curl -X POST "http://localhost:9801/users" \
   -H "Content-Type: application/json" \
-  -d '{"id": 1, "name": "ada"}'
-# {"ID":1,"Name":"ADA"}
+  -d '{"id":1,"name":"ada"}'
+# {"Id":1,"Name":"ADA"}
 ```
 
-注意第三个请求：你没有任何解码代码，`User` 自动从 body 装配，返回的 `*User` 自动变成 JSON。临时 `Content-Type` 在注册时根据返回类型选好，并在中间件和 handler 执行前写入；运行时序列化仍可在响应头提交前修正最终类型。
+### 四条入门规则
 
-## 可选配置：Configure
+1. 同名路径参数优先于 query、form 和 JSON。
+2. GET、HEAD、DELETE、OPTIONS 的**自动绑定**只使用路径和 query；POST、PUT、PATCH 才按 Content-Type 解析 body。
+3. 单个业务参数接收整个 JSON body；多个业务参数要求顶层对象，按形参名拆分。Context、writer 等注入参数不计入业务参数个数。
+4. 结构体字段必须导出；普通导出字段默认可绑定，无需 `json` 标签。默认绑定名仅将字段名的首个字符小写（`Name` → `name`、`Id` → `id`），GBL 自动 JSON 绑定按绑定名精确匹配；`json` 标签只是可选的名称自定义支持。
 
-不配置就全用默认。需要改端口、开 TLS 或调超时时，在 `Run` 之前用代码覆盖：
+例如请求 `/users/abc`，`id` 转换失败会返回通用 `400 Bad Request`，详细原因进入日志。请求 `/search?limit=abc` 同理。JSON 中缺少字段则通常保留零值；需要必填或业务规则时实现[参数校验](/docs/validation)。
+
+## 4. 中间件与拒绝请求
+
+在 `Run()` 前注册。下面是需要导入 `net/http` 和 `time` 的注册片段：
 
 ```go
-gbl.Configure(func(c *gbl.Config) {
-    c.Port = "9802"
+gbl.Use(func(c *gbl.Context) {
+    start := time.Now()
+    defer func() {
+        gbl.Info("access", "method", c.Method(), "path", c.Path(),
+            "status", c.StatusCode(), "elapsed", time.Since(start))
+    }()
+    c.Next()
+})
 
-    // CertFile 与 KeyFile 同时给出则启用 HTTPS
-    c.CertFile = "server.crt"
-    c.KeyFile  = "server.key"
+api := gbl.Group("/api")
+api.GroupUse(func(c *gbl.Context) {
+    if c.Header("Authorization") == "" {
+        c.AbortWithStatusString(http.StatusUnauthorized, "authorization required")
+    }
+    c.Next()
+})
+api.Get("/ping", func() string { return "pong" })
+```
 
-    c.ReadTimeout  = 10 * time.Second
-    c.WriteTimeout = 10 * time.Second
+这里只演示检查请求头是否存在，不是完整的 token 认证器。真实应用必须验证凭据。
+
+`AbortWithStatusString` / `AbortWithStatusJSON` 通过 panic 展开当前链，跳过普通的上游 `Next()` 后代码；使用 `defer` 才能让收尾逻辑在失败路径也执行。仅 `return`、不调用 `Next()`，都不能代替拒绝方法。当前没有 `c.Abort()` 或 `c.Aborted()` API。
+
+全局和分组中间件都在 `Run()` 冻结；分组中间件对通过同一分组对象注册的所有路由生效，包括在 `GroupUse` 之前注册的路由。见[中间件](/docs/middleware)与[路由分组](/docs/groups)。
+
+## 5. 可选服务配置
+
+不调用设置器就使用框架默认值。改变端口时传入完整配置快照，需要在程序里导入 `time`：
+
+```go
+gbl.SetConfig(&gbl.Config{
+    Port:              "8080",
+    ReadTimeout:       10 * time.Second,
+    ReadHeaderTimeout: 5 * time.Second,
+    WriteTimeout:      10 * time.Second,
+    IdleTimeout:       time.Minute,
 })
 ```
 
-内核不读配置文件，配置全在代码里。完整字段表见[配置](/docs/configuration)。
+`SetConfig` **完整替换**默认配置，不是只覆盖非零字段。只写 `Port` 会使其它字段为零，采用标准库的零值/继承语义；不要误以为仍保留四个框架默认超时。配置只能设置一次，nil、非法端口、负超时或只提供一个 TLS 文件都会导致失败。
 
-## 一个请求的完整旅程
+可选的全局 gzip 策略是：
 
-以 `GET /user/42` 为例，GBL 内部依次发生：
-
-```text
-请求到达
-  │
-  ▼
-net/http 接收连接、解析请求
-  │
-  ▼
-（若配置了 CORS）corsHandler 检查 Origin
-  │
-  ▼
-方法解析 + 静态 map 优先匹配（未命中再进动态树），填充路径参数 {id: "42"}
-  │
-  ▼
-从池中取出 Context，装入请求、路径参数、该路由冻结的中间件链
-  │
-  ▼
-c.Next() 驱动洋葱链：
-  全局中间件 → 分组中间件 → routeEndpoint
-  │
-  ▼
-routeEndpoint 调用 invokeHandler：
-  解析请求 → 按装配计划绑定参数 → 校验 → 反射调用 handler → 序列化结果暂存
-  │
-  ▼
-链回溯（中间件 c.Next() 之后的代码执行）
-  │
-  ▼
-正常返回值路径写回暂存结果（直接 Write / Hijack / 无 body 状态除外）
-  │
-  ▼
-清理 multipart 临时文件，Context 等对象复位归还对象池
+```go
+gbl.SetCompress(gbl.DefaultCompression)
 ```
 
-两个值得记住的点：
+不要使用旧版 `Use(Compress(...))`。CORS、日志、大小上限等也必须在 `Run()` 之前设置，部分设置器是一次性的。详见[配置](/docs/configuration)、[响应压缩](/docs/compression)与[API 总览](/docs/api-reference)。
 
-1. **中间件链在启动时冻结**。`Run()` 才把全局中间件、分组中间件和终端 `routeEndpoint` 组装成每条路由的固定切片，请求期直接复用，不按请求重新组装。
-2. **正常返回值响应在链回溯完后才自动写回**。所以 `c.Next()` 之后的中间件代码能读到当前状态码、响应大小和 handler 返回值；直接 Write、Flush、SSE 和 Hijack 会改变提交时机。
+## 6. 如果选择注解注册
 
-细节分别见[中间件](/docs/middleware)与[Context 详解](/docs/context)。
+手动注册不需要 CLI。注解方式则需要不同的运行入口：
 
-## 优雅停机
+```go
+package main
 
-`gbl.Run()` 自带信号处理：收到 `SIGINT`（Ctrl+C）或 `SIGTERM` 时先取消 SSE，再关闭监听并给在途请求 5 秒收尾窗口；成功停机还会关闭跟踪的 Hijack 连接。需要从代码主动停机时用 `gbl.Shutdown(ctx)`，见[服务生命周期](/docs/lifecycle)。
+import "github.com/gblgo/gbl"
+
+// @Get("/hello")
+func hello(name string) string {
+    return "Hello, " + name + "!"
+}
+
+func main() {
+    gbl.Run()
+}
+```
+
+```bash
+go run github.com/gblgo/gbl/cmd/gbl run
+```
+
+普通 `go run .` 不会注册这个注解。注解的子包扫描、`@Scan`、测试、构建与 IDE 接入见[注解路由与扫描](/docs/annotations)和[CLI 与 IDE 集成](/docs/cli)。
+
+## 启动、停机与构建
+
+- `Run()` 阻塞并且一生只允许启动一次；失败后也不能重新调用它重试。
+- Ctrl+C 触发信号停机，默认给在途请求 5 秒收尾。Windows 服务应使用自己的控制处理器调用 `Shutdown(ctx)`，不要依赖 SIGTERM。
+- 应用按形参名绑定时，生产构建应保留 DWARF。`-trimpath` 不剥除 DWARF，但会阻止依赖绝对本地路径的源码后备。
+- 启动时路径冲突、无名业务参数、不可用的 handler 身份或配置错误会失败，不会静默跳过。
+
+## 常见初次失败
+
+| 表现 | 检查什么 |
+| --- | --- |
+| `go.mod file not found` | 在应用目录先执行 `go mod init` |
+| 端口被占用 | 停止自己的旧进程，或一次性配置其它端口 |
+| 注解接口 404 | 是否用 GBL CLI 而不是普通 Go 命令 |
+| JSON 字段一直为零值 | 字段是否导出；请求 key 是否精确匹配默认字段绑定名或可选的 `json` 标签指定名 |
+| 启动提示缺少参数名 | 为业务参数命名，保留 DWARF，或使用单个自描述结构体 |
+| 运行中修改设置失败 | 把组装逻辑移动到 `Run()` 之前；一次性设置集中调用 |
 
 ## 下一步
 
-- 装配的全部规则与边界：[Handler 与参数装配](/docs/handlers)
-- 路径语法与匹配优先级：[路由](/docs/routing)
-- 组织你的 API：[路由分组](/docs/groups)
-- 横切逻辑（鉴权、日志、计时）：[中间件](/docs/middleware)
+- [Handler 与参数装配](/docs/handlers)：签名、参数来源与返回值支持范围。
+- [JSON 参数绑定](/docs/json-binding)：对象、数组、null、重复 key 与路径覆盖。
+- [Query 与表单绑定](/docs/form-binding)：字段命名、重复值和类型转换。
+- [部署与构建](/docs/deployment)：DWARF、容器与构建命令。

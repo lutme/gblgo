@@ -1,75 +1,88 @@
 # Performance
 
-GBL's hot path is systematically optimized. This chapter explains **what was done and why**, and how to run credible comparisons in your own project.
+This chapter describes the current source's optimizations and how to measure your application. GBL does not promise zero allocations for every handler or middleware combination, nor a hardware-independent throughput ranking.
 
-## Startup precomputation
+## Separate startup and request work
 
-Registration only queues; `generateRoute` at `Run()` does the heavy lifting once:
+`Run()` compiles registrations into fixed routes:
 
-| Precomputed item | Work saved per request |
-|---|---|
-| each parameter's binding category (injected / SSE / file / business) | no per-request reflective type classification or interface-satisfaction probing |
-| exported struct-field lists (index + name + type) | no per-request field introspection or CanSet checks |
-| `needsParse` and exact query-key lists | handlers without business or file parameters skip parsing; multi-key queries decode only bindable names |
-| provisional return Content-Type | available before an early Flush; runtime serialization may still refine it while uncommitted |
-| parameter names (source AST → binary DWARF) | recovered only when `needsNames` is true; self-describing structs do not need handler parameter names |
-| middleware chains (global + group + endpoint) | one frozen slice per route, reused directly at request time |
+| Prepared at startup | Used per request |
+| --- | --- |
+| Argument classes and writer interface requirements | Execute binding plans; actual writer capabilities still need request-time checks |
+| Struct fields, exact JSON names, query keys | Avoid repeated field enumeration and name planning |
+| Argument names and necessary function identity | No request-time source or DWARF reads |
+| Static result media type | Set provisional Content-Type before middleware and handler execution |
+| Global, group, and terminal chain | No per-request middleware assembly |
+| Specialized callers for common signatures | Avoid general `reflect.Call` where applicable |
 
-## Object pools
+The DWARF index retains only metadata needed by registered symbols; startup name caches are released after route generation. A single self-describing struct generally needs no argument names, although ambiguous identity may still require DWARF.
 
-| Pool | Reused object |
-|---|---|
-| `contextPool` | Context, with all references cleared before return |
-| `keysPool` | `Context.Set/Get` key/value map |
-| `responseWriterPool` | response-writer wrapper |
-| `pathParamsPool` | path-parameter map for dynamic routes |
-| `paramsPool` | reflection call-argument slice |
-| `bodyBufferPool` | JSON and urlencoded body read buffer |
-| `segmentPool` | path-segment slice for route matching |
-| `colorBufPool` | console colorized-line buffer |
-| `responseBufferPool` | return-value, SSE and compression output buffer |
+## Not every handler uses reflection calls
 
-Each `Compress` middleware also owns a pool of gzip writers. Pooling reduces allocations and GC pressure, but `sync.Pool` neither guarantees the same object nor an allocation-free path; correctness depends on resetting before return, not object identity.
+Two specialized paths exist:
 
-## Per-request parsing
+- Common signatures without business binding, including `func()`, `func() string`, `func() []byte`, `func(*Context)`, `func(*Context) string`, `func(http.ResponseWriter)`, and `func(SSEWriter)`.
+- Common scalar business signatures, including `func(int) string`, `func(int64) string`, `func(string) string`, `func(int) int`, and `func(int, string) string`.
 
-- the URL query is parsed at most once when needed; urlencoded body decoding does not re-parse it;
-- multi-key queries decode only names the handler can bind, while preserving repeated values and standard percent-decoding behavior;
-- JSON bodies use a pooled buffer, and the empty-body check is folded into parsing;
-- multi-parameter JSON validates syntax once and retains only needed top-level raw slices instead of decoding the whole object repeatedly;
-- form bodies also use a pooled buffer, with known-length preallocation only within the total body limit.
+Other signatures use general reflection calls. Named types, user-defined structs, and signature combinations may take different paths. Specialization never relaxes identity checks, binding, validation, or response ownership.
+
+## Lazy parsing and selective decoding
+
+- Routes without business or file arguments skip automatic parameter parsing; injecting a framework collaborator does not decode a raw body.
+- Query binding collects only planned keys, but still checks syntax and parameter-count boundaries. Unselected malformed input is not automatically accepted.
+- Small flat query structs may bind directly without a temporary map.
+- A single JSON argument may decode the whole body. Multiple arguments select required top-level members and preserve duplicate-member processing order rather than repeatedly decoding the entire object.
+- Retained body and response buffers have capacity ceilings; unusually large requests do not grow pooled capacity indefinitely.
+- Middleware triggers bounded body recording/replay only when calling `c.Body()` before automatic binding. Raw routes that do not need replay avoid its cost.
+
+Do not read every body merely for logging. Custom JSON decoders must copy input slices they retain: those bytes may come from a buffer that is reused later.
 
 ## Route matching
 
-- static routes live in per-method maps and use O(1) lookup on the original path, with no path-parameter allocation on a hit;
-- only a static miss checks repeated/trailing slashes and probes the normalized static path again;
-- dynamic routes enter a segment tree, with segments sharing the original path's backing storage;
-- segment slices and path-parameter maps are pooled; static children win inside the tree, and failed variable branches backtrack and clean up.
+Static routes live in per-verb maps; canonical paths can be looked up directly without creating path parameters. Dynamic trees match segment by segment and retain captures in pooled storage ordered by terminal argument names. They do not necessarily create a map for every dynamic request.
 
-## Lazy boxing
+`c.PathParam()` uses a linear lookup for small parameter sets and lazily creates a lookup map for larger ones. Repeated/trailing slashes require normalization, and 404/405 may probe other methods. These costs are not the same as an exact static hit.
 
-The handler's raw return value is held as a `reflect.Value`; it is boxed into `any` and cached only when middleware calls `c.Result()`. Requests that never read `Result` do not pay that boxing cost.
+## Pools and ownership
 
-## The honest trade-off
+Context, writers, argument slices, path captures, form/JSON storage, body/response buffers, and gzip writers are reused as needed. GC may clear `sync.Pool`; neither a stable hit rate nor a particular object identity is guaranteed.
 
-The remaining gap versus mature frameworks comes from the inherent cost of **invoking arbitrary handler signatures via reflection** — the price of the core "signature is the API" feature. GBL reduces overhead around reflection rather than promising to eliminate it.
+GBL clears references and returns resources after the request. Applications must:
 
-## Run your own benchmarks
+- Not retain Context, a response writer, or the request body beyond the request.
+- Copy data needed by background tasks and own their cancellation/lifetime separately.
+- Close uploaded file handles and finish saving before request completion; temporary files do not persist indefinitely.
+- Not equate pooling with physical secret erasure. Resetting a buffer need not overwrite every underlying byte.
 
-From your application module:
+`c.Result()` boxes the handler return as `any` only on the first read and caches it. Middleware that does not read it avoids that extra work, but computation, serialization, reflection, and business allocations may remain.
+
+## Measure your application
+
+For manually registered applications:
 
 ```bash
-go test -bench=. -benchmem -run=^$ ./...
+go test -run='^$' -bench=. -benchmem -count=5 ./...
 ```
 
-For credible comparisons:
+When tests require annotated routes, use the CLI:
 
-- give both implementations identical payloads, routes and middleware;
-- reuse requests and writers so fixture allocations do not pollute business costs;
-- warm up first, then compare medians and distributions across repeated runs with `benchstat`;
-- record `ns/op`, `B/op` and `allocs/op`, not throughput alone;
-- use a shared engine for parallel benchmarks and ensure no test-only global state interferes.
+```bash
+go run github.com/gblgo/gbl/cmd/gbl test -run='^$' -bench=. -benchmem -count=5 ./...
+```
 
-Performance depends on hardware, Go version and workload. Trust measurements from your own environment.
+### Make comparisons meaningful
 
-Next: [API Reference](/docs/api-reference).
+1. Fix the Go version, hardware, build flags, and concurrency.
+2. Compare identical routes, payloads, statuses, validation, and middleware.
+3. Measure canonical static paths, dynamic paths, query, JSON, multipart, errors, and compression separately.
+4. Separate framework invocation, HTTP encoding, network round trips, and storage costs. Request/writer fixtures can also pollute allocations.
+5. Record `ns/op`, `B/op`, and `allocs/op`; compare distributions across repeated runs.
+6. Isolate different startup configurations in separate processes. The public engine cannot be reset or repeatedly started.
+
+These commands are test entry points, not automatic application benchmarks. Write correct benchmark cases and assertions first. A reduced allocation count that changes JSON, HEAD, or error semantics is not a valid optimization.
+
+## Next
+
+- [Deployment & Builds](/docs/deployment): build options affecting argument names.
+- [Context Reference](/docs/context): request resources and accessors.
+- [API Reference](/docs/api-reference): public interface lookup.

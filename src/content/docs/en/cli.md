@@ -1,0 +1,191 @@
+# CLI & IDE Usage
+
+The GBL CLI prepares build inputs for annotated routes, then invokes the ordinary Go tool. Run / test / build need no installation. `init` is optional one-time user-shortcut and editor setup, not a step required for every new endpoint.
+
+Use Go **1.27+**, a working `go` on PATH, and an application GBL module version containing `cmd/gbl`. Start with the runnable application in [Annotations](/docs/annotations).
+
+## Commands without installation
+
+Run from the **application's main package directory**, not arbitrarily from the module root. If main is in cmd/server, enter that directory first.
+
+| Task | Command for the user to execute |
+|---|---|
+| Start | `go run github.com/gblgo/gbl/cmd/gbl run` |
+| Test | `go run github.com/gblgo/gbl/cmd/gbl test ./...` |
+| Test coverage | `go run github.com/gblgo/gbl/cmd/gbl test -cover ./...` |
+| Build | `go run github.com/gblgo/gbl/cmd/gbl build -o app .` |
+| Help | `go run github.com/gblgo/gbl/cmd/gbl help` |
+| One-time GoLand setup | `go run github.com/gblgo/gbl/cmd/gbl init` |
+| One-time VS Code setup | `go run github.com/gblgo/gbl/cmd/gbl init --vscode` |
+
+The first five need no init, install no shortcut, do not change PATH, and write no IDE configuration. The Go tool still uses its normal dependency downloads/build cache; generated CLI inputs use external temporary directories.
+
+No arguments, `help`, `-h`, and `--help` show usage. There is no gbl debug, hot-reload, Swagger-generation, or automatic-watch command.
+
+### Retain DWARF
+
+Annotation source participates through a build overlay. The kernel still handles parameter-name binding and handler identity; explicitly retaining DWARF is recommended:
+
+```bash
+go run github.com/gblgo/gbl/cmd/gbl run -ldflags="-s=false -w=false"
+go run github.com/gblgo/gbl/cmd/gbl test -ldflags="-s=false -w=false" ./...
+go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s=false -w=false" -o app .
+```
+
+These are independent tasks, not three mandatory sequential steps. Check GOFLAGS for `-s` / `-w` or custom overlays. `-trimpath` does not itself strip DWARF, but prevents absolute-source-path fallback. See [Deployment](/docs/deployment).
+
+## run: separate build flags from application arguments
+
+run always targets the current main package `.`. Leading flags belong to go run. The first positional argument begins application arguments; `.` or `--` can separate them.
+
+```bash
+go run github.com/gblgo/gbl/cmd/gbl run -tags=demo -ldflags="-s=false -w=false" . -port 8080
+go run github.com/gblgo/gbl/cmd/gbl run . -port 8080
+```
+
+`-port` is a flag **your application must define**, not an automatic CLI/GBL port option. Without a separator it may be interpreted as a Go flag. PowerShell can consume `--`; prefer `.` across platforms.
+
+### Complete application: parse -port yourself
+
+Save as main.go in a module depending on GBL, then use the second command above:
+
+```go
+package main
+
+import (
+    "flag"
+    "time"
+
+    "github.com/gblgo/gbl"
+)
+
+// @Get("/health")
+func health() string { return "ok" }
+
+func main() {
+    port := flag.String("port", "9801", "listen port")
+    flag.Parse()
+    gbl.SetConfig(&gbl.Config{
+        Port:              *port,
+        ReadTimeout:       10 * time.Second,
+        ReadHeaderTimeout: 5 * time.Second,
+        WriteTimeout:      10 * time.Second,
+        IdleTimeout:       time.Minute,
+    })
+    gbl.Run()
+}
+```
+
+Verify with `curl http://localhost:8080/health`, or `curl.exe` in Windows PowerShell. This handler has no business inputs and does not need source fallback for parameter names.
+
+run positional arguments are not arbitrary Go package targets. `gbl run ./other` does not select another application: enter its main package directory first. Do not use `gbl run main.go` for named-file builds.
+
+## test / build: use package targets
+
+These examples use the optional shortcut. Without setup, replace gbl with `go run github.com/gblgo/gbl/cmd/gbl`.
+
+```bash
+gbl test -run "^TestHealth$" -count=1 .
+gbl test -race -tags=demo ./...
+gbl test -coverprofile=coverage.out ./...
+gbl test -json ./...
+gbl build -trimpath -ldflags="-s=false -w=false" -o app .
+```
+
+- Use `.`, `./...`, or suitable package import paths. Named .go files omit overlay-added registrations and are unsupported.
+- Generated registrations are injected only into the **current main package**. Other package targets do not change the application's entry directory.
+- test uses a virtual `_test.go` registration file, keeping actual production source in coverage. Test-file annotations still do not declare application routes.
+- Instrumented run/build with generated routes uses a per-build toolexec adapter and retains an existing wrapper. Without generated routes, commands delegate directly to Go.
+- The Go tool owns test results and JSON output. Diagnostics go to stderr, and failures return nonzero rather than fabricated success.
+- Arguments after `-args` / `--args` / `--` belong to the test program and are not parsed as CLI build flags.
+
+### Flags and source selection
+
+| Setting | Behavior |
+|---|---|
+| `-tags`, `-mod`, `-modfile`, `-compiler` | Forwarded to discovery go list and the final Go command |
+| `-race`, `-msan`, `-asan` | Source-selection boolean flags also considered during discovery |
+| `-o`, `-ldflags`, `-gcflags`, test filters | Final Go command flags, not scan targets |
+| Unknown flags | Generally forwarded for Go to validate; arbitrary unknown value-taking syntax is not guaranteed to be understood |
+| Command-line `-overlay` / `-C` | Rejected; run from the application directory without a custom overlay |
+| Nonempty GOFLAGS overlay | Rejected in the generated-route workflow to avoid inconsistent inputs |
+| Other inherited GOFLAGS | Applied by Go; CLI inspects overlay/coverage-related settings |
+
+Prefer `-name=value`, or provide complete values for known value-taking flags. Do not place application flags in the build-flag region. The CLI is not a proxy for arbitrary Go subcommands.
+
+## Optional init: execute only if you choose setup
+
+**These commands install tools, write editor files, and may change your user PATH. They are not read-only previews.** Run once for your application and chosen editor.
+
+```bash
+# GoLand
+go run github.com/gblgo/gbl/cmd/gbl init
+
+# VS Code, an independent choice
+go run github.com/gblgo/gbl/cmd/gbl init --vscode
+```
+
+| Side effect | Scope and protection |
+|---|---|
+| gbl shortcut | Shared per-user launcher; prefers a suitable Go bin already on PATH, otherwise home .gbl/bin |
+| PATH, if needed | Windows changes only HKCU user Path, preserving variable references; no machine PATH writes. Unix appends guarded entries to supported shell configuration |
+| GoLand files | Application .run/GBL.run.xml and .run/GBL_Test.run.xml |
+| VS Code files | Application .vscode/settings.json / launch.json, or a separate GBL.code-workspace |
+| VS Code adapters | gbl-go / gbl-dlv under home .gbl/vscode/bin, with .exe on Windows; they do not impersonate system go / dlv |
+| Generated inputs | External temporary directories or home .gbl/overlays cache, without application Go-file edits |
+
+After a PATH change, open a new terminal and restart an IDE hosting it if needed. Automatic Unix PATH setup supports bash / zsh / fish / common sh variants and errors on unknown shells rather than modifying arbitrary profiles. Keep using no-install commands if persistent setup is unwanted.
+
+Existing launchers are checked through embedded build information. Unrelated same-name commands, non-regular files, and incompatible launcher protocols are not overwritten. Compatible launchers are reused rather than replaced per project. Every shortcut invocation resolves **the current project's GBL module version and replace directives** through go run, rather than locking all projects to one global release.
+
+After setup, use gbl run / test / build / help. Another project needs only gbl init or gbl init --vscode to create its local editor configuration. New/deleted annotations and Scan changes require a new run, not repeat init. Supported old generated configurations can be upgraded by re-running init; customized content is not overwritten.
+
+## GoLand: GBL and GBL Test
+
+1. Run init once from the main package directory, using that application directory as the run configuration's project directory.
+2. Select **GBL** for Run / Debug and **GBL Test** for testing.
+3. A before-launch task refreshes the overlay using the project's CLI version. The IDE then builds/launches the application directly, not the CLI generator.
+4. Run and Test use separate manifests and request one active launch per configuration to avoid fixed-manifest overlap.
+
+Customized .run files are preserved. Only exact supported previous generated content is upgraded. If init reports a custom-file conflict, retain the file and migrate manually instead of expecting automatic merging.
+
+The prepare task uses its inherited build environment. If IDE Go tool arguments add source-selection flags, ensure discovery uses the same settings; IDE-only arguments are not automatically forwarded to the no-argument prepare task.
+
+## VS Code: F5, Run Test, and Debug Test
+
+1. Run init --vscode once from the main package directory and install/enable the Go extension.
+2. With new configuration, open the application folder. Existing settings/launch are preserved through a separate `.vscode/GBL.code-workspace`: **open that workspace** to enable its configuration.
+3. F5 selects **GBL** or **GBL Test**. The Go extension's **Run Test** / **Debug Test** actions also use adapters, preserving selectors and JSON output.
+4. Debugging needs real Delve. init does not install it: use the extension's tool installer, or execute `go install github.com/go-delve/delve/cmd/dlv@latest` yourself.
+
+| Adapter | Behavior |
+|---|---|
+| gbl-go | Generates test routes only when the working directory and GBL_TEST_ROOT identify the same directory; other Go commands and non-root tests forward unchanged |
+| gbl-dlv | Prepares debug overlays only for DAP starts with GBL_DEBUG_ROUTES=1; attach, version queries, and unmarked sessions forward to real Delve |
+
+Delve is found on PATH or in Go installation bin directories. `GBL_DLV` can specify its **absolute path**, but must not point to the adapter itself. This is process environment, not a gbl CLI flag. The adapter scopes GOFLAGS to the Delve child, without changing go env or the parent IDE.
+
+Default debugging does not promise to synchronize arbitrary custom Delve buildFlags / IDE build tags. If customization changes active source, align generation and debugger build environments and retain DWARF. Do not add one static overlay to shared testFlags instead of the refresh workflow.
+
+Existing JSONC comments, trailing commas, and customized content are not rewritten. A modified fallback workspace is also protected. Upgrades apply only to recognized previous generated content.
+
+## Overlays do not pollute source, but do create build inputs
+
+run / test / build use isolated external temporary source/manifest directories, cleaned after the command. GoLand caches are separated by project path and Run/Test manifests. VS Code debug uses content-related directories so distinct starts do not rewrite one input.
+
+Virtual filenames are typically zz_gbl_routes.go and, for tests, zz_gbl_routes_test.go. They are **not actually written into your application directory**; conflicting existing files cause an error. Do not create them yourself or commit cached manifests as portable source.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| Annotated endpoint returns 404 | Plain Go command versus GBL command; main package working directory; Scan/build-tag selection |
+| Directory/annotation case error | Exact spelling, even on Windows |
+| Internal-package error | Main must be allowed to import it under Go rules; Scan cannot bypass this |
+| gbl not found | Reopen terminal/IDE after PATH setup, or use no-install commands |
+| IDE uses old configuration | Select GBL; open the generated VS Code workspace on conflict; custom files are not automatically replaced |
+| Delve missing | Install through the extension or set GBL_DLV to its real absolute path |
+| Parameter names unavailable | Inspect stripping, trimpath, and overlays; retain DWARF instead of relying on deployed source fallback |
+| Tests lack annotation registration | Use gbl test or correctly configured IDE adapters; non-root Run Test forwards normally without generating application routes |
+
+Related: [Annotations](/docs/annotations), [Configuration](/docs/configuration), [Deployment](/docs/deployment), and [Lifecycle](/docs/lifecycle).

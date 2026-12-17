@@ -1,98 +1,97 @@
 # Introduction
 
-**GBL** (Grand Blue Lore, 伟大蓝色真理) is a **zero-dependency** Go web framework. A complete HTTP server runs on the Go standard library alone; `go.mod` contains only the module declaration and Go version, with no third-party packages.
+**GBL** (Grand Blue Lore) is a Web framework built entirely on the Go standard library. Applications register routes through package-level functions; GBL binds request inputs from handler signatures and writes results as text or JSON.
 
-Its core claim fits in one sentence:
+These docs describe the current framework source and require **Go 1.27 or later**. Do not copy older examples using `Configure`, `Compress`, `Context.Request`, `Abort()`, or `Aborted()` into a current application. See [API Reference](/docs/api-reference) for current entry points and migration differences.
 
-> **Write handler signatures however you like; the framework binds the parameters and serializes the return value for you.**
-
-No more glue code like `r.URL.Query().Get(...)`, `json.NewDecoder(r.Body).Decode(...)` or `strconv.Atoi(...)` — the shape of your business function *is* the shape of your API.
-
-## A minimal example
+## Your first service
 
 ```go
 package main
 
 import "github.com/gblgo/gbl"
 
+func hello(name string) string {
+    return "Hello, " + name + "!"
+}
+
 func main() {
-    gbl.Get("/hello", func() string {
-        return "hello, gbl"
-    })
-    gbl.Run() // listens on :9801 by default
+    gbl.Get("/hello", hello)
+    gbl.Run()
 }
 ```
 
-`GET http://localhost:9801/hello` returns the plain text `hello, gbl`. No engine instance, no router object, no context decoding — registration is all it takes.
+Request `http://localhost:9801/hello?name=Ada` to receive `Hello, Ada!`. The `name` argument comes from the query parameter with that exact name, and a `string` result uses `text/plain; charset=utf-8`. See [Getting Started](/docs/getting-started) for installation.
 
-## Design philosophy
+Registration queues routes. Path, signature, and conflict checks run when `Run()` assembles them; calling `Get` does not start listening.
 
-### The signature is the API
+## How a signature becomes an API
 
-At startup GBL reads every handler's function signature and precomputes a binding plan for each parameter by **type + name**:
+GBL separates framework collaborators from business arguments:
 
-- `*gbl.Context`, `*http.Request`, `http.ResponseWriter`, `gbl.SSEWriter` and upload file types → injected directly by the framework;
-- any other type → bound by parameter name from path parameters, the JSON body, or form/query values;
-- the return value → serialized automatically to plain text or JSON based on its type.
+| Argument | Source |
+| --- | --- |
+| `*gbl.Context` | Request accessors, middleware data, and response observations |
+| `http.ResponseWriter` or a compatible interface | Framework-managed response writer |
+| `gbl.SSEWriter` | Event stream on a GET route |
+| Four `multipart.FileHeader` shapes | Multipart file field with the same name |
+| Business arguments | Path, query, form, or JSON, according to method, type, and name |
+
+`*http.Request` **cannot be injected**. Use Context accessors for request headers, the body, cancellation, and other request data. A handler is not an arbitrary signature: it must be an identifiable declared function or a literal defined in the active registration call chain, have at most one result, and be non-variadic. Method values, method expressions, and generic instantiations are unsupported.
 
 ```go
-// The :id path segment is bound to the parameter named id and converted to int
-gbl.Get("/user/:id", func(id int) string {
-    return fmt.Sprintf("user %d", id)
-})
-
-// The entire JSON body is decoded into User automatically
-gbl.Post("/user", func(u User) *User {
-    u.Name = strings.ToUpper(u.Name)
-    return &u // pointers are serialized to JSON automatically
+// GET /users/42?verbose=true
+// id comes from the path; verbose comes from the query.
+gbl.Get("/users/:id", func(id int, verbose bool) string {
+    return fmt.Sprintf("id=%d verbose=%v", id, verbose)
 })
 ```
 
-### One engine, many entry points
+This registration fragment requires `fmt` in your application imports. See [Handlers & Binding](/docs/handlers) for supported types and identity rules.
 
-GBL exposes exactly **one** package-level engine. `Get/Post/Use/Group/Run/...` all operate on it, so the rules you register and the server you start are guaranteed to be the same instance. No engine instance is exported; route groups exist only as the `RouteGroup` handle returned by `Group`.
+### Two registration workflows
 
-### Strict error policy
+- **Manual registration**: call `gbl.Get` and the other verbs from `main()`, `init()`, or initialization functions, then use ordinary Go commands.
+- **Annotated registration**: place `// @Get("/hello")` above an ordinary function. The GBL CLI scans it and registers it using a temporary build overlay. Ordinary `go run`, `go build`, and `go test` do not recognize these annotations.
 
-Unexpected panics **never echo internal details**: the cause goes to the server-side log, and the client receives a generic `500`. Echo rights are split by **who authored the message** — developer-authored text reaches the client verbatim: an explicit `Abort`, a `PanicProcessor` you registered, and the error text returned by `Validate`; framework-assembled internals go only to the log. Once a response is committed or the connection is hijacked, the HTTP answer can no longer be rewritten, but unexpected panics are still logged.
+You may mix both workflows, but cannot register structurally equivalent paths for the same verb. Annotations do not require runtime source scanning: the built binary can be deployed on its own. See [Annotated Routes & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli).
 
-### Fail fast
+## Feature map
 
-Route conflicts, invalid path syntax, invalid configuration, unrecoverable parameter names… every registration and configuration error surfaces **at startup**: the reason is logged first, then the process panics. When a deployment dies before serving a single request, the log always contains the reason.
+| Topic | Current capabilities | Guide |
+| --- | --- | --- |
+| Routing | GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS; single-segment parameters; static-first matching; HEAD and OPTIONS fallback | [Routing](/docs/routing) |
+| Groups | Prefixes, middleware isolated by group object, fluent registration | [Route Groups](/docs/groups) |
+| JSON | One business argument receives the whole body; multiple arguments select top-level members; exact field matching; path overrides | [JSON Binding](/docs/json-binding) |
+| Forms | Query, URL-encoded and multipart data; scalars, repeated values, struct fields | [Query & Form Binding](/docs/form-binding) |
+| Middleware | Request/response phases through `Next()`; explicit rejection unwinds the call chain | [Middleware](/docs/middleware) |
+| Context | Request accessors, `Get[T]` / `Value[T]`, result and size observations | [Context Reference](/docs/context) |
+| Responses | Automatic text/JSON; explicit status; Flush, Hijack, and Push reflect actual underlying capabilities | [ResponseWriter Control](/docs/response-writer) |
+| Validation and errors | `Validatable`, client-safe failures, custom panic rendering | [Validation](/docs/validation), [Errors & Panics](/docs/errors) |
+| SSE | Headers, Flush, heartbeat, per-frame deadlines, cancellation, callbacks | [Server-Sent Events](/docs/sse) |
+| Uploads | Body limit, file memory threshold, per-file limit; temporary-file cleanup | [File Uploads](/docs/uploads) |
+| Logging | `Logger`, `Print`, `Info` / `Warn` / `Error`, custom sinks | [Logging](/docs/logging) |
+| Configuration | Full `SetConfig` snapshot, TLS, server timeouts | [Configuration](/docs/configuration) |
+| CORS and compression | Outer `SetCorsConfig` policy and global `SetCompress` gzip policy | [CORS](/docs/cors), [Compression](/docs/compression) |
+| Lifecycle | Single-use `Run()`, signals, `Shutdown(ctx)`, SSE cancellation, hijacked-connection cleanup | [Server Lifecycle](/docs/lifecycle) |
 
-## Capability overview
+## Boundaries to understand first
 
-| Area | Capabilities |
-|---|---|
-| Routing | 7 HTTP verbs, `:name` and `{name}` path parameters, static-map priority, dynamic-tree backtracking, automatic HEAD/OPTIONS fallback, route groups |
-| Binding | Path/query/form/JSON/multipart bound automatically by type + name; scalars, pointers, slices, arrays, nested structs |
-| Middleware | Onion model, `c.Next()` request/response phases, group scope, one-step interception with `Abort` |
-| Context | Pooled `Context`, request-scoped key/value, generic method accessors `Get[T]` / `Value[T]` |
-| Validation | `Validatable` interface, checked after binding and before the handler; missing multi-parameter JSON members use zero values |
-| Streaming | GET SSE, automatic Flush, heartbeats, write deadlines, disconnect cancellation, `OnError` / `OnComplete` |
-| Response control | Raw `http.ResponseWriter`, 1xx/101, `ResponseController`, Hijack and HTTP/2 Push forwarding |
-| Errors | `Abort` / `PanicProcessor` / generic 500 fallback; panics after a committed body are still logged |
-| Logging | Structured `Logger` interface, private colored console, any backend via `SetLogger`, package-level `Info/Warn/Error`, startup banner |
-| Configuration | `Configure` in code, TLS, timeouts; the kernel reads no configuration file |
-| Uploads | Three independent limits (total body / aggregate file-content memory threshold / per file), 413 rejection |
-| CORS | Struct-based configuration, preflight handling, credentials + wildcard combination rejected at startup |
-| Compression | `Compress` gzip middleware: gated on Accept-Encoding, compressible type and a 1 KB minimum, sets `Vary` automatically |
-| Lifecycle | Signal-driven graceful shutdown, explicit `Shutdown`, SSE cancellation, hijacked-connection cleanup, log-then-panic on startup failure |
-
-## Requirements
-
-- **Go 1.27+** (`go.mod` declares `go 1.27`)
-- No third-party dependencies — `go get github.com/gblgo/gbl` is all you need
-- Handlers bound by name rely on two-level parameter-name recovery: source on disk or the binary's own DWARF; ordinary builds (including `-trimpath` and images copying only the binary) work as-is — only `-ldflags "-w"/"-s"` stripping debug info is restricted (see [Deployment & Builds](/docs/deployment))
+1. **One public engine.** All package APIs act on the same instance. There is no public `New`, reset, or multi-engine constructor. Groups are not new engines.
+2. **Assemble before startup.** Routes, middleware, and settings must be registered before the first `Run()` claim. Runtime changes are not supported.
+3. **Several setters are single-use.** `SetConfig`, `SetLogger`, `SetCorsConfig`, `SetCompress`, and the three size setters cannot repeatedly replace a policy. Centralize your configuration.
+4. **Names are exact contracts.** Path, query, form, and automatic JSON struct binding do not provide case-insensitive matching. Explicit `json` tags make field names clear.
+5. **Name binding requires metadata.** Executable DWARF takes priority; restricted local `go run` / `go test` paths may fall back to source. Keep DWARF in production when binding by argument name. `-trimpath` itself does not strip it. See [Deployment & Builds](/docs/deployment).
+6. **Request objects have a lifetime.** Context, response writers, and upload resources must not be used after the request ends. Do not retain Context in asynchronous work.
+7. **This is not a complete application platform.** There is no built-in ORM, session store, template system, Swagger generator, directory static-hosting registration API, or hot-reload command. Applications or other tools provide these.
 
 ## Where to go next
 
-- Want to run something right now: [Getting Started](/docs/getting-started)
-- Want to understand the core mechanism: [Handlers & Parameter Binding](/docs/handlers)
-- Want raw response control: [ResponseWriter Control](/docs/response-writer)
-- Want real-time events: [Server-Sent Events](/docs/sse)
-- Looking up a symbol: [API Reference](/docs/api-reference)
+- Build a runnable application: [Getting Started](/docs/getting-started).
+- Avoid registering every route manually: [Annotated Routes & Scanning](/docs/annotations).
+- Understand request sources precisely: [Handlers & Binding](/docs/handlers).
+- Find signatures, defaults, and old API replacements: [API Reference](/docs/api-reference).
 
 ## License
 
-MIT © lutme · Repository: [github.com/gblgo/gbl](https://github.com/gblgo/gbl)
+GBL uses the MIT license, copyright lutme. Source repository: [github.com/gblgo/gbl](https://github.com/gblgo/gbl).

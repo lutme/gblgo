@@ -1,103 +1,129 @@
 # Lifecycle
 
-## The startup sequence of Run()
+GBL exposes one package-level engine. Assemble configuration, routes, and middleware serially, then call `gbl.Run()`, which blocks until the server stops. An engine serves only once: it cannot restart after shutdown, and there is no public `New` / `Reset` multi-instance API.
 
-`gbl.Run()` starts the single engine on the configured address and **blocks** until stopped. The internal order is deliberate:
+## The single-use Run sequence
 
-```text
-1. Take the configuration Configure left (defaults included; the kernel reads no file)
-2. generateRoute: validate handlers, build bind plans, recover parameter names,
-   freeze middleware chains, insert into routing trees
-3. Listen on the port (occupied → failure)
-4. Assemble the http.Server (timeouts from the configuration; a corsHandler
-   wraps it when CORS is configured)
-5. Publish the server reference (so a concurrent Shutdown can reach it) and
-   install the signal watcher
-6. Print the startup banner + status table
-7. Start serving (ServeTLS when TLS is configured)
-```
+Run atomically claims its slot before doing startup work. Concurrent or subsequent calls log an error and panic, even if the first startup failed.
 
-The configuration is finalized by `Configure` before `Run` (see [Configuration](/docs/configuration)); registration and configuration errors surface in the generateRoute / listen stages. Every fatal startup error panics, and **the reason is logged through the Logger before the panic** (fail-fast).
+| Order | Work |
+|---|---|
+| 1 | Claim Run; all assembly APIs become frozen |
+| 2 | Read defaults or the complete SetConfig snapshot; load TLS certificate/key if enabled |
+| 3 | Validate handlers, recover required parameter names, build binding plans/routing trees, fix middleware chains |
+| 4 | Listen on `":" + Port`; construct http.Server with configured timeouts and the outer CORS wrapper if enabled |
+| 5 | Install signal handling; publish server/listener and release Shutdown calls waiting during startup |
+| 6 | Logger.Print banner, custom Logger Warn/Error probes, then readiness Info |
+| 7 | Block in Serve / ServeTLS; expected ErrServerClosed from Shutdown is not a crash |
 
-## The engine is read-only after Run
+Step 6 checks shutdown state between Logger calls. An early shutdown can skip subsequent readiness output and Serve. Publication precedes application logging: even if a custom Logger blocks, Shutdown can close a bound listener that has not entered Serve.
 
-`Run` freezes every assembling-time decision — route registration, `Use` / `GroupUse`, `SetLogger`, `Configure`, CORS, size limits, the panic renderer. Calling one of them after `Run` (or calling `Run` twice) panics with an explicit *"must be called before Run"* message instead of being silently swallowed: a wrong registration **order** is a programming error exactly like a wrong registration **content**, and deserves the same loud treatment. These panics skip the startup log (the process is past startup); the caller's own stack names the mistake.
+## Freezing begins when Run is called
 
-## The startup banner
+It does not wait for Serve to begin or Run to return.
 
-```text
-  ┏━╸  ┏┓   ╻
-  ┃╺┓  ┣┻┓  ┃
-  ┗━┛  ┗━┛  ┗━╸
+| Assembly input | Rule |
+|---|---|
+| `Get` / `Post` and other verbs, `Group`, group routes | Before the first Run claim |
+| `Use` / `GroupUse` | May be added before or after routes, but before Run |
+| `SetConfig` / `SetLogger` / `SetCorsConfig` / `SetCompress` | Each at most once, before Run |
+| Three size setters, `RegisterPanicProcessor` | Before Run; each size setter at most once |
 
-  version    v0.1.0
-  listening  http://localhost:9801
-  tls        disabled
-  routes     7
+`GroupUse` applies to **all routes registered through that same group object**, including routes registered before the middleware. Chains freeze at Run, rather than affecting only subsequent registrations. Global middleware executes before group middleware.
 
-2026/11/15 10:00:00 INFO started successfully, ready to accept requests
-```
+Assembly-order violations log `assembly rejected` and panic. Startup/configuration/registration failures normally log `startup aborted` and panic. A custom Logger panic instead attempts independent diagnostics and exits; recover and pending defers cannot be relied on. See [Logging](/docs/logging).
 
-- `version` is read from the build info embedded in the binary — no version constant to maintain: compiled into your app as a dependency it shows the tagged gbl version your `go.mod` requires; a local or replaced build shows `(devel)`;
-- `listening` renders `0.0.0.0` / `::` as `localhost`;
-- `routes` counts the real routable terminals across all verb trees (one handler registered on several verbs counts once per verb);
-- a Logger implementing `BannerLogger` receives the whole block verbatim; otherwise it arrives as one Info.
-- the block is followed by an ordinary Info line: `started successfully, ready to accept requests`, with timestamp and level.
+## The banner is not a health check
 
-## Graceful shutdown
+The banner contains `version`, `listening`, `tls`, and `routes`, delivered as a block to `Logger.Print`. The following readiness message is `started successfully, ready to accept requests`.
 
-GBL shuts down in this order: **cancel SSE streams → close the listener → drain in-flight requests → close still-tracked hijacked connections after success**. `Run` waits for an in-progress shutdown attempt to finish rather than racing it; if that attempt times out and returns an error, `Run` also returns, but remaining connections stay open for the caller to retry or manage.
+- Version comes from embedded build information. Unversioned local replacements usually yield `(devel)`; versioned replacements use their version.
+- Wildcard listener addresses display as localhost, not a loopback-only binding. `Port="0"` displays the allocated port.
+- Route counts include reachable static-map and dynamic-tree method/path pairs; one function on multiple methods counts separately.
+- Custom Logger WARN / ERROR self-tests are not business failures and should not trigger false alerts.
+- Readiness Info is emitted before Serve. Use an actual HTTP health check instead of relying solely on logs.
 
-### Signal-triggered (automatic)
+## Shutdown(ctx)
 
-`SIGINT` (Ctrl+C) and `SIGTERM` use a **5-second** drain window. Container orchestrators (Kubernetes, docker stop) send SIGTERM, so this works out of the box.
-
-If the window expires:
-
-1. a WARN records the real error;
-2. `http.Server.Close` forcibly closes remaining active connections;
-3. still-tracked hijacked connections are closed.
-
-### Shutdown(ctx) (explicit)
+API signature:
 
 ```go
 func Shutdown(ctx context.Context) error
 ```
 
+Shutdown sequence: **mark shutdown → cancel SSE streams → close listener → drain in-flight HTTP requests → close tracked Hijack connections after success**.
+
+| Situation | Result |
+|---|---|
+| Before Run is called | Returns `http.ErrServerClosed`; does not consume or block a later Run |
+| During route generation/listening | Waits for publication or startup failure, bounded by ctx |
+| Listener bound, before Serve | Closes the startup listener and prevents later serving |
+| Serving | Closes listener and waits for active requests until ctx expires |
+| Attempt times out / is canceled | Returns an error without force-closing remaining active connections; Shutdown can be retried |
+| Shutdown already succeeded | Later calls return nil |
+| Concurrent callers | Drain attempts are serialized; waiting for ownership is also context-bounded |
+
+SSE cancellation occurs when draining actually begins, not immediately upon every call entering Shutdown. SSE handlers should observe `Done()` and return. Tracked Hijack connections close after successful shutdown; application-closed connections leave tracking.
+
+Run waits for an in-progress shutdown attempt before returning. If an explicit attempt times out, Run can also return, without continuing to manage unfinished connections. Your application owns retry/forced-exit policy and must keep the main goroutine alive for it.
+
+Do not synchronously call Shutdown inside an active handler that shutdown must wait for. Trigger it from another goroutine or a process-control hook.
+
+### Complete example: explicit shutdown after 30 seconds
+
+This is a finite demonstration. Replace the timer with a service-control event in production.
+
 ```go
-// Trigger from another goroutine; do not call synchronously inside an
-// in-flight handler that the shutdown would then wait for.
-ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-defer cancel()
-if err := gbl.Shutdown(ctx); err != nil {
-    log.Printf("shutdown did not finish: %v", err)
+package main
+
+import (
+    "context"
+    "time"
+
+    "github.com/gblgo/gbl"
+)
+
+func main() {
+    gbl.Get("/health", func() string { return "ok" })
+    finished := make(chan struct{})
+    timer := time.NewTimer(30 * time.Second)
+    defer timer.Stop()
+    go func() {
+        select {
+        case <-finished:
+            return
+        case <-timer.C:
+        }
+        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+        defer cancel()
+        if err := gbl.Shutdown(ctx); err != nil {
+            gbl.Warn("shutdown did not finish", "error", err)
+        }
+    }()
+    gbl.Run()
+    close(finished)
 }
 ```
 
-- the first call cancels every SSE stream, allowing handlers that observe `Done` to clean up and exit;
-- `http.Server.Shutdown` closes the listener first, then waits for in-flight requests until `ctx` expires;
-- on timeout it returns an error but **does not forcibly close** remaining connections; the listener is already closed, unfinished connections stay alive, and another `Shutdown` call can wait for them;
-- only success latches completion; later calls after success are no-ops;
-- success closes still-tracked hijacked connections; connections the application closes itself leave the tracking table;
-- callable from a goroutine **other than Run's**;
-- called before `Run`, it returns `http.ErrServerClosed`.
+Start with `go run .` and verify from another terminal with `curl http://localhost:9801/health`, or `curl.exe` in Windows PowerShell. Applications that retry after timeout need additional main-goroutine coordination; this demonstration does not guarantee all requests finish.
 
-The key difference is that **explicit `Shutdown` timeout returns an error and preserves remaining connections, while the signal path force-closes after its timeout**. `Run` exits after that call returns and does not keep managing the preserved connections. If you need a forced policy, exit the process or manage your own connections after an explicit timeout.
+## Signals and Windows
 
-> `Run` already handles signal-driven graceful shutdown; use `Shutdown` only when you need to trigger it *explicitly* (health-check kill switches, tests, embedding). See [Server-Sent Events](/docs/sse) and [ResponseWriter Control](/docs/response-writer) for stream and hijack details.
+Run watches `SIGINT` / `SIGTERM` with a fixed **5-second** graceful window. On failure it logs WARN, calls `http.Server.Close`, and closes tracked Hijack connections.
 
-## Startup failure (fail-fast)
+| Path | After timeout |
+|---|---|
+| Explicit `Shutdown(ctx)` | Return an error and preserve unfinished connections for retry |
+| Run signal path | Log and force-close remaining connections |
 
-All startup, configuration and registration failures are fail-fast: the reason is logged through the engine Logger first, then the process panics — a deployment that dies before serving still leaves the reason in your log sink, not just a bare stack. A busy port, a route conflict, a dangerous CORS policy, an unsupported handler shape (method value / generic instantiation, see [Handlers & Binding](/docs/handlers)) and a name-binding handler whose DWARF was stripped by `-ldflags "-w"/"-s"` (see [Deployment & Builds](/docs/deployment)) all take this path.
+Windows typically delivers SIGINT from Ctrl+C, not equivalent SIGTERM delivery. Windows services should invoke Shutdown from their service-control handler rather than assuming Unix signal behavior.
 
-```text
-2026/11/19 10:00:00 ERROR startup aborted reason=listen tcp :9801: bind: address already in use
-```
+In containers, run the **built application binary** as the directly signal-controlled main process, using exec-form startup. Give the orchestrator more than five seconds plus application cleanup margin. Do not treat development `go run` wrappers as a production signal-forwarding guarantee.
 
-Logs go to the console by default, or to your sink when a custom `Logger` is installed (see [Logging](/docs/logging)). The kernel writes no fallback files.
+## Startup failures and testing boundaries
 
-## Embedding and testing
+Busy ports, invalid TLS material, duplicate routes, invalid CORS/compression policies, and unavailable required handler metadata abort startup. Failure also releases Shutdown calls waiting for publication. Without a published server to drain, Shutdown returns `http.ErrServerClosed`.
 
-The engine itself implements `http.Handler`, but only the package-level API is exported. To test your business code, either hit a real port with `httptest`, or unit-test handler functions in isolation — handlers are ordinary functions; business logic is testable without the framework.
+There is no exported engine object to pass directly to `httptest.NewServer`. Unit-test ordinary business functions in isolation; run application-level HTTP tests against a separate server process. Use the [CLI](/docs/cli) test path for annotated registrations: plain go test does not scan annotations.
 
-Next: [Deployment & Builds](/docs/deployment) — what parameter-name recovery demands from your build.
+Related: [Configuration](/docs/configuration), [Logging](/docs/logging), [SSE](/docs/sse), [ResponseWriter](/docs/response-writer), and [Deployment](/docs/deployment).

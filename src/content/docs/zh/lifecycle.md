@@ -1,99 +1,129 @@
 # 服务生命周期
 
-## Run() 的启动顺序
+GBL 对外只有一个包级引擎。先串行装配配置、路由与中间件，再调用 `gbl.Run()`；它阻塞到服务结束。同一引擎只能运行一次，不能停机后重启，也没有公开的 `New` / `Reset` 多实例入口。
 
-`gbl.Run()` 在配置的地址上启动唯一的引擎并**阻塞**直到停止。内部顺序刻意安排：
+## Run 的单次启动顺序
 
-```text
-1. 取 Configure 留下的配置（含默认值；内核不读任何文件）
-2. generateRoute：校验 handler、构建装配计划、恢复参数名、冻结中间件链、插入路由树
-3. 监听端口（占用 → 失败）
-4. 组装 http.Server（超时来自配置；配置了 CORS 则包一层 corsHandler）
-5. 发布 server 引用（并发的 Shutdown 能够到它）并挂上信号监听
-6. 打印启动横幅 + 状态表
-7. 开始服务（配置了 TLS 则 ServeTLS）
-```
+`Run` 在进行任何启动工作之前就原子占用运行名额。并发调用和后续调用都会记录错误并 panic，即使第一次启动失败也不能重试 `Run`。
 
-配置在 `Run` 之前就已由 `Configure` 定稿（见[配置](/docs/configuration)）；注册与配置类错误都在 generateRoute / 监听阶段暴露。任何致命启动错误都会 panic，且**先经 Logger 记录原因再 panic**（fail-fast）。
+| 顺序 | 工作 |
+|---|---|
+| 1 | 占用运行名额，所有装配 API 从此冻结 |
+| 2 | 读取默认配置或 `SetConfig` 安装的完整快照；如启用 TLS，加载证书与私钥 |
+| 3 | 校验 handler、恢复必要的参数名、生成装配计划与路由树、固定中间件链 |
+| 4 | 监听 `":" + Port`，创建带配置超时的 `http.Server`；有 CORS 时加最外层包装 |
+| 5 | 安装信号监听，发布 server 与监听器，唤醒启动期间等待的 Shutdown |
+| 6 | 经 Logger.Print 输出横幅，探测自定义 Logger 的 Warn / Error，再输出就绪 Info |
+| 7 | 调用 Serve / ServeTLS 并阻塞；正常 Shutdown 对应的 ErrServerClosed 不作为崩溃 |
 
-## Run 之后引擎只读
+第 6 步每次日志调用之间检查停机状态。若启动时已经发起 Shutdown，后续就绪输出及 Serve 可被跳过。server / 监听器在应用 Logger 被调用前发布，即使 Logger 阻塞，Shutdown 也能关闭已绑定但尚未 Serve 的监听器。
 
-`Run` 会冻结全部装配期决定——路由注册、`Use` / `GroupUse`、`SetLogger`、`Configure`、CORS、大小上限、panic 渲染器。在 `Run` 之后调用它们（或重复调用 `Run`）会 panic 并给出明确的 *"必须在 Run 之前调用"* 提示，而不是被悄悄吞掉：错误的注册**顺序**和错误的注册**内容**一样是编程错误，值得同样响亮的对待。这类 panic 不再走启动日志（进程已过启动期），调用方自己的栈就直接指出错处。
+## 冻结发生在 Run 被调用时
 
-## 启动横幅
+不是“进入 Serve 后”才冻结，也不是等 `Run` 返回才冻结。
 
-```text
-  ┏━╸  ┏┓   ╻
-  ┃╺┓  ┣┻┓  ┃
-  ┗━┛  ┗━┛  ┗━╸
+| 装配输入 | 规则 |
+|---|---|
+| `Get` / `Post` 等、`Group` 和分组路由 | 必须早于首次 Run |
+| `Use` / `GroupUse` | 可以在路由之前或之后添加，但必须早于 Run |
+| `SetConfig` / `SetLogger` / `SetCorsConfig` / `SetCompress` | 各自最多一次，并早于 Run |
+| 三个大小 setter、`RegisterPanicProcessor` | 早于 Run；大小 setter 各自最多一次 |
 
-  version    v0.1.0
-  listening  http://localhost:9801
-  tls        disabled
-  routes     7
+`GroupUse` 对**通过同一个组对象注册的所有路由**生效，包括添加中间件之前注册的路由；组链在 Run 时固定。它不是只影响后续路由的即时快照。全局中间件先于分组中间件执行。
 
-2026/11/15 10:00:00 INFO started successfully, ready to accept requests
-```
+装配顺序违规会通过 Logger 记录 `assembly rejected` 并 panic。启动、配置和注册失败通常记录 `startup aborted` 再 panic。自定义 Logger 自身 panic 会走独立诊断并退出进程，不能依赖 recover 或 defer 收尾，详见 [日志](/docs/logging)。
 
-- `version` 读自二进制内嵌的构建信息，无需维护版本常量：作为依赖编译进你的应用时，显示你 `go.mod` 要求的 gbl 标签版本；本地或 replace 构建为 `(devel)`；
-- `listening` 把 `0.0.0.0` / `::` 显示为 `localhost`；
-- `routes` 统计所有动词树里真实可路由的终端数（同一 handler 注册多个动词按多条计）；
-- 实现了 `BannerLogger` 的 Logger 拿到整块原样输出；否则作为一条 Info。
-- 横幅块之后紧跟一条普通 Info：`started successfully, ready to accept requests`，带时间戳与级别。
+## 启动横幅不是独立健康检查
 
-## 优雅停机
+横幅包含 `version`、`listening`、`tls`、`routes`，由 `Logger.Print` 接收整块文本；随后就绪消息为 `started successfully, ready to accept requests`。
 
-GBL 的停机顺序是：**取消 SSE 流 → 关闭监听器 → 等待在途请求 → 成功后关闭仍被跟踪的 Hijack 连接**。`Run` 会等待正在进行的停机尝试结束，不与它竞争；若该次尝试超时返回错误，`Run` 也会返回，剩余连接不会被子动关闭，需要调用方重试或自行处理。
+- 版本来自内嵌构建信息；本地无版本 replacement 通常为 `(devel)`，有版本 replacement 使用其版本。
+- 通配监听地址展示为 localhost，不代表只监听回环地址；`Port="0"` 显示实际分配端口。
+- 路由计数包括静态表和动态树的可达 method/path；同一函数注册不同方法分别计数。
+- 自定义 Logger 的 WARN / ERROR 自检不是业务故障，应避免误触发告警。
+- 就绪 Info 在 Serve 前输出，运维仍应使用真实 HTTP 健康检查，而不是只匹配日志。
 
-### 信号触发（自动）
+## Shutdown(ctx) 的行为
 
-收到 `SIGINT`（Ctrl+C）或 `SIGTERM` 时，使用 **5 秒**收尾窗口。容器编排（Kubernetes、docker stop）发的就是 SIGTERM，开箱即用。
-
-如果窗口耗尽仍未完成：
-
-1. 记录一条 WARN，包含真实错误；
-2. 调用 `http.Server.Close` 强制关闭剩余活动连接；
-3. 关闭仍被跟踪的 Hijack 连接。
-
-### Shutdown(ctx)（主动）
+API 签名：
 
 ```go
 func Shutdown(ctx context.Context) error
 ```
 
+停机顺序：**标记停机 → 取消 SSE 流 → 关闭监听器 → 等待在途 HTTP 请求 → 成功后关闭受跟踪的 Hijack 连接**。
+
+| 调用场景 | 结果 |
+|---|---|
+| Run 尚未调用 | 返回 `http.ErrServerClosed`；不会提前锁死下一次 Run |
+| Run 正在生成路由或监听 | 等待发布或启动失败；等待受 ctx 限制 |
+| 已绑定但尚未 Serve | 关闭该启动监听器，避免后续继续 Serve |
+| 服务中 | 关闭监听器并等待在途请求直到 ctx 到期 |
+| 该次停机超时 / 取消 | 返回错误，不强制关闭剩余活动连接；可再次 Shutdown |
+| 停机已经成功 | 后续调用返回 nil，不重复停机 |
+| 多个 goroutine 同时停机 | 停机尝试串行化；等待锁也受 ctx 限制 |
+
+取消 SSE 发生在真正开始 drain 时，不是在任何一次调用进入函数的瞬间。SSE handler 应监听流的 `Done()` 并退出；成功停机才关闭已跟踪的 Hijack 连接。应用主动关闭的 Hijack 连接会退出跟踪。
+
+`Run` 会等待正在进行的停机尝试结束再返回；若主动停机超时，`Run` 也可返回，但不会替你继续管理未完成连接。需要重试或强制退出的策略由应用负责，且要确保主 goroutine 不过早退出。
+
+不要在需要等待自身结束的在途 handler 中同步调用 Shutdown，应从另一 goroutine 或进程控制钩子发起。
+
+### 完整示例：30 秒后主动停机
+
+这是有限运行的演示程序；生产中把定时器替换为服务控制事件即可。
+
 ```go
-// 从另一个 goroutine 触发；不要在一个需要等待自身的在途 handler 里同步调用
-ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-defer cancel()
-if err := gbl.Shutdown(ctx); err != nil {
-    log.Printf("shutdown did not finish: %v", err)
+package main
+
+import (
+    "context"
+    "time"
+
+    "github.com/gblgo/gbl"
+)
+
+func main() {
+    gbl.Get("/health", func() string { return "ok" })
+    finished := make(chan struct{})
+    timer := time.NewTimer(30 * time.Second)
+    defer timer.Stop()
+    go func() {
+        select {
+        case <-finished:
+            return
+        case <-timer.C:
+        }
+        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+        defer cancel()
+        if err := gbl.Shutdown(ctx); err != nil {
+            gbl.Warn("shutdown did not finish", "error", err)
+        }
+    }()
+    gbl.Run()
+    close(finished)
 }
 ```
 
-- 第一次调用就会取消全部 SSE 流，监听 `Done` 的 handler 可以自行清理并退出；
-- `http.Server.Shutdown` 先关闭监听器，再等待在途请求直到 `ctx` 到期；
-- 超时返回错误，但**不会强制关闭**剩余连接；监听器已经关闭，未完成连接仍保留，可以再次调用 `Shutdown` 等待它们收尾；
-- 只有成功才标记停机完成；成功后重复调用是空操作；
-- 成功后关闭仍被跟踪的 Hijack 连接；应用提前关闭的连接会自行移出跟踪表；
-- 可从**不同于 Run** 的 goroutine 调用；
-- 在 `Run` 之前调用返回 `http.ErrServerClosed`。
+用 `go run .` 启动后，可在另一个终端用 `curl http://localhost:9801/health` 检查，Windows PowerShell 用 `curl.exe`。若应用需要超时后重试，必须额外协调主 goroutine 等待这套重试策略，不能照搬本演示就宣称保证所有请求完成。
 
-主动停机与信号停机的关键区别是：**主动 `Shutdown` 超时只返回错误并保留剩余连接，信号路径超时则会强制关闭。** `Run` 等待这次调用返回后就会退出，不会继续替你管理保留的连接。如果需要强制策略，应用应在主动停机超时后自行退出进程或管理自己的连接。
+## 信号停机与 Windows
 
-> `Run` 已自带信号优雅停机；当你需要**主动**触发（健康检查 kill 开关、测试、嵌入）时才用 `Shutdown`。SSE 与 Hijack 的详细语义见[SSE 实时流](/docs/sse)和[ResponseWriter 进阶](/docs/response-writer)。
+Run 监听 `SIGINT` / `SIGTERM`，信号触发固定 **5 秒**优雅窗口。窗口失败时记录 WARN、调用 `http.Server.Close` 并关闭跟踪的 Hijack 连接。
 
-## 启动失败（fail-fast）
+| 路径 | 超时后的处理 |
+|---|---|
+| 显式 `Shutdown(ctx)` | 返回错误，保留尚未完成连接，可重试 |
+| Run 的信号路径 | 记录错误并强制关闭剩余连接 |
 
-所有启动、配置、注册类失败都是 fail-fast：先经引擎 Logger 记录原因，再 panic——还没开始服务就挂掉的部署，也会在你的日志 sink 里留下原因，而不只是一条裸栈。端口占用、路由冲突、危险的 CORS 策略、不支持的 handler 形态（方法值/泛型实例化，见 [Handler 与参数装配](/docs/handlers)）、`-ldflags "-w"/"-s"` 剥除 DWARF 后按名字装配的 handler（见[部署与构建](/docs/deployment)）都走这条路。
+Windows 通常只从 Ctrl+C 收到 SIGINT，不提供同样的 SIGTERM 交付。Windows 服务应从自己的服务控制处理器调用 Shutdown，不要假设 Unix 信号流程可直接移植。
 
-```text
-2026/11/19 10:00:00 ERROR startup aborted reason=listen tcp :9801: bind: address already in use
-```
+容器中应让**构建后的应用二进制**成为直接受信号控制的主进程，使用 exec 形式启动，并给编排器大于 5 秒且包含业务清理余量的终止窗口。不要把开发用 `go run` 包装层的信号转发当作生产保证。
 
-日志默认只在控制台；装了自定义 `Logger` 就落在你的 sink 里（见[日志](/docs/logging)）。内核不写任何兜底文件。
+## 启动失败与测试边界
 
-## 嵌入与测试
+端口占用、TLS 加载失败、路由冲突、非法 CORS / 压缩配置、不可恢复的 handler 参数元数据都会中止启动。启动失败也会唤醒正在等发布的 Shutdown；无可停机 server 时返回 `http.ErrServerClosed`。
 
-引擎本身实现了 `http.Handler`，但对外只有包级 API。测试你的业务时，直接用 `httptest` 打真实端口，或把 handler 函数单独单元测试——handler 就是普通函数，不依赖框架即可测业务逻辑。
+对外没有可直接传给 `httptest.NewServer` 的公开引擎对象。业务函数可独立单元测试；服务级测试可在独立进程启动应用并通过真实 HTTP 请求验证。测试注解路由时使用 [CLI](/docs/cli) 的 test 路径，普通 go test 不会扫描注解。
 
-下一章：[部署与构建](/docs/deployment)——参数名恢复对构建方式的要求。
+相关文档：[配置](/docs/configuration)、[日志](/docs/logging)、[SSE](/docs/sse)、[ResponseWriter](/docs/response-writer)、[部署](/docs/deployment)。

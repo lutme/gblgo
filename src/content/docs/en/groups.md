@@ -1,23 +1,32 @@
 # Route Groups
 
-`Group(prefix string) RouteGroup` returns a registration handle with **a path prefix and group-scoped middleware**. Its methods mirror the package-level verbs one for one — they just prepend the prefix to every path and attach the group's middleware to rules registered through it.
+`gbl.Group(prefix)` returns a `RouteGroup` registration handle. It prefixes paths and isolates middleware by **group object**. It is neither an independent engine nor a nested router.
 
-## Basics and chaining
-
-**Every method returns the group itself**, so registrations chain:
+## Prefixes and fluent registration
 
 ```go
 api := gbl.Group("/api")
-
 api.
-    Get("/ping", func() string { return "pong" }).   // /api/ping
-    Post("/ping", func() string { return "posted" }). // /api/ping
-    Get("/version", func() string { return "v1" })    // /api/version
+    Get("/ping", func() string { return "pong" }).
+    Post("/ping", func() string { return "posted" }).
+    Get("version", func() string { return "v1" })
 ```
 
-Prefix and path are concatenated and then run through the same path normalization, so `Group("/api")` + `Get("/ping")` and `Group("/api/")` + `Get("ping")` both yield `/api/ping`.
+This fragment runs before `Run()`. The paths are `/api/ping`, `/api/ping`, and `/api/version`. Each method returns the same group handle.
 
-## The RouteGroup interface
+GBL inserts one separator between prefix and path, then applies the shared route grammar:
+
+| Prefix | Route path | Final path |
+| --- | --- | --- |
+| `/api` | `/users` | `/api/users` |
+| `/api/` | `users` | `/api/users` |
+| `/api` | Empty string or `/` | `/api` |
+| Empty string | `/users` | `/users` |
+| Empty string | `/` | Startup failure: root paths cannot be registered |
+
+Prefixes may contain dynamic segments, such as `Group("/teams/:teamID")`. A handler can bind `teamID`; names cannot repeat within the resulting combined path.
+
+## RouteGroup interface
 
 ```go
 type RouteGroup interface {
@@ -32,97 +41,122 @@ type RouteGroup interface {
 }
 ```
 
-The group-middleware method is named `GroupUse` — distinct from the engine-level `gbl.Use`, so the two differently-scoped chains are never confused.
+There is no group `Use` or `Group` method. Register middleware with `GroupUse`. Create explicit `Group("/api/v1")` and `Group("/api/v2")` handles for versioned paths. Register shared middleware functions separately with each group that needs them.
 
-## Group middleware: scope isolation
-
-Middleware installed with `group.GroupUse(...)` applies **only to routes registered through that group** — it never leaks to sibling routes and never enters the engine-level `Use` chain:
+## Scope follows objects, not path strings
 
 ```go
-// Global middleware: runs for every route
-gbl.Use(func(c *gbl.Context) {
-    log.Println("global")
-    c.Next()
-})
-
-// Guard dedicated to the admin group
 admin := gbl.Group("/admin")
-admin.GroupUse(func(c *gbl.Context) {
-    if c.Request.URL.Query().Get("token") != "secret" {
-        c.AbortWithStatusString(http.StatusUnauthorized, "invalid token")
-        return
-    }
-    c.Next()
-})
-admin.Get("/stats", func() string { return "stats" }) // global + admin guard
+admin.GroupUse(requireUser)
+admin.Get("/stats", stats)
 
-gbl.Get("/public", func() string { return "public" }) // global only
-
-user := gbl.Group("/user")
-user.Get("/profile", func() string { return "profile" }) // global only
+gbl.Get("/admin/public", public)
+other := gbl.Group("/admin")
+other.Get("/help", help)
 ```
 
-A request to `/admin/stats?token=wrong` → 401; `/public` and `/user/profile` → 200 as usual, because the admin guard is simply not in their chains.
+This illustrative fragment needs application-defined `requireUser`, `stats`, `public`, and `help`. Middleware on `admin` affects only `/admin/stats`:
 
-## Critical ordering: GroupUse first, register second
+- It does not automatically affect package-level `/admin/public`.
+- It does not affect the separate group `other`, even with the same prefix.
+- Global `gbl.Use` applies to all successfully matched routes.
+- Direct unmatched responses, automatic OPTIONS, and CORS preflights do not execute route middleware.
 
-Group middleware is snapshotted into a route **at the moment the route is registered**. This means:
+Two groups still conflict if they register the same verb and structurally identical path. Different objects do not permit duplicate routes.
 
-- `group.GroupUse(...)` must happen **before routes are registered through that group**; middleware added later is not appended to already-registered routes;
-- engine-level `gbl.Use(...)` behaves differently: it is merged when chains are assembled at `Run()`, so registering any time before `Run()` works, regardless of route-registration order.
+## Registration order: frozen together at Run
+
+**Current `GroupUse` applies to every route in that group, including previously registered routes.** Global `Use` and group `GroupUse` both read the final middleware lists during `Run()` assembly.
 
 ```go
 api := gbl.Group("/api")
+api.Get("/first", func() string { return "first" })
 
-api.GroupUse(authGuard)             // install the guard first
-api.Get("/secret", secretHandler)   // ✓ guarded
-api.Get("/open", openHandler)       // ✓ also guarded (same group)
+api.GroupUse(func(c *gbl.Context) {
+    gbl.Info("group request", "path", c.Path())
+    c.Next()
+})
 
-api.GroupUse(rateLimit)             // rate limit added later
-api.Get("/limited", limitedHandler) // ✓ authGuard + rateLimit
-// Note: /secret and /open have authGuard only, no rateLimit
+api.Get("/second", func() string { return "second" })
+// Both /api/first and /api/second execute the group middleware.
 ```
 
-> Practical advice: keep all of a group's `GroupUse` calls together, right after creating the group and before any route registration — the clearest semantics.
+Older documentation describing registration-time snapshots or middleware affecting only later routes is no longer correct.
 
-## Execution order
+Middleware within a list still executes in append order. `GroupUse(a, b)` followed by `GroupUse(c)` produces `a → b → c`. A batch containing nil is rejected in full rather than partially appended.
 
-For a route registered through a group, the chain is:
+Once `Run()` claims the engine, `Group`, `GroupUse`, and all verb registrations are forbidden, including while startup is still in progress.
+
+## Chain order
 
 ```text
-engine-level Use (outermost) → group GroupUse → routeEndpoint (invokes the business handler)
+Inbound:  global middleware → group middleware → business handler
+Normal return: group middleware ← global middleware
 ```
 
-The halves after `c.Next()` unwind **inside-out**. Full mechanics in [Middleware](/docs/middleware).
+`c.Next()` runs the remaining chain before returning to the current middleware. `AbortWithStatusString` and `AbortWithStatusJSON` unwind through panic, skipping ordinary return-phase code while running deferred functions.
 
-## Full example: a versioned API
+Compression is installed in the engine chain by `SetCompress`, not by `GroupUse(Compress(...))`. CORS wraps the entire engine. See [Middleware](/docs/middleware), [CORS](/docs/cors), and [Compression](/docs/compression) for ordering.
+
+## Complete example: two versions, shared authentication
+
+The token below is for local demonstration only. Replace it with secure credential validation in a real application:
 
 ```go
+package main
+
+import (
+    "net/http"
+    "time"
+
+    "github.com/gblgo/gbl"
+)
+
+func requireToken(c *gbl.Context) {
+    if c.Header("Authorization") != "Bearer demo-token" {
+        c.AbortWithStatusString(http.StatusUnauthorized, "unauthorized")
+    }
+    c.Next()
+}
+
 func main() {
-    // Global access log: not built in — install a one-line middleware yourself (see "Logging")
     gbl.Use(func(c *gbl.Context) {
         start := time.Now()
+        defer func() {
+            gbl.Info("access", "method", c.Method(), "path", c.Path(),
+                "status", c.StatusCode(), "elapsed", time.Since(start))
+        }()
         c.Next()
-        gbl.Info("access", "path", c.Request.URL.Path,
-            "status", c.StatusCode(), "size", c.Size(), "cost", time.Since(start))
     })
 
     v1 := gbl.Group("/api/v1")
     v1.GroupUse(requireToken)
-    v1.
-        Get("/users", listUsers).
-        Post("/users", createUser).
-        Get("/users/:id", getUser).
-        Delete("/users/:id", deleteUser)
+    v1.Get("/ping", func() string { return "v1" })
 
     v2 := gbl.Group("/api/v2")
-    v2.GroupUse(requireToken, rateLimit) // v2 adds a rate-limit layer
-    v2.
-        Get("/users", listUsersV2).
-        Get("/health", healthV2) // HEAD /health reuses GET automatically; no extra registration
+    v2.Get("/ping", func() string { return "v2" })
+    v2.GroupUse(requireToken)
 
+    gbl.Get("/health", func() string { return "ok" })
     gbl.Run()
 }
 ```
 
-Next: [Middleware](/docs/middleware) — the full execution semantics of the onion model.
+```bash
+curl -i "http://localhost:9801/api/v2/ping"
+# 401, unauthorized
+
+curl -H "Authorization: Bearer demo-token" "http://localhost:9801/api/v1/ping"
+# v1
+
+curl "http://localhost:9801/health"
+# ok
+```
+
+The later `v2` middleware still applies. `/health` receives only the global access log, not either group's authentication.
+
+## Next
+
+- [Middleware](/docs/middleware): exact Next, rejection, and defer semantics.
+- [Routing](/docs/routing): path grammar and conflicts.
+- [Server Lifecycle](/docs/lifecycle): assembly and single-use startup.

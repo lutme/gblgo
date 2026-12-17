@@ -1,89 +1,148 @@
 # 部署与构建
 
-按名字装配是 GBL 的核心手感，也是唯一与构建方式强相关的点。好消息：**普通的生产构建直接就能用**——没有包装命令、不用安装任何东西、没有代码生成、没有额外构建步骤。
+生产部署推荐保留 DWARF，构建成独立二进制后运行。手动注册和注解注册使用不同构建入口，但最终应用都不需要 CLI、生成器或源码随同部署。
 
-## 参数名的两级恢复
+## 先选正确的构建入口
 
-Go 的反射只保留参数类型，不保留参数名。GBL 在启动时依次从两处独立来源恢复形参名，按函数的**源码位置**（`<file>:<line>`，运行时报告的位置键）匹配：
+需要 Go **1.27 或更高版本**，并在模块中依赖合适的 `github.com/gblgo/gbl` 版本。
 
-1. **handler 所在的源码文件（磁盘上）**——开发期路径：`go run`，或在源码树旁执行的普通 `go build`。两处来源都在时磁盘优先，保证旧二进制里的 DWARF 不会遮蔽你刚改过的源码；
-2. **二进制自带的 DWARF 调试信息**——无源码的生产路径：多阶段镜像、裸二进制分发。编译器默认就输出 DWARF，而 `-trimpath` 只是重写记录的源码路径、**并不会剥除 DWARF**。
+| 注册方式 | 构建方式 | 原因 |
+|---|---|---|
+| 仅 `gbl.Get` / `Post` / 分组手动注册 | 普通 `go build` | 不需要扫描注解 |
+| 含 `@Get` 等注解 | GBL CLI 的 `build` | 普通 go build 不会把注解转成路由 |
+| 混用两种方式 | GBL CLI 的 `build` | 手动调用继续有效，CLI 补充注解注册 |
 
-位置键同样能解析闭包与函数字面量，且不受 Go 1.27 对相同字面量的合并/重命名影响。
-
-## 生产构建：照常构建即可
+以下是**两种独立方案**，都从应用 main 包目录执行，使用包目标 `.`，不要使用 `main.go` 等单个文件：
 
 ```bash
-# -trimpath 不影响参数名恢复；镜像里没有生成文件、不需要额外工具
-go build -trimpath -o app ./cmd/api
+# 仅手动注册
+go build -trimpath -ldflags="-s=false -w=false" -o app .
+
+# 含注解，无需安装 shortcut
+go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s=false -w=false" -o app .
 ```
 
-把这个二进制塞进容器、脱离源码运行，`func(id string)` 照样按名字装配。你的项目、仓库和最终镜像里**不含任何生成文件**，也**不需要任何额外工具**。
+`-s=false -w=false` 显式保留符号与 DWARF；同时检查 CI 的 `GOFLAGS`，不要仍包含额外的剥除调试信息设置。Windows 可以把输出名改为 `app.exe`，并用 `./app.exe`（PowerShell 可用 `.\app.exe`）启动；Unix 使用 `./app`。
 
-## 唯一要注意的：`-ldflags "-w"` / `"-s"`
+CLI 在项目外生成临时 Go 源码及 overlay；它们只参与本次构建，不写入应用 `.go` 文件。最终二进制已经包含注册调用，不需要运行时重新扫描注解。详见 [CLI](/docs/cli) 和 [注解](/docs/annotations)。
 
-这两个链接器 flag 会剥除调试信息——`-w` 禁用 DWARF，`-s` 省略符号表和调试信息。用它们构建、且磁盘上没有源码时，GBL 读不到参数名，按名字装配的 handler 会**在启动时直接中止**（fail-fast：先落日志再 panic），而不是悄无声息地什么都装不上：
+## 参数名恢复：DWARF 优先
 
-```text
-gbl: handler for GET /user/:id binds parameters by name, but the parameter
-names are unavailable at runtime: no source on disk and no DWARF debug info
-in the binary. The binary was likely built with `-ldflags "-w"` or `"-s"`,
-which strip DWARF; rebuild without them so gbl can read the names from the
-binary, or bind through a struct / *struct parameter whose field names come
-from reflection
-```
+Go 反射保留参数类型，不保留形参名称。GBL 在启动时按 handler 检查自身可执行文件的元数据，**先使用可用的 DWARF**，缺少名称时才考虑受限制的本地源码后备。
 
-动手剥之前先想清楚这两个 flag 如今还能给你什么：panic 堆栈和 `pprof` 的符号化来自一张它们碰不到的调用表；「隐藏内部信息」更是错觉——函数名和类型字符串怎样都留在二进制里。剩下的只有约三成的体积缩减：常驻服务很少为几兆字节讨价还价，而损失会立刻落在按名字装配的 handler 头上。GBL 应用的构建脚本没有理由带上这两个 flag。
+| 来源 | 使用规则 |
+|---|---|
+| 可执行文件 DWARF | 优先；已有冲突或输入数量不匹配不会被磁盘源码猜测覆盖 |
+| 本地源码 | 只对 go test 和可识别布局的 go run 输出启用；需要 handler 的绝对 `.go` 路径与唯一匹配签名 |
+| 普通部署的 go build 二进制 | 不因为旁边有源码就启用源码后备；依赖保留下来的 DWARF |
 
-真有部署环境非剥不可，两条出路：
+源码后备还会拒绝过新的文件、解析期间变化的文件、非唯一源码位置和不匹配签名。开发时不要在编译后、启动前修改 handler 源码。该机制不是“AST 优先，DWARF 次之”，也不是对任意构建器都有效的通用源码扫描。
 
-- **去掉 `-w` / `-s`**，保留 DWARF——这是推荐做法，体积增量通常可以接受；
-- **改用 `struct` / `*struct` 参数装配**——字段名来自反射而非 DWARF，无论用什么构建 flag 都保留：
+### trimpath、strip 与 overlay
+
+| 构建设置 | 影响 |
+|---|---|
+| `-trimpath` | 本身不剥除 DWARF；可继续使用 DWARF，但不再有可用的绝对源码路径后备 |
+| `-ldflags=-w` | 禁用 DWARF |
+| `-ldflags=-s` | 省略符号表与调试信息，通常也意味着失去 DWARF |
+| `GOFLAGS` 中有效的 `-overlay` | 磁盘文件可能不是编译输入；源码后备会拒绝，而 DWARF 仍优先 |
+| 命令行 overlay | 运行时不能可靠验证磁盘文件与编译 overlay 一致；应保留 DWARF |
+| GBL CLI overlay | 同样应保留 DWARF，尤其同时使用 trimpath 或调试工作流时 |
+
+不要把“本地碰巧可以 go run”当作无源码部署可用的证据。部署前用**最终构建产物**在独立环境启动并检查路由。也不要盲目复制 `-s -w` 的瘦身模板。
+
+## 哪些绑定需要形参名
+
+| handler 输入 | 名称依赖 |
+|---|---|
+| `func(id string)` 等普通业务参数 | 路径 / query 等按名绑定需要形参名 |
+| 多个业务参数的 JSON | 顶层成员按形参名拆分，仍需要名字 |
+| 单个 `struct` / `*struct` 业务参数 | 字段来自反射，整块 JSON 解码通常不依赖参数变量名 |
+| 只有 Context / ResponseWriter / SSEWriter 注入参数 | 注入不依赖业务参数名；原始 `*http.Request` 不受支持 |
+
+单结构体减少**绑定名称**依赖，不等于“任何 strip 和 handler 形态都无约束”。handler 合法性仍要校验；当运行时函数名与方法表达式身份存在碰撞时，可能仍需要 DWARF 的第一参数类型身份来区分。
+
+### 完整示例：自描述请求结构体
 
 ```go
-// 依赖参数名：需要源码或 DWARF
-gbl.Get("/search", func(keyword string, limit int) string { ... })
+package main
 
-// 自描述：任何构建 flag 都行
+import (
+    "fmt"
+
+    "github.com/gblgo/gbl"
+)
+
 type SearchQuery struct {
     Keyword string
     Limit   int
 }
-gbl.Get("/search", func(q SearchQuery) string { ... })
+
+func search(q SearchQuery) string {
+    return fmt.Sprintf("keyword=%s limit=%d", q.Keyword, q.Limit)
+}
+
+func main() {
+    gbl.Get("/search", search)
+    gbl.Run()
+}
 ```
 
-> 注意：多个业务参数时 JSON body 按形参名拆分顶层成员，仍然依赖名字；单结构体参数整块解码，完全自描述。
+该程序可普通 go build；仍推荐保留 DWARF。若必须剥除，应对所有实际 handler 身份与绑定路径做启动验证，而不是只把变量换成结构体就视为完成迁移。细节见 [Handler](/docs/handlers)。
 
-## 不受影响的情况
+## TLS 与运行配置
 
-- **单个结构体 / 指向结构体的指针参数**：字段名来自反射，任何构建方式下都正常；
-- 只声明注入类参数（`*Context`、`*http.Request`、`http.ResponseWriter`、上传文件）的 handler：不依赖名字；
-- 参数名不可得但 handler 不需要名字时：静默落回位置占位符，启动正常，也不打警告（自描述绑定本来就与名字无关）。
-
-## TLS
-
-`Configure` 同时给出 `CertFile` 与 `KeyFile` 即启用 HTTPS：
+以下是放在 `main` 内的配置片段，需导入 `time`，且不要与另一条 SetConfig 同时执行：
 
 ```go
-gbl.Configure(func(c *gbl.Config) {
-    c.Port     = "443"
-    c.CertFile = "/etc/tls/server.crt"
-    c.KeyFile  = "/etc/tls/server.key"
+gbl.SetConfig(&gbl.Config{
+    Port:              "8443",
+    CertFile:          "/etc/tls/server.crt",
+    KeyFile:           "/etc/tls/server.key",
+    ReadTimeout:       10 * time.Second,
+    ReadHeaderTimeout: 5 * time.Second,
+    WriteTimeout:      10 * time.Second,
+    IdleTimeout:       time.Minute,
 })
 ```
 
-只给其中一个不启用。证书路径相对**进程启动时的工作目录**解析，不是可执行文件所在目录；容器里建议用绝对路径。
+证书与私钥必须同时非空或同时为空，只给一个是错误。相对路径按工作目录解析；启动加载材料，无自动更新。挂载证书时同时规划权限、工作目录及重启策略。
 
-## 容器化清单
+`SetConfig` 是完整替换：只传 `Port` 会让所有超时变零，不是保留默认值。环境变量、ConfigMap、文件配置由应用解析，校验后调用一次。没有内核自动读取端口环境变量的行为。详见 [配置](/docs/configuration)。
 
-- **信号**：`Run` 自带 SIGTERM 优雅停机（5 秒窗口），Kubernetes `terminationGracePeriodSeconds` 建议 ≥ 10；
-- **端口**：`Configure` 的 `Port` 或默认 9801，与 Service/容器端口对齐；
-- **日志**：默认只走控制台，由采集器收 stdout；需要文件时经 `SetLogger` 指向挂卷路径（见[日志](/docs/logging)）；
-- **配置**：内核不读配置文件——环境变量/ConfigMap 由应用自行解析后调 `Configure`；
-- **构建**：不用 `-ldflags "-w"/"-s"`（或对按名绑定的接口改用结构体装配）；**源码不需要进镜像**。
+## 多阶段容器示例
 
-## 版本显示
+以下 Dockerfile 面向**main 包在模块根目录、含注解、可禁用 cgo**的应用。先在应用内手动注册 `/health` 或为它添加注解。
 
-横幅的 `version` 读自 `debug.ReadBuildInfo()`：作为依赖编译进你的应用时，显示你 `go.mod` 要求的 gbl 标签版本；`go run` / 本地 replace 构建显示 `(devel)`。无需在代码里维护版本常量。
+```dockerfile
+FROM golang:1.27 AS build
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s=false -w=false" -o /out/app .
 
-下一章：[性能](/docs/performance)。
+FROM scratch
+COPY --from=build /out/app /app
+EXPOSE 9801
+ENTRYPOINT ["/app"]
+```
+
+仅手动注册时，把 RUN 替换成 `CGO_ENABLED=0 go build -trimpath -ldflags="-s=false -w=false" -o /out/app .`。这两种路径都是最终二进制直接运行，源码和 overlay 无需进入运行镜像。
+
+`scratch` 不是所有应用的通用运行环境：应用若要访问 HTTPS、时区数据、cgo 动态库、文件日志或临时文件，应提供所需 CA/数据/库/可写挂载，或选择合适的精简运行镜像。上述最小镜像也不能保证紧急 Logger 诊断文件可写。
+
+## 运维上线清单
+
+| 项目 | 检查点 |
+|---|---|
+| 端口 | 默认为 9801；`SetConfig.Port` 对齐容器、Service、代理；默认监听所有接口，横幅 localhost 只是展示 |
+| 健康检查 | 使用实际注册的 HTTP endpoint，不只检查启动日志 |
+| 信号 | exec 形式直接运行应用；Unix SIGINT / SIGTERM 有 5 秒窗口，编排器窗口应更长并预留清理余量 |
+| Windows 服务 | 从服务控制钩子调用 Shutdown，不依赖 SIGTERM |
+| 长连接 | SSE 在 drain 开始时取消；Hijack 在停机成功后关闭；显式超时需应用重试/强制策略 |
+| 日志 | 默认采集 **stderr**；自定义 Logger 的启动自检 WARN / ERROR 要识别为测试 |
+| 紧急诊断 | 自定义 Logger panic 时尽力写可执行文件旁或系统临时目录，再回退 stderr，并退出状态 1 |
+| 大小与代理 | 对齐 GBL 总 body / 单文件上限、代理上限及上传内存阈值 |
+| CORS / 压缩 | CORS 不是授权；压缩只处理符合条件的暂存响应，不负责 SSE 流 |
+| 产物验证 | 用最终二进制测试启动、路由、TLS、请求绑定和停机；CLI 只负责构建期注解注册 |
+
+相关文档：[生命周期](/docs/lifecycle)、[日志](/docs/logging)、[CORS](/docs/cors)、[压缩](/docs/compression)、[CLI](/docs/cli)。

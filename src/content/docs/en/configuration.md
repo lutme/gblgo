@@ -1,23 +1,52 @@
 # Configuration
 
-The kernel **reads no configuration file**: defaults work out of the box, overrides live in code via `Configure`, and `Run` starts with whatever that configuration left. Configuration files (YAML, environment, profiles, config centers) are an integration-layer concern — the future gbl-boot will resolve those sources and call the same `Configure` entry point.
+The GBL kernel reads no YAML, environment variables, or configuration centers. Without `SetConfig`, it uses framework defaults. To change them, construct a complete `Config` and install it once before `Run`. Resolve business configuration in your application, then pass server settings to GBL.
 
-## Configure
+## SetConfig: replacement, not merging
 
-```go
-func Configure(fn func(*Config))
-```
-
-`fn` receives the configuration **already filled with defaults**, so it only assigns the fields it cares about. Call it before `Run`; passing nil is a no-op.
+API signature:
 
 ```go
-gbl.Configure(func(c *gbl.Config) {
-    c.Port = "8080"
-    c.ReadTimeout = 5 * time.Second
-})
+func SetConfig(cfg *Config)
 ```
 
-## A complete example
+- Call it only once, before the first `Run` call claims the engine.
+- **The first call claims its slot before validation.** An invalid call consumes the slot even if you recover the panic; a second call cannot repair it.
+- `nil` is an error, not a no-op. Invalid configuration, repeated calls, and calls after freezing log an error and panic; a panic inside a custom Logger has a separate fatal path.
+- The engine owns a private struct copy. Later changes to your object do not change the server.
+- The entire snapshot is replaced. Omitted timeout fields do not inherit GBL's defaults.
+
+Independent configuration fragment, inside `main`:
+
+```go
+gbl.SetConfig(&gbl.Config{Port: "8080"})
+```
+
+This does not merely change the default port: all four timeout fields are zero, with the semantics below.
+
+## Fields, defaults, and zero values
+
+“Framework default” means you never call `SetConfig`.
+
+| Field | Framework default | Zero value / constraint in a replacement |
+|---|---|---|
+| `Port` | `"9801"` | Required; 1–5 ASCII digits representing 0–65535, without a colon; `"0"` asks the OS for a free port |
+| `CertFile` | Empty | Both certificate and key empty means HTTP; both nonempty means TLS |
+| `KeyFile` | Empty | Supplying only the certificate or only the key is an error |
+| `ReadTimeout` | `10s` | Zero disables the entire-request read timeout, including the body |
+| `ReadHeaderTimeout` | `5s` | Zero inherits `ReadTimeout`, not GBL's 5-second default |
+| `WriteTimeout` | `10s` | Zero disables ordinary HTTP server write timeouts; SSE has its own per-frame fallback |
+| `IdleTimeout` | `60s` | Zero inherits `ReadTimeout`, not GBL's 60-second default |
+
+Timeouts are `time.Duration` values; negative values are invalid. `":8080"`, `"http"`, `" 8080"`, `"65536"`, `"123456"`, and non-ASCII digits are invalid ports.
+
+### SSE write deadlines
+
+SSE does not treat `WriteTimeout` as the total stream lifetime: it renews the deadline before each frame. With a zero setting, each frame uses a dedicated **30-second** default, rather than an unlimited write. See [Server-Sent Events](/docs/sse).
+
+## Complete example: change the port, explicitly retain default timeouts
+
+Save as `main.go` in a Go module depending on `github.com/gblgo/gbl`, then start with `go run .`.
 
 ```go
 package main
@@ -29,57 +58,86 @@ import (
 )
 
 func main() {
-    gbl.Configure(func(c *gbl.Config) {
-        c.Port = "9802"
-
-        // TLS is enabled when both CertFile and KeyFile are set
-        c.CertFile = "server.crt"
-        c.KeyFile  = "server.key"
-
-        c.ReadTimeout       = 10 * time.Second
-        c.ReadHeaderTimeout = 5 * time.Second
-        c.WriteTimeout      = 10 * time.Second
-        c.IdleTimeout       = time.Minute
+    gbl.SetConfig(&gbl.Config{
+        Port:              "8080",
+        ReadTimeout:       10 * time.Second,
+        ReadHeaderTimeout: 5 * time.Second,
+        WriteTimeout:      10 * time.Second,
+        IdleTimeout:       time.Minute,
     })
-
     gbl.Get("/health", func() string { return "ok" })
     gbl.Run()
 }
 ```
 
-## Config fields and defaults
+Verify:
+
+```bash
+curl -i http://localhost:8080/health
+```
+
+On Windows PowerShell, use `curl.exe` to avoid the legacy `curl` alias changing argument behavior.
+
+## TLS and file paths
+
+This is a separate complete example. Provide a valid certificate and its matching private key before running it.
 
 ```go
-type Config struct {
-    Port              string        // listen port, without the leading colon
-    CertFile          string        // TLS certificate file path
-    KeyFile           string        // TLS private key file path
-    ReadTimeout       time.Duration // max duration to read an entire request
-    ReadHeaderTimeout time.Duration // max duration to read request headers
-    WriteTimeout      time.Duration // max duration to write an entire response
-    IdleTimeout       time.Duration // max idle wait before a keep-alive connection closes
+package main
+
+import (
+    "time"
+
+    "github.com/gblgo/gbl"
+)
+
+func main() {
+    gbl.SetConfig(&gbl.Config{
+        Port:              "8443",
+        CertFile:          "server.crt",
+        KeyFile:           "server.key",
+        ReadTimeout:       10 * time.Second,
+        ReadHeaderTimeout: 5 * time.Second,
+        WriteTimeout:      10 * time.Second,
+        IdleTimeout:       time.Minute,
+    })
+    gbl.Get("/health", func() string { return "ok" })
+    gbl.Run()
 }
 ```
 
-| Field | Default | Meaning |
+TLS is derived from the two paths; there is no public `useTLS` switch. `SetConfig` validates the pair; `Run` loads the certificate. Missing files, invalid formats, and mismatched keys abort startup.
+
+Relative paths resolve against the **process working directory**, not the executable directory. Use absolute paths in deployment, or resolve them from an explicit application configuration directory. Certificates are loaded at startup, not automatically hot-reloaded.
+
+## Request and upload size policies
+
+These are not `Config` fields. Call each setter once before `Run`. The unit is bytes; the argument type is `gbl.ByteSize`.
+
+| API | Default | Actual meaning |
 |---|---|---|
-| `Port` | `9801` | listen port |
-| `CertFile` / `KeyFile` | empty | both set ⇒ HTTPS enabled; only one does nothing |
-| `ReadTimeout` | `10s` | max duration to read an entire request |
-| `ReadHeaderTimeout` | `5s` | max duration to read request headers |
-| `WriteTimeout` | `10s` | max duration to write an entire response |
-| `IdleTimeout` | `60s` | max idle wait before a keep-alive connection closes |
+| `SetMaxBodySize` | 5 MiB | Total body hard cap for POST / PUT / PATCH, including multipart; known oversized bodies return 413 before the handler; unknown lengths are bounded during reads, and raw-reading handlers handle `http.MaxBytesError` themselves |
+| `SetMaxFileSize` | 2 MiB | Aggregate multipart file-content memory threshold; excess can spill to temporary files; the effective threshold is also capped by the per-file limit; not a total-upload hard cap |
+| `SetMaxUploadFileSize` | 1 MiB | Hard cap per filename-bearing part in framework-parsed multipart; oversized files return 413; not a raw-stream upload limit or a separate non-file-field limit |
 
-The timeout fields are `time.Duration` values — write them the Go way: `5 * time.Second`, `90 * time.Second`, `time.Minute`.
+Configuration fragment inside `main`, one call per setter:
 
-## TLS is derived
+```go
+gbl.SetMaxBodySize(20 << 20)
+gbl.SetMaxFileSize(4 << 20)
+gbl.SetMaxUploadFileSize(8 << 20)
+```
 
-`useTLS` is not set directly: after every `Configure` returns, the framework re-derives it from `CertFile != "" && KeyFile != ""`. Setting or clearing either path takes effect immediately — no separate switch.
+All three reject zero and negative sizes. An invalid first call consumes its own slot. Full-body buffers, non-file fields, and other allocations use additional memory: `SetMaxFileSize` is not a process memory budget. See [File Uploads](/docs/uploads).
 
-Paths reach the standard library verbatim: **a relative path resolves against the process working directory at launch**, not the executable's directory. If the launch working directory is out of your control, build an absolute path inside `Configure`.
+## Assembly-time policy checklist
 
-## Business configuration is yours
+| Setting | If not installed | First nil / invalid value |
+|---|---|---|
+| `SetConfig` | Framework server defaults | Nil or invalid fields panic |
+| `SetLogger` | Private stderr console Logger | Nil / typed-nil pointers panic |
+| `SetCorsConfig` | CORS disabled | Nil is valid and keeps it disabled, but consumes the slot; invalid policies panic |
+| `SetCompress` | No automatic gzip | Level must be -2 through 9; invalid levels panic |
+| Three size setters | Defaults above | Must be positive, otherwise panic |
 
-The kernel only manages server runtime parameters. Database connections, business flags and the like are the application's own business — resolve them in your code (environment, files, a config center, anything), and call `Configure` for the part that affects server parameters. For a ready-made file/environment configuration story, wait for the future gbl-boot integration layer.
-
-Next: [Lifecycle](/docs/lifecycle).
+These are not dynamic runtime switches. Resolve and validate application configuration first, then assemble once, serially. Related: [Logging](/docs/logging), [CORS](/docs/cors), [Compression](/docs/compression), [Lifecycle](/docs/lifecycle), and [Deployment](/docs/deployment).

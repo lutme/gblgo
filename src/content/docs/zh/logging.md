@@ -1,144 +1,156 @@
 # 日志
 
-两个来源，一个出口。框架内部产生的每一条消息（恢复的 panic、绑定失败、启动中止），以及业务代码经 `gbl.Info` / `gbl.Warn` / `gbl.Error` 写的每一行日志，都流经引擎上装配的那**一个** `Logger`——发往哪里、什么格式、带不带颜色，全由这个 sink 说了算。
+框架事件和业务的 `gbl.Info` / `gbl.Warn` / `gbl.Error` / `gbl.Print` 共用一个 Logger。默认实现是开发用的 stderr 控制台输出；生产日志格式、文件、轮转和告警由应用适配器负责。自定义 Logger 自身 panic 的紧急诊断不经过这个 sink。
 
-## Logger 接口
+## Logger 的真实接口
+
+接口声明（API 片段）：
 
 ```go
 type Logger interface {
     Info(msg string, keysAndValues ...any)
     Warn(msg string, keysAndValues ...any)
     Error(msg string, keysAndValues ...any)
+    Print(msg string, keysAndValues ...any)
 }
 ```
 
-`msg` 描述事件，其后是交替的 key/value。结构化后端（zap/slog）可直接消费；默认实现保持纯文本形态。这个接口就是**唯一的集成契约**：实现它、装上它，就完了。
+四个方法都必须实现。`msg` 后面是交替的 key/value；`Print` 用于预格式化文本，不添加时间戳或级别。启动横幅通过 `Print` 输出，没有额外的 `BannerLogger` 接口。`INFO`、`WARN`、`ERROR` 是默认输出的级别文字，不是需要传入 `Print` 的级别参数。
 
-## 默认控制台（开发辅助）
+| 包级函数 | 用途 |
+|---|---|
+| `gbl.Info` | 普通事件 |
+| `gbl.Warn` | 可恢复但需关注的情况 |
+| `gbl.Error` | 错误事件；调用本身不代表退出进程 |
+| `gbl.Print` | 原样文本，例如多行展示；默认实现不添加时间戳或级别 |
 
-没有 `SetLogger` 之前，框架与业务日志打印到控制台：
+## SetLogger 的一次性契约
+
+API 签名：`func SetLogger(l Logger)`。
+
+- 串行初始化时安装一次，在开始并发日志调用之前完成，且必须早于 `Run`。
+- `nil` 和装入接口的 typed-nil 指针都被拒绝；不是“忽略并保留默认值”。
+- 一次性名额在校验之前占用，非法第一次也不能再替换。
+- 第二次调用或 `Run` 被调用后再设置会记录错误并 panic。
+- 自定义 Logger 的方法可能被请求、SSE 心跳/回调和业务 goroutine 并发调用，**GBL 不替自定义实现串行化**。
+- 方法应及时返回，不得回调 `gbl.Info` / `Warn` / `Error` / `Print`，否则会递归。
+
+## 默认控制台行为
 
 ```text
-2026-11-20 16:12:38 INFO started port=9801
-2026-11-20 16:12:39 ERROR recovered panic error=... stack=...
+2026/12/01 10:00:00 INFO user loaded id=42
+2026/12/01 10:00:01 WARN retry attempt=2
 ```
 
-- 形态：标准日期/时间前缀之后的 `LEVEL msg key=value ...`；
-- **真终端**上级别词着色——INFO 绿、WARN 黄、ERROR 红；管道、重定向、CI 下保持纯文本，绝不泄漏 ANSI 转义码；设置环境变量 `NO_COLOR` 可在真终端上主动关闭颜色；
-- Windows 控制台自动尝试开启 VT 处理，失败则保持纯文本；
-- 默认 sink 是一个**私有** `log.Logger`，从不借用标准库的全局 logger：你的 `log.SetOutput` / `log.SetFlags` 移动不了、也改不了框架日志的样式；框架日志同样不会捕获或染色你自己的 `log.Println`——两条通道完全隔离。想让框架日志去别处，只有一条路：`SetLogger`。
+- 使用私有 `log.Logger` 写入 **stderr**，标准日期/时间后接 `LEVEL msg key=value`。
+- 级别记录中的换行、回车、制表符、反斜杠和控制字节会转义；容易伪造字段的字符串值会加引号。奇数个尾随参数的最后一个值会保留。
+- `Print` 不给 `msg` 加前缀或上述单行转义，按预格式化文本输出；不要把不可信文本当作安全的终端展示。
+- 真终端上可对级别着色；非终端、`TERM=dumb`、非空 `NO_COLOR` 或 Windows VT 设置失败时不着色。
+- 默认 Logger 在包初始化时读取颜色环境；在 `main` 内才设置 `NO_COLOR` / `TERM` 不会改变已经创建的默认 Logger。
+- 应用的 `log.SetOutput` / `log.SetFlags` 不能修改框架私有 logger；应用自己的 `log.Println` 也不被 GBL 捕获。
 
-## 业务入口：Info / Warn / Error
+## 完整示例：slog 结构化日志与原样横幅
 
-包级三函数是给业务代码的人体工学入口：
+这个标准库适配器可直接运行；`log.Logger` 与 `slog.Logger` 都支持并发使用。
 
 ```go
-gbl.Get("/user", func(id string) string {
-    gbl.Info("user loaded", "id", id) // → 引擎当前装的 Logger
-    return fetch(id)
+package main
+
+import (
+    "log"
+    "log/slog"
+    "os"
+
+    "github.com/gblgo/gbl"
+)
+
+type appLogger struct {
+    events *slog.Logger
+    raw    *log.Logger
+}
+
+func (l appLogger) Info(msg string, kv ...any)  { l.events.Info(msg, kv...) }
+func (l appLogger) Warn(msg string, kv ...any)  { l.events.Warn(msg, kv...) }
+func (l appLogger) Error(msg string, kv ...any) { l.events.Error(msg, kv...) }
+func (l appLogger) Print(msg string, kv ...any) {
+    l.raw.Print(append([]any{msg}, kv...)...)
+}
+
+func main() {
+    gbl.SetLogger(appLogger{
+        events: slog.New(slog.NewJSONHandler(os.Stderr, nil)),
+        raw:    log.New(os.Stderr, "", 0),
+    })
+    gbl.Get("/health", func() string {
+        gbl.Info("health checked", "component", "api")
+        return "ok"
+    })
+    gbl.Run()
+}
+```
+
+注意：示例让事件输出 JSON、横幅输出原样文本，同一 stderr 会混合两种格式。若采集器要求每一行均为 JSON，可以在适配器的 `Print` 中将整块文本编码为一个事件；这是应用的格式选择，GBL 不强制它原样显示。
+
+### 文件输出（替换上例 main 内的初始化片段）
+
+以下是片段，沿用上例的 imports、`appLogger` 及后续路由和 `Run`：
+
+```go
+f, err := os.OpenFile("app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o640)
+if err != nil {
+    log.Fatal(err)
+}
+defer f.Close()
+gbl.SetLogger(appLogger{
+    events: slog.New(slog.NewJSONHandler(f, nil)),
+    raw:    log.New(f, "", 0),
 })
 ```
 
-`SetLogger` 注入之后，那就是框架的出口，直接调框架 API 即可复用，无需自己保存或取回任何引用。框架内部事件走的是同一个出口，所以装一次，所有日志的去向就都定了。
+这不是内核文件日志功能。路径相对工作目录，权限、关闭、轮转、磁盘失败处理和保留策略由应用管理。不要与前面的 `SetLogger` 同时执行。
 
-## SetLogger
+## 启动横幅与自检
 
-```go
-gbl.SetLogger(myLogger) // 传 nil 会被忽略，框架始终保留一个可用 logger
-```
+正常启动顺序是：发布监听器和 server → `Print` 横幅 → 自定义 Logger 自检 → `Info` 就绪记录 → `Serve`。
 
-和所有装配 API 一样，必须在 **`Run` 之前**调用——服务期间引擎只读，`Run` 之后再调会 panic（见[生命周期](/docs/lifecycle)）。接 zap/slog/zerolog 就是一个薄适配器：把 `msg` 与键值对转发给你的 logger 实例。
+| 输出 | 说明 |
+|---|---|
+| 横幅 `version` | 从内嵌构建信息解析 GBL 版本；有版本的 replacement 显示其版本，本地无版本 replacement 为 `(devel)` |
+| 横幅 `listening` | 实际绑定端口；通配监听地址显示为 localhost，仅是展示，不代表只绑定回环 |
+| 横幅 `tls` / `routes` | 是否启用 TLS、实际可路由的 method/path 数量 |
+| 自检 WARN / ERROR | 只针对 `SetLogger` 安装的自定义 Logger；文字明确说明是测试，不是真实警告或故障 |
+| 就绪 Info | `started successfully, ready to accept requests`；在进入 Serve 前输出 |
 
-### 接入 zap 的一行适配器
+每次启动自定义 Logger 通常会收到一条 WARN 和一条 ERROR 自检记录，告警系统应根据自检消息识别，不要误报。默认 Logger 不做该自检；停机已经开始时，后续启动输出会被跳过。
 
-```go
-type zapLogger struct{ l *zap.SugaredLogger }
+## 自定义 Logger panic：致命诊断
 
-func (z zapLogger) Info(msg string, kv ...any)  { z.l.Infow(msg, kv...) }
-func (z zapLogger) Warn(msg string, kv ...any)  { z.l.Warnw(msg, kv...) }
-func (z zapLogger) Error(msg string, kv ...any) { z.l.Errorw(msg, kv...) }
+任何自定义方法 panic 都不是普通业务错误：
 
-gbl.SetLogger(zapLogger{l: zap.NewProduction().Sugar()})
-```
+1. 框架绕过损坏的 Logger，尽力写入带 UTC 时间、阶段（`info` / `warn` / `error` / `print`）、安全的 panic 类型/标量值和堆栈的诊断。
+2. 优先在可执行文件旁创建独占的新文件 `gbl-logger-errors.log.*`；失败则尝试系统临时目录，并在 stderr 提示位置。
+3. 两处文件都失败时尽力输出 stderr。并发故障等待第一次诊断尝试完成。
+4. 进程以状态 **1** 退出，**不执行尚未运行的 defer**。
 
-### 接入 slog
+所以“默认业务日志只到控制台”不等于“内核永远不写文件”。只读镜像应允许系统临时目录或采集 stderr，不能把紧急文件成功落盘当作保证。
 
-```go
-type slogLogger struct{ l *slog.Logger }
+## 请求、SSE 与访问日志
 
-func (s slogLogger) Info(msg string, kv ...any)  { s.l.Info(msg, kv...) }
-func (s slogLogger) Warn(msg string, kv ...any)  { s.l.Warn(msg, kv...) }
-func (s slogLogger) Error(msg string, kv ...any) { s.l.Error(msg, kv...) }
+恢复的请求 panic、绑定/校验错误和 SSE 启动、写入、Flush、回调错误仍使用同一 Logger。响应已经提交后通常只能记录，不能重新写错误响应；详见 [错误处理](/docs/errors) 和 [SSE](/docs/sse)。
 
-gbl.SetLogger(slogLogger{l: slog.Default()})
-```
-
-## BannerLogger（可选伴随接口）
-
-```go
-type BannerLogger interface {
-    Banner(block string)
-}
-```
-
-同时实现了 `BannerLogger` 的 Logger 会拿到预渲染成多行的启动横幅块，可原样输出，不必让时间戳/级别标签挤乱 ASCII art。只实现 `Logger` 的也照样收到横幅，只是作为普通 Info 记录。
-
-```go
-func (l appLogger) Banner(block string) {
-    fmt.Println(block) // 干净打印 art，无前缀
-}
-```
-
-横幅包含 logo 与状态表（version / listening / tls / routes），随后一条普通 Info：`started successfully, ready to accept requests`。version 从二进制内嵌的构建信息读取：作为依赖被编译进你的应用时，显示的是你 `go.mod` 里要求的 gbl 标签版本；本地或 replace 构建显示 `(devel)`。
-
-## SSE 与 panic 日志
-
-以下事件也走同一个 `Logger`：
-
-- SSE 响应头启动失败：`SSE startup failed`，带真实 `error`；
-- SSE 启动后的第一次写入或 Flush 失败：`SSE stream failed`，即使没有注册 `OnError` 也只记录一次；
-- SSE 生命周期回调 panic：`SSE error callback panic` 或 `SSE complete callback panic`，带恢复值和堆栈；
-- 任何非预期请求 panic：`recovered panic`。body 已写出、仅 Flush 或 Hijack 后仍记录，但不再改写 HTTP 响应。
-
-回调与客户端反馈的完整规则见[SSE 实时流](/docs/sse)和[错误与 panic](/docs/errors)。
-
-## API 监控归你
-
-框架**有意**不带访问日志中间件。监控 API 调用情况是应用层面的事，而写一行中间件所需的信息链路上全都有——自己装一个：
+GBL 不内置访问日志。以下是放在 `main` 内的中间件片段，需要额外导入 `time`：
 
 ```go
 gbl.Use(func(c *gbl.Context) {
     start := time.Now()
+    defer func() {
+        gbl.Info("access", "path", c.Path(), "status", c.StatusCode(),
+            "size", c.Size(), "cost", time.Since(start))
+    }()
     c.Next()
-    gbl.Info("access", "path", c.Request.URL.Path,
-        "status", c.StatusCode(), "size", c.Size(), "cost", time.Since(start))
 })
 ```
 
-它放在响应阶段读结果——`c.Next()` 之后状态码与大小已确定。更丰富的可观测性（metrics、tracing）同样是中间件：用 `c.StatusCode()`、`c.Size()` 与环绕 `c.Next()` 的计时自己实现，框架不内置任何传输依赖。
+使用 defer 可覆盖链展开时的收尾，但它可能早于外层 panic 渲染，不能保证在此观察到最终 500。`Size` 是逻辑响应大小：暂存 body 长度或已经写出的字节；HEAD 可有逻辑大小但不发送 body。它不是网络传输计量。若希望读取压缩后的暂存大小，把这个中间件注册在 `SetCompress` 前。没有进入路由中间件链的请求（例如 CORS 预检、部分路由错误）不会被它记录，完整流量观测应放到代理或其他外部层。
 
-## 文件日志（集成示例）
-
-框架本身**只打印控制台**，不内置文件日志。要写文件，对着任意 writer 实现接口即可——比如下面这个指向文件的标准库 `log` 版本：
-
-```go
-type fileLogger struct{ l *log.Logger }
-
-func (s fileLogger) Info(msg string, kv ...any)  { s.emit("INFO", msg, kv) }
-func (s fileLogger) Warn(msg string, kv ...any)  { s.emit("WARN", msg, kv) }
-func (s fileLogger) Error(msg string, kv ...any) { s.emit("ERROR", msg, kv) }
-
-func (s fileLogger) emit(level, msg string, kv []any) {
-    s.l.Printf("%s %s %v", level, msg, kv)
-}
-
-f, err := os.OpenFile("app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-if err != nil {
-    log.Fatal(err)
-}
-gbl.SetLogger(fileLogger{l: log.New(f, "", log.LstdFlags)})
-```
-
-想控制台与文件双写，把 `log.New` 的 writer 换成 `io.MultiWriter(os.Stdout, f)`。日志轮转、按级别分文件等更完整的能力，交给 zap/slog 适配器或未来的 gbl-boot 集成层——内核不内置文件日志，也不写任何兜底文件。
-
-下一章：[跨域 CORS](/docs/cors)。
+相关文档：[生命周期](/docs/lifecycle)、[压缩](/docs/compression)、[部署](/docs/deployment)。

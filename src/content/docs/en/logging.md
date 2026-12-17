@@ -1,144 +1,156 @@
 # Logging
 
-Two sources, one sink. Every message the framework produces internally (a recovered panic, a binding failure, a startup abort), and every line business code writes through `gbl.Info` / `gbl.Warn` / `gbl.Error`, flows through the **one** `Logger` installed on the engine — destination, format and coloring are all that sink's decision.
+Framework events and business calls to `gbl.Info` / `gbl.Warn` / `gbl.Error` / `gbl.Print` share one Logger. The default is a development-oriented stderr console sink. Production formats, files, rotation, and alerting belong to your adapter. Emergency diagnostics for a custom Logger panic bypass that sink.
 
-## The Logger interface
+## The actual Logger interface
+
+Interface declaration, an API fragment:
 
 ```go
 type Logger interface {
     Info(msg string, keysAndValues ...any)
     Warn(msg string, keysAndValues ...any)
     Error(msg string, keysAndValues ...any)
+    Print(msg string, keysAndValues ...any)
 }
 ```
 
-`msg` describes the event, followed by alternating key/value pairs. Structured backends (zap/slog) can consume them directly; the default implementation keeps a plain-text form. This interface is the **only integration contract**: implement it, install it, done.
+Implement all four methods. Arguments after `msg` are alternating key/value pairs. `Print` emits preformatted text without a timestamp or level. The startup banner uses `Print`; there is no separate `BannerLogger` interface. `INFO`, `WARN`, and `ERROR` are default output labels, not level arguments passed to `Print`.
 
-## The default console (a development aid)
+| Package function | Purpose |
+|---|---|
+| `gbl.Info` | Routine events |
+| `gbl.Warn` | Recoverable conditions requiring attention |
+| `gbl.Error` | Error events; calling it does not itself exit the process |
+| `gbl.Print` | Preformatted text, including multiline output, without a default timestamp or level |
 
-Until you call `SetLogger`, framework and business logs print to the console:
+## SetLogger is single-use
+
+API signature: `func SetLogger(l Logger)`.
+
+- Install once during serial initialization, before concurrent logging begins and before `Run`.
+- Both `nil` and typed-nil pointers held in an interface are rejected, not ignored.
+- The slot is claimed before validation; an invalid first call prevents replacement.
+- Repeated calls and calls after `Run` claims the engine log an error and panic.
+- Requests, SSE heartbeats/callbacks, and application goroutines may call methods concurrently. **GBL does not serialize your custom implementation.**
+- Methods must return promptly and must not call back into `gbl.Info` / `Warn` / `Error` / `Print`, which would recurse.
+
+## Default console behavior
 
 ```text
-2026-11-20 16:12:38 INFO started port=9801
-2026-11-20 16:12:39 ERROR recovered panic error=... stack=...
+2026/12/01 10:00:00 INFO user loaded id=42
+2026/12/01 10:00:01 WARN retry attempt=2
 ```
 
-- Shape: a standard date/time prefix, then `LEVEL msg key=value ...`;
-- on a **real terminal** the level word is tinted — INFO green, WARN yellow, ERROR red; pipes, redirects and CI get plain text with no ANSI escape codes ever leaked; setting the `NO_COLOR` environment variable turns coloring off even on a real terminal;
-- on Windows the console VT processing is switched on automatically; if that fails the output stays plain;
-- the default sink is a **private** `log.Logger` and never borrows the standard library's global logger: your `log.SetOutput` / `log.SetFlags` calls cannot move or restyle framework lines, and framework logging never captures or tints your own `log.Println` — the two channels are fully isolated. Sending framework logs somewhere else has exactly one path: `SetLogger`.
+- A private `log.Logger` writes to **stderr**, using standard date/time followed by `LEVEL msg key=value`.
+- Level records escape newlines, carriage returns, tabs, backslashes, and control bytes. String fields that could forge additional fields are quoted. A dangling final argument is retained.
+- `Print` does not prefix or apply that single-line escaping to `msg`: it emits preformatted text. Do not treat untrusted terminal text as safe.
+- Level coloring is available on real terminals, but disabled for non-terminals, `TERM=dumb`, nonempty `NO_COLOR`, or failed Windows VT setup.
+- Color environment variables are read when the default Logger is created at package initialization. Setting `NO_COLOR` / `TERM` from `main` is too late to change it.
+- Application `log.SetOutput` / `log.SetFlags` cannot alter the framework's private logger. GBL does not capture your `log.Println` output.
 
-## Business entry points: Info / Warn / Error
+## Complete example: slog events and a raw banner
 
-The three package-level functions are the ergonomic entry for business code:
+This standard-library adapter is runnable. Both `log.Logger` and `slog.Logger` support concurrent use.
 
 ```go
-gbl.Get("/user", func(id string) string {
-    gbl.Info("user loaded", "id", id) // → whatever Logger the engine currently holds
-    return fetch(id)
+package main
+
+import (
+    "log"
+    "log/slog"
+    "os"
+
+    "github.com/gblgo/gbl"
+)
+
+type appLogger struct {
+    events *slog.Logger
+    raw    *log.Logger
+}
+
+func (l appLogger) Info(msg string, kv ...any)  { l.events.Info(msg, kv...) }
+func (l appLogger) Warn(msg string, kv ...any)  { l.events.Warn(msg, kv...) }
+func (l appLogger) Error(msg string, kv ...any) { l.events.Error(msg, kv...) }
+func (l appLogger) Print(msg string, kv ...any) {
+    l.raw.Print(append([]any{msg}, kv...)...)
+}
+
+func main() {
+    gbl.SetLogger(appLogger{
+        events: slog.New(slog.NewJSONHandler(os.Stderr, nil)),
+        raw:    log.New(os.Stderr, "", 0),
+    })
+    gbl.Get("/health", func() string {
+        gbl.Info("health checked", "component", "api")
+        return "ok"
+    })
+    gbl.Run()
+}
+```
+
+This intentionally mixes JSON events and raw banner text on stderr. If your collector requires every line to be JSON, encode the entire banner as an event in your adapter's `Print`. That is an application formatting choice, not a GBL requirement.
+
+### File output: replace the initialization fragment in main
+
+This fragment reuses the imports and `appLogger` above, followed by the routes and `Run`:
+
+```go
+f, err := os.OpenFile("app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o640)
+if err != nil {
+    log.Fatal(err)
+}
+defer f.Close()
+gbl.SetLogger(appLogger{
+    events: slog.New(slog.NewJSONHandler(f, nil)),
+    raw:    log.New(f, "", 0),
 })
 ```
 
-Once a logger is injected with `SetLogger`, that is the framework's sink — call the framework API directly and reuse it; no need to keep or fetch any reference yourself. Internal framework events take the same exit, so installing once decides where every log line goes.
+This is not kernel file logging. Paths are working-directory-relative; permissions, closing, rotation, disk failures, and retention are yours. Do not execute both `SetLogger` examples together.
 
-## SetLogger
+## Startup banner and self-tests
 
-```go
-gbl.SetLogger(myLogger) // passing nil is ignored; the framework always keeps a working logger
-```
+Normal startup order: publish listener/server → `Print` banner → custom Logger probes → readiness `Info` → `Serve`.
 
-Like every assembling API, it must be called **before `Run`** — the engine is read-only while serving, and calling it after `Run` panics (see [Lifecycle](/docs/lifecycle)). Wiring up zap/slog/zerolog is a thin adapter: forward `msg` and the key/value pairs to your logger instance.
+| Output | Meaning |
+|---|---|
+| Banner `version` | GBL version from embedded build info; a versioned replacement supplies its version, an unversioned local replacement yields `(devel)` |
+| Banner `listening` | Actual bound port; wildcard addresses display as localhost, which does not mean loopback-only binding |
+| Banner `tls` / `routes` | TLS state and reachable method/path registration count |
+| Probe WARN / ERROR | Only for a Logger installed with `SetLogger`; each message explicitly states it is a test, not a real warning or failure |
+| Readiness Info | `started successfully, ready to accept requests`, emitted before entering Serve |
 
-### A one-line zap adapter
+A custom Logger normally receives one WARN and one ERROR self-test per startup. Alerting should recognize these explicit test messages. The default Logger is not probed. If shutdown has started, subsequent startup output is skipped.
 
-```go
-type zapLogger struct{ l *zap.SugaredLogger }
+## Custom Logger panic: fatal diagnostics
 
-func (z zapLogger) Info(msg string, kv ...any)  { z.l.Infow(msg, kv...) }
-func (z zapLogger) Warn(msg string, kv ...any)  { z.l.Warnw(msg, kv...) }
-func (z zapLogger) Error(msg string, kv ...any) { z.l.Errorw(msg, kv...) }
+A panic in any custom method is not an ordinary business error:
 
-gbl.SetLogger(zapLogger{l: zap.NewProduction().Sugar()})
-```
+1. GBL bypasses the broken Logger and attempts a diagnostic containing UTC time, stage (`info` / `warn` / `error` / `print`), safe panic type/scalar value, and stack.
+2. It creates a fresh exclusive `gbl-logger-errors.log.*` file beside the executable; on failure it tries the system temporary directory and reports the location on stderr.
+3. If both file locations fail, it attempts stderr output. Concurrent failures wait for the first diagnostic attempt.
+4. The process exits with status **1**, **without running pending defers**.
 
-### Wiring slog
+Thus “default business logs go to the console” does not mean “the kernel never writes a file.” Read-only images should allow a temporary directory or collect stderr; successful emergency file creation is not guaranteed.
 
-```go
-type slogLogger struct{ l *slog.Logger }
+## Requests, SSE, and access logs
 
-func (s slogLogger) Info(msg string, kv ...any)  { s.l.Info(msg, kv...) }
-func (s slogLogger) Warn(msg string, kv ...any)  { s.l.Warn(msg, kv...) }
-func (s slogLogger) Error(msg string, kv ...any) { s.l.Error(msg, kv...) }
+Recovered request panics, binding/validation errors, and SSE startup, write, Flush, and callback failures use the same Logger. After response commitment, failures generally can only be logged, not rewritten. See [Errors](/docs/errors) and [SSE](/docs/sse).
 
-gbl.SetLogger(slogLogger{l: slog.Default()})
-```
-
-## BannerLogger (optional companion interface)
-
-```go
-type BannerLogger interface {
-    Banner(block string)
-}
-```
-
-A Logger that *also* implements `BannerLogger` receives the startup banner pre-rendered as a multi-line block and can print it verbatim, without timestamps or level labels squeezing the ASCII art out of alignment. One that only implements `Logger` still gets the banner, just as an ordinary Info record.
-
-```go
-func (l appLogger) Banner(block string) {
-    fmt.Println(block) // print the art cleanly, no prefix
-}
-```
-
-The banner carries the logo and a status table (version / listening / tls / routes), followed by one ordinary Info line: `started successfully, ready to accept requests`. The version is read from the build info embedded in the binary: compiled into your application as a dependency, it shows the tagged gbl version your `go.mod` requires; a local or replaced build shows `(devel)`.
-
-## SSE and panic logging
-
-These events use the same `Logger` too:
-
-- SSE header startup failure: `SSE startup failed` with the real `error`;
-- the first write or flush failure after SSE startup: `SSE stream failed`, logged once even without `OnError`;
-- an SSE lifecycle callback panic: `SSE error callback panic` or `SSE complete callback panic`, with the recovered value and stack;
-- any unexpected request panic: `recovered panic`. It is still logged after a body write, a header-only Flush or Hijack, but the HTTP response is no longer rewritten.
-
-See [Server-Sent Events](/docs/sse) and [Errors & Panics](/docs/errors) for callback and client-feedback rules.
-
-## API monitoring is yours
-
-The framework **deliberately** ships no access-log middleware. Monitoring API traffic is an application concern, and everything a one-line middleware needs is already on the chain — install your own:
+GBL provides no built-in access logger. Middleware fragment inside `main`, requiring an additional `time` import:
 
 ```go
 gbl.Use(func(c *gbl.Context) {
     start := time.Now()
+    defer func() {
+        gbl.Info("access", "path", c.Path(), "status", c.StatusCode(),
+            "size", c.Size(), "cost", time.Since(start))
+    }()
     c.Next()
-    gbl.Info("access", "path", c.Request.URL.Path,
-        "status", c.StatusCode(), "size", c.Size(), "cost", time.Since(start))
 })
 ```
 
-It reads results in the response phase — after `c.Next()` the status code and size are settled. Richer observability (metrics, tracing) is middleware too: build it from `c.StatusCode()`, `c.Size()` and a timer around `c.Next()`; the kernel embeds no transport dependencies.
+A defer covers chain unwinding, but can run before outer panic rendering, so it does not guarantee observing the final 500. `Size` is the logical response size: staged body length or bytes already written. HEAD can report a logical size without sending a body. It is not a network-byte meter. Register this middleware before `SetCompress` to observe the post-compression staged size. Requests that bypass the route chain, such as CORS preflights and some routing failures, are not logged by it; use a proxy or another external layer for complete traffic observation.
 
-## File logging (integration example)
-
-The framework itself **only prints to the console** — no built-in file logging. To write files, implement the interface over any writer — for example this standard-library `log` version pointed at a file:
-
-```go
-type fileLogger struct{ l *log.Logger }
-
-func (s fileLogger) Info(msg string, kv ...any)  { s.emit("INFO", msg, kv) }
-func (s fileLogger) Warn(msg string, kv ...any)  { s.emit("WARN", msg, kv) }
-func (s fileLogger) Error(msg string, kv ...any) { s.emit("ERROR", msg, kv) }
-
-func (s fileLogger) emit(level, msg string, kv []any) {
-    s.l.Printf("%s %s %v", level, msg, kv)
-}
-
-f, err := os.OpenFile("app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-if err != nil {
-    log.Fatal(err)
-}
-gbl.SetLogger(fileLogger{l: log.New(f, "", log.LstdFlags)})
-```
-
-For dual console-and-file output, swap the `log.New` writer for `io.MultiWriter(os.Stdout, f)`. Rotation, per-level files and richer routing belong to a zap/slog adapter or the future gbl-boot integration layer — the kernel has no built-in file logging and writes no fallback files.
-
-Next: [CORS](/docs/cors).
+Related: [Lifecycle](/docs/lifecycle), [Compression](/docs/compression), and [Deployment](/docs/deployment).
