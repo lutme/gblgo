@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Icon } from '@iconify/vue'
 import CodeBlock from '@/components/CodeBlock.vue'
 import { middlewareCode } from '@/content/samples'
 import { revealOnScroll, prefersReducedMotion } from '@/lib/motion'
@@ -69,7 +70,12 @@ onMounted(() => {
         <p class="section-sub reveal">{{ t('onion.sub') }}</p>
         <div class="onion-code reveal">
           <CodeBlock :code="middlewareCode" lang="go" :title="t('onion.codeTitle')" />
+          <p class="snippet-note">{{ t('onion.snippetNote') }}</p>
         </div>
+        <p class="onion-note reveal">{{ t('onion.note') }}</p>
+        <router-link to="/docs/middleware" class="onion-doc-link reveal">
+          {{ t('onion.docsCta') }}<Icon icon="lucide:arrow-right" width="15" />
+        </router-link>
       </div>
     </div>
   </section>
@@ -142,6 +148,26 @@ onMounted(() => {
 }
 .onion-code {
   margin-top: calc(30px * var(--site-space, 1));
+}
+.snippet-note {
+  margin-top: 12px;
+  color: var(--text-faint);
+  font-size: 13px;
+}
+.onion-note {
+  margin-top: 18px;
+  padding-left: 14px;
+  border-left: 2px solid var(--truth-gold);
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.75;
+}
+.onion-doc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  font-size: 14px;
 }
 @media (max-width: 960px) {
   .onion-grid {

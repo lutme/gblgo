@@ -8,14 +8,14 @@ const { t } = useI18n()
 const root = ref<HTMLElement | null>(null)
 
 const features = [
-  { key: 'signature', icon: 'lucide:braces' },
-  { key: 'zeroDep', icon: 'lucide:shield-check' },
-  { key: 'oneEngine', icon: 'lucide:box' },
-  { key: 'onion', icon: 'lucide:layers' },
-  { key: 'pooled', icon: 'lucide:zap' },
-  { key: 'strictErr', icon: 'lucide:lock' },
-  { key: 'graceful', icon: 'lucide:power' },
-  { key: 'batteries', icon: 'lucide:battery-charging' },
+  { key: 'signature', icon: 'lucide:braces', doc: '/docs/handlers' },
+  { key: 'annotations', icon: 'lucide:file-code-2', doc: '/docs/annotations' },
+  { key: 'realtime', icon: 'lucide:radio', doc: '/docs/sse' },
+  { key: 'onion', icon: 'lucide:layers', doc: '/docs/middleware' },
+  { key: 'zeroDep', icon: 'lucide:package', doc: '/docs/introduction' },
+  { key: 'strictErr', icon: 'lucide:shield-check', doc: '/docs/errors' },
+  { key: 'graceful', icon: 'lucide:power', doc: '/docs/lifecycle' },
+  { key: 'batteries', icon: 'lucide:settings-2', doc: '/docs/configuration' },
 ]
 
 function onCardMove(e: PointerEvent) {
@@ -51,6 +51,9 @@ onMounted(() => {
           </span>
           <h3>{{ t(`features.items.${f.key}.title`) }}</h3>
           <p>{{ t(`features.items.${f.key}.desc`) }}</p>
+          <router-link :to="f.doc" class="feature-doc-link" :aria-label="`${t(`features.items.${f.key}.title`)} · ${t('features.learnMore')}`">
+            {{ t('features.learnMore') }}<Icon icon="lucide:arrow-right" width="14" />
+          </router-link>
         </article>
       </div>
     </div>
@@ -69,6 +72,9 @@ onMounted(() => {
 }
 .feature-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   padding: 28px 24px 26px;
   overflow: hidden;
   transition: transform var(--dur-fast) ease, border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
@@ -127,6 +133,14 @@ onMounted(() => {
   font-size: calc(14.5px * var(--site-type, 1));
   line-height: 1.75;
   color: var(--text-muted);
+}
+.feature-doc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 20px;
+  font-size: 13px;
 }
 @media (max-width: 1080px) {
   .feature-grid {

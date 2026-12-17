@@ -9,8 +9,11 @@ const root = ref<HTMLElement | null>(null)
 
 const cards = [
   { key: 'guide', icon: 'lucide:compass', to: '/docs/getting-started' },
-  { key: 'robust', icon: 'lucide:shield-check', to: '/docs/errors' },
-  { key: 'ops', icon: 'lucide:server', to: '/docs/logging' },
+  { key: 'registration', icon: 'lucide:file-code-2', to: '/docs/annotations' },
+  { key: 'binding', icon: 'lucide:braces', to: '/docs/json-binding' },
+  { key: 'realtime', icon: 'lucide:radio', to: '/docs/sse' },
+  { key: 'ops', icon: 'lucide:server', to: '/docs/deployment' },
+  { key: 'reference', icon: 'lucide:book-open', to: '/docs/api-reference' },
 ]
 
 onMounted(() => {
@@ -35,6 +38,7 @@ onMounted(() => {
         </router-link>
       </div>
       <div class="cta-enter reveal">
+        <p class="scope-note">{{ t('docsCta.scopeNote') }}</p>
         <router-link to="/docs" class="btn btn-primary">
           <Icon icon="lucide:book-open" width="17" />{{ t('docsCta.enter') }}
         </router-link>
@@ -111,6 +115,11 @@ onMounted(() => {
 .cta-enter {
   margin-top: 36px;
   text-align: center;
+}
+.scope-note {
+  margin-bottom: 18px;
+  color: var(--text-muted);
+  font-size: 13.5px;
 }
 @media (max-width: 900px) {
   .cta-grid {

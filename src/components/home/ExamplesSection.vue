@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import CodeBlock from '@/components/CodeBlock.vue'
-import { crudCode, authCode, uploadCode, envelopeCode } from '@/content/samples'
+import { crudCode, authCode, uploadCode, envelopeCode, sseCode, exampleRequests } from '@/content/samples'
 import { revealOnScroll } from '@/lib/motion'
 
 const { t } = useI18n()
@@ -14,10 +14,24 @@ const tabs = [
   { id: 'auth', icon: 'lucide:key-round', code: authCode, doc: '/docs/values', title: 'auth.go' },
   { id: 'upload', icon: 'lucide:upload-cloud', code: uploadCode, doc: '/docs/uploads', title: 'upload.go' },
   { id: 'envelope', icon: 'lucide:shield-alert', code: envelopeCode, doc: '/docs/errors', title: 'errors.go' },
+  { id: 'sse', icon: 'lucide:radio', code: sseCode, doc: '/docs/sse', title: 'sse.go' },
 ] as const
 
 const active = ref<(typeof tabs)[number]['id']>('crud')
 const current = computed(() => tabs.find((x) => x.id === active.value)!)
+
+function onTabKeydown(e: KeyboardEvent, index: number) {
+  let next: number
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (index + 1) % tabs.length
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (index + tabs.length - 1) % tabs.length
+  else if (e.key === 'Home') next = 0
+  else if (e.key === 'End') next = tabs.length - 1
+  else return
+  e.preventDefault()
+  active.value = tabs[next]!.id
+  const button = e.currentTarget as HTMLButtonElement
+  button.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
+}
 
 onMounted(() => {
   if (root.value) revealOnScroll(root.value)
@@ -37,23 +51,38 @@ onMounted(() => {
       </div>
 
       <div class="examples-panel glass-card reveal">
-        <div class="tab-bar" role="tablist">
+        <div class="tab-bar" role="tablist" :aria-label="t('examples.title')">
           <button
-            v-for="tab in tabs"
+            v-for="(tab, i) in tabs"
+            :id="`example-tab-${tab.id}`"
             :key="tab.id"
             role="tab"
             :aria-selected="active === tab.id"
+            aria-controls="example-panel"
+            :tabindex="active === tab.id ? 0 : -1"
             class="tab-btn"
             :class="{ active: active === tab.id }"
             @click="active = tab.id"
+            @keydown="onTabKeydown($event, i)"
           >
             <Icon :icon="tab.icon" width="16" />
             <span>{{ t(`examples.tabs.${tab.id}`) }}</span>
           </button>
         </div>
         <transition name="tab-fade" mode="out-in">
-          <div :key="active" class="tab-body">
-            <CodeBlock :code="current.code" lang="go" :title="current.title" />
+          <div id="example-panel" :key="active" class="tab-body" role="tabpanel" :aria-labelledby="`example-tab-${active}`" tabindex="0">
+            <p class="example-description">{{ t(`examples.descriptions.${active}`) }}</p>
+            <div class="example-layout">
+              <CodeBlock class="example-source" :code="current.code" lang="go" :title="current.title" />
+              <div class="example-verify">
+                <h3>{{ t('examples.tryTitle') }}</h3>
+                <CodeBlock :code="exampleRequests[active]" lang="bash" title="terminal" />
+                <div class="example-outcome">
+                  <h3>{{ t('examples.outcomeTitle') }}</h3>
+                  <p>{{ t(`examples.outcomes.${active}`) }}</p>
+                </div>
+              </div>
+            </div>
             <router-link :to="current.doc" class="example-doc-link">
               <Icon icon="lucide:book-open" width="15" />{{ t('examples.docsCta') }}
               <Icon icon="lucide:arrow-right" width="14" />
@@ -120,6 +149,39 @@ onMounted(() => {
 .tab-body {
   padding: 22px;
 }
+.example-description {
+  margin-bottom: 20px;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1.75;
+}
+.example-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 22px;
+  align-items: start;
+}
+.example-source :deep(pre) {
+  max-height: 580px;
+  overflow: auto;
+}
+.example-verify h3 {
+  margin-bottom: 12px;
+  font-size: 16px;
+  color: var(--blue-pale);
+}
+.example-outcome {
+  margin-top: 22px;
+  padding: 18px;
+  border: 1px solid rgba(61, 220, 151, 0.25);
+  border-radius: var(--radius-sm);
+  background: rgba(8, 24, 20, 0.4);
+}
+.example-outcome p {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
 .example-doc-link {
   display: inline-flex;
   align-items: center;
@@ -143,6 +205,11 @@ onMounted(() => {
 }
 .tab-fade-leave-to {
   opacity: 0;
+}
+@media (max-width: 960px) {
+  .example-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 640px) {
   .tab-body {

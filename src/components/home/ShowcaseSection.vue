@@ -2,12 +2,14 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
+import { useMediaQuery } from '@vueuse/core'
 import CodeBlock from '@/components/CodeBlock.vue'
 import { scenarios } from '@/content/samples'
 import { revealOnScroll, prefersReducedMotion } from '@/lib/motion'
 
 const { t, tm } = useI18n()
 const root = ref<HTMLElement | null>(null)
+const verticalTabs = useMediaQuery('(min-width: 961px)')
 
 type ScenarioId = (typeof scenarios)[number]['id']
 const active = ref<ScenarioId>('path')
@@ -28,6 +30,7 @@ const stageIcons = ['lucide:arrow-down-right', 'lucide:puzzle', 'lucide:cpu', 'l
 const scenarioIcons: Record<ScenarioId, string> = {
   path: 'lucide:route',
   json: 'lucide:braces',
+  query: 'lucide:search',
   form: 'lucide:list',
   upload: 'lucide:upload-cloud',
   returns: 'lucide:reply',
@@ -62,6 +65,19 @@ function select(id: ScenarioId) {
   active.value = id
 }
 
+function onScenarioKeydown(e: KeyboardEvent, index: number) {
+  let next: number
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (index + 1) % scenarios.length
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (index + scenarios.length - 1) % scenarios.length
+  else if (e.key === 'Home') next = 0
+  else if (e.key === 'End') next = scenarios.length - 1
+  else return
+  e.preventDefault()
+  select(scenarios[next]!.id)
+  const button = e.currentTarget as HTMLButtonElement
+  button.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
+}
+
 watch(active, run)
 onMounted(() => {
   if (root.value) revealOnScroll(root.value)
@@ -80,30 +96,39 @@ onBeforeUnmount(clearTimers)
       </div>
 
       <div class="showcase-panel glass-card reveal">
-        <div class="scenario-rail" role="tablist" :aria-label="t('showcase.title')">
+        <div class="scenario-rail">
           <span class="demo-badge">
             <Icon icon="lucide:flask-conical" width="13" />{{ t('showcase.demoBadge') }}
           </span>
-          <button
-            v-for="s in scenarios"
-            :key="s.id"
-            role="tab"
-            :aria-selected="active === s.id"
-            class="scenario-btn"
-            :class="{ active: active === s.id }"
-            @click="select(s.id)"
-          >
-            <Icon :icon="scenarioIcons[s.id]" width="17" />
-            <span>{{ t(`showcase.scenarios.${s.id}`) }}</span>
-          </button>
+          <div class="scenario-tabs" role="tablist" :aria-label="t('showcase.title')" :aria-orientation="verticalTabs ? 'vertical' : 'horizontal'">
+            <button
+              v-for="(s, i) in scenarios"
+              :id="`scenario-tab-${s.id}`"
+              :key="s.id"
+              role="tab"
+              :aria-selected="active === s.id"
+              aria-controls="scenario-panel"
+              :tabindex="active === s.id ? 0 : -1"
+              class="scenario-btn"
+              :class="{ active: active === s.id }"
+              @click="select(s.id)"
+              @keydown="onScenarioKeydown($event, i)"
+            >
+              <Icon :icon="scenarioIcons[s.id]" width="17" />
+              <span>{{ t(`showcase.scenarios.${s.id}`) }}</span>
+            </button>
+          </div>
           <button class="run-btn" :disabled="running" @click="run">
             <Icon :icon="running ? 'lucide:loader-2' : 'lucide:play'" width="15" :class="{ spinning: running }" />
             {{ running ? t('showcase.running') : t('showcase.run') }}
           </button>
         </div>
 
-        <div class="showcase-stage">
-          <CodeBlock :code="scenario.code" lang="go" title="handler.go" />
+        <div id="scenario-panel" class="showcase-stage" role="tabpanel" :aria-labelledby="`scenario-tab-${active}`" tabindex="0">
+          <div>
+            <CodeBlock :code="scenario.code" lang="go" title="handler.go" />
+            <p class="snippet-note">{{ t('showcase.snippetNote') }}</p>
+          </div>
 
           <ol class="pipeline">
             <li
@@ -134,6 +159,9 @@ onBeforeUnmount(clearTimers)
               <pre class="waiting-text">{{ running ? t('showcase.running') : '—' }}</pre>
             </div>
           </div>
+          <router-link :to="scenario.doc" class="scenario-doc-link">
+            {{ t('showcase.docsCta') }}<Icon icon="lucide:arrow-right" width="15" />
+          </router-link>
         </div>
       </div>
     </div>
@@ -144,7 +172,7 @@ onBeforeUnmount(clearTimers)
 .showcase-panel {
   margin-top: calc(48px * var(--site-space, 1));
   display: grid;
-  grid-template-columns: 230px 1fr;
+  grid-template-columns: 230px minmax(0, 1fr);
   overflow: hidden;
 }
 .scenario-rail {
@@ -154,6 +182,24 @@ onBeforeUnmount(clearTimers)
   padding: 22px 16px;
   border-right: 1px solid var(--site-border);
   background: rgba(5, 11, 30, 0.5);
+}
+.scenario-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.snippet-note {
+  margin-top: 12px;
+  color: var(--text-faint);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.scenario-doc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  font-size: 14px;
 }
 .demo-badge {
   display: inline-flex;
@@ -365,6 +411,10 @@ onBeforeUnmount(clearTimers)
     border-right: none;
     border-bottom: 1px solid var(--site-border);
     padding: 16px;
+  }
+  .scenario-tabs {
+    flex-direction: row;
+    flex-wrap: wrap;
   }
   .demo-badge {
     margin-bottom: 0;

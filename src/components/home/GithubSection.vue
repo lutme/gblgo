@@ -23,14 +23,19 @@ onMounted(() => {
         <p class="eyebrow gh-eyebrow">{{ t('github.eyebrow') }}</p>
         <h2 class="gh-title">{{ t('github.title') }}</h2>
         <p class="gh-sub">{{ t('github.sub') }}</p>
-        <a
-          class="btn btn-primary gh-btn"
-          href="https://github.com/gblgo/gbl"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Icon icon="lucide:star" width="17" />{{ t('github.star') }}
-        </a>
+        <div class="gh-actions">
+          <a
+            class="btn btn-primary gh-btn"
+            href="https://github.com/gblgo/gbl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Icon icon="mdi:github" width="17" />{{ t('github.source') }}
+          </a>
+          <router-link to="/docs/api-reference" class="btn btn-ghost gh-btn">
+            <Icon icon="lucide:book-open" width="17" />{{ t('github.api') }}
+          </router-link>
+        </div>
         <code class="gh-repo">
           <Icon icon="lucide:git-branch" width="14" />{{ t('github.repo') }}
         </code>
@@ -99,8 +104,14 @@ onMounted(() => {
   color: var(--text-muted);
   font-size: calc(15.5px * var(--site-type, 1));
 }
-.gh-btn {
+.gh-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
   margin-top: 32px;
+}
+.gh-btn {
   font-size: calc(16px * var(--site-type, 1));
   padding: 15px 34px;
 }

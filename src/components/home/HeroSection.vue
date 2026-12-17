@@ -67,6 +67,7 @@ onMounted(() => {
           <span class="title-line1">{{ titleLine1 }}</span>
           <span class="title-line2">{{ titleLine2 }}</span>
         </h1>
+        <p class="hero-promise" data-hero-stagger>{{ t('hero.promise') }}</p>
         <p class="hero-sub" data-hero-stagger>{{ t('hero.subtitle') }}</p>
         <div class="hero-cta" data-hero-stagger>
           <a href="#quickstart" class="btn btn-primary" @click.prevent="goSection('quickstart')">
@@ -91,8 +92,8 @@ onMounted(() => {
             <dd>{{ t('hero.stats.deps') }}</dd>
           </div>
           <div class="stat">
-            <dt>1</dt>
-            <dd>{{ t('hero.stats.engine') }}</dd>
+            <dt>2</dt>
+            <dd>{{ t('hero.stats.registration') }}</dd>
           </div>
           <div class="stat">
             <dt>7</dt>
@@ -111,14 +112,14 @@ onMounted(() => {
           <div class="hero-response" :class="{ shown: responseVisible }">
             <span class="resp-dot"></span>
             <span class="resp-label">{{ t('hero.responseLabel') }}</span>
-            <code class="resp-body">hello, gbl</code>
+            <code class="resp-body">{{ t('hero.responseBody') }}</code>
           </div>
         </div>
         <div class="orbit-ring" aria-hidden="true"></div>
       </div>
     </div>
 
-    <a class="scroll-hint" href="#features" aria-hidden="true" @click.prevent="goSection('features')">
+    <a class="scroll-hint" href="#features" @click.prevent="goSection('features')">
       <span>{{ t('hero.scrollHint') }}</span>
       <Icon icon="lucide:chevrons-down" width="18" />
     </a>
@@ -198,8 +199,17 @@ onMounted(() => {
   animation: shimmer-x 6s linear infinite;
   filter: drop-shadow(0 0 30px rgba(61, 139, 255, 0.35));
 }
+.hero-promise {
+  margin-top: 24px;
+  max-width: 560px;
+  color: var(--text-hi);
+  font-family: var(--font-display);
+  font-size: clamp(19px, 2vw, 24px);
+  font-weight: 600;
+  line-height: 1.5;
+}
 .hero-sub {
-  margin-top: 26px;
+  margin-top: 14px;
   max-width: 560px;
   font-size: calc(17.5px * var(--site-type, 1));
   color: var(--text-muted);
@@ -284,6 +294,7 @@ onMounted(() => {
 .hero-response {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 14px;
   padding: 12px 18px;
@@ -383,6 +394,15 @@ onMounted(() => {
   }
   .hero-sub {
     font-size: 16px;
+  }
+  .hero-inner > .eyebrow {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    gap: 8px;
+  }
+  :root[lang='en-US'] .hero-inner > .eyebrow {
+    font-size: 9px;
+    letter-spacing: 0.1em;
   }
   .hero-stats {
     display: grid;
