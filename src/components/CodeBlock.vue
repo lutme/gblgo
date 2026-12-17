@@ -15,9 +15,13 @@ const props = withDefaults(
 const html = ref('')
 const copied = ref(false)
 let copyTimer = 0
+let renderVersion = 0
 
 async function render() {
-  html.value = await highlightCode(props.code, props.lang)
+  const version = ++renderVersion
+  html.value = ''
+  const highlighted = await highlightCode(props.code, props.lang)
+  if (version === renderVersion) html.value = highlighted
 }
 
 async function copy() {

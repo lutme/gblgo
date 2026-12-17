@@ -31,6 +31,7 @@ const anchorLinks = [
   { id: 'features', key: 'nav.features' },
   { id: 'showcase', key: 'nav.showcase' },
   { id: 'quickstart', key: 'nav.quickstart' },
+  { id: 'examples', key: 'nav.examples' },
 ]
 
 function scrollToSection(id: string) {
@@ -244,7 +245,7 @@ watch(locale, async () => {
 :root[lang='zh-CN'] .brand-sub {
   font-size: 15px;
 }
-@media (max-width: 1100px) {
+@media (max-width: 1280px) {
   .brand-divider,
   .brand-sub {
     display: none;
@@ -258,9 +259,10 @@ watch(locale, async () => {
 }
 .nav-link {
   position: relative;
-  padding: 8px 13px;
-  font-size: 15px;
+  padding: 8px 10px;
+  font-size: 14px;
   font-weight: 500;
+  white-space: nowrap;
   color: var(--text-muted);
   border-radius: 8px;
   transition: color var(--dur-fast) ease, background var(--dur-fast) ease;
@@ -372,7 +374,7 @@ watch(locale, async () => {
   border-color: var(--blue-electric);
   background: rgba(30, 86, 176, 0.25);
 }
-@media (max-width: 960px) {
+@media (max-width: 1100px) {
   .desktop-nav {
     display: none;
   }

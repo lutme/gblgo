@@ -19,6 +19,8 @@ const year = new Date().getFullYear()
         <h4>{{ $t('footer.nav') }}</h4>
         <router-link to="/">{{ $t('footer.home') }}</router-link>
         <router-link to="/docs/getting-started">{{ $t('footer.quickstart') }}</router-link>
+        <router-link to="/docs/annotations">{{ $t('footer.annotations') }}</router-link>
+        <router-link to="/docs/cli">{{ $t('footer.cli') }}</router-link>
         <router-link to="/docs">{{ $t('footer.docs') }}</router-link>
         <router-link to="/docs/api-reference">{{ $t('footer.apiRef') }}</router-link>
       </div>
