@@ -185,6 +185,8 @@ go run github.com/gblgo/gbl/cmd/gbl run
 
 普通 `go run .` 不会注册这个注解。注解的子包扫描、`@Scan`、测试、构建与 IDE 接入见[注解路由与扫描](/docs/annotations)和[CLI 与 IDE 集成](/docs/cli)。
 
+若选择 IDE 初始化，**必须先保存包含 `package main` 和 `func main()` 的 `main.go`**，再在该目录执行 `go run github.com/gblgo/gbl/cmd/gbl init`（GoLand）或追加 `--vscode`。`init` 只安装启动器和编辑器配置，不创建应用代码；空目录会报 `no Go files in ...`。GoLand 初始化还可能生成 `.run/.gitignore`，用于忽略新生成的本地配置，不影响运行和调试，详见[CLI 文档](/docs/cli)。
+
 ## 启动、停机与构建
 
 - `Run()` 阻塞并且一生只允许启动一次；失败后也不能重新调用它重试。

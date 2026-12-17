@@ -4,6 +4,39 @@ The GBL CLI prepares build inputs for annotated routes, then invokes the ordinar
 
 Use Go **1.27+**, a working `go` on PATH, and an application GBL module version containing `cmd/gbl`. Start with the runnable application in [Annotations](/docs/annotations).
 
+## Before init: prepare dependencies and the main package
+
+`init` **does not create a project, go.mod, main.go, or a main function**. Before running it, create the application module, add GBL, and write a runnable `package main` with `func main()`.
+
+Run in a new application directory; skip the first command if go.mod already exists:
+
+```bash
+go mod init example.com/hello
+go get github.com/gblgo/gbl
+```
+
+Next, create main.go:
+
+```go
+package main
+
+import "github.com/gblgo/gbl"
+
+func main() {
+    gbl.Get("/hello", func() string { return "hello, gbl" })
+    gbl.Run()
+}
+```
+
+After saving the file, tidy dependencies and choose editor setup:
+
+```bash
+go mod tidy
+go run github.com/gblgo/gbl/cmd/gbl init
+```
+
+This sets up GoLand; for VS Code, use `go run github.com/gblgo/gbl/cmd/gbl init --vscode` instead. If the entry point lives in cmd/server, create the source there and enter that directory before init. Do not initialize from a module root with no Go files.
+
 ## Commands without installation
 
 Run from the **application's main package directory**, not arbitrarily from the module root. If main is in cmd/server, enter that directory first.
@@ -129,7 +162,7 @@ go run github.com/gblgo/gbl/cmd/gbl init --vscode
 |---|---|
 | gbl shortcut | Shared per-user launcher; prefers a suitable Go bin already on PATH, otherwise home .gbl/bin |
 | PATH, if needed | Windows changes only HKCU user Path, preserving variable references; no machine PATH writes. Unix appends guarded entries to supported shell configuration |
-| GoLand files | Application .run/GBL.run.xml and .run/GBL_Test.run.xml |
+| GoLand files | Application .run/GBL.run.xml and .run/GBL_Test.run.xml; new configurations also get local ignore rules if the directory has no .gitignore |
 | VS Code files | Application .vscode/settings.json / launch.json, or a separate GBL.code-workspace |
 | VS Code adapters | gbl-go / gbl-dlv under home .gbl/vscode/bin, with .exe on Windows; they do not impersonate system go / dlv |
 | Generated inputs | External temporary directories or home .gbl/overlays cache, without application Go-file edits |
@@ -146,6 +179,22 @@ After setup, use gbl run / test / build / help. Another project needs only gbl i
 2. Select **GBL** for Run / Debug and **GBL Test** for testing.
 3. A before-launch task refreshes the overlay using the project's CLI version. The IDE then builds/launches the application directly, not the CLI generator.
 4. Run and Test use separate manifests and request one active launch per configuration to avoid fixed-manifest overlap.
+
+### Why is there a .gitignore inside .run?
+
+The CLI deliberately generates this Git ignore file; it is not an initialization failure. When both GoLand configurations are new and .run has no existing .gitignore, it writes:
+
+```gitignore
+/.gitignore
+/GBL.run.xml
+/GBL_Test.run.xml
+```
+
+These rules apply only inside .run, ignoring the file itself and the two generated run/test configurations. **They do not ignore the whole project or affect GoLand Run and Debug.** Ignore rules do not untrack files already tracked by Git.
+
+Keeping the defaults is fine: each developer runs init in their own application directory. Generated overlay cache paths depend on the local project path, so do not assume the configuration is portable across machines. If you want to commit it for the team, review portability and remove the relevant ignore rules; root or global Git ignore rules may still apply.
+
+The CLI does not overwrite an existing .gitignore or hide configurations that predate initialization during an upgrade.
 
 Customized .run files are preserved. Only exact supported previous generated content is upgraded. If init reports a custom-file conflict, retain the file and migrate manually instead of expecting automatic merging.
 
@@ -179,6 +228,10 @@ Virtual filenames are typically zz_gbl_routes.go and, for tests, zz_gbl_routes_t
 
 | Symptom | Check |
 |---|---|
+| `no Go files in ...` | Create a Go file containing package main and func main(), then run init from that directory; init does not generate application source |
+| `run init in the application's main package` | The current directory is a library package; enter the application entry directory |
+| `cannot find module providing package .../cmd/gbl` with `-mod=readonly` | Check that the selected GBL version contains cmd/gbl and review dependencies and replacements; do not blindly disable readonly |
+| .run files absent from git status | Check .run/.gitignore; generated configurations are ignored by default without affecting IDE use |
 | Annotated endpoint returns 404 | Plain Go command versus GBL command; main package working directory; Scan/build-tag selection |
 | Directory/annotation case error | Exact spelling, even on Windows |
 | Internal-package error | Main must be allowed to import it under Go rules; Scan cannot bypass this |

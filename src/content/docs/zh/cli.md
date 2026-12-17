@@ -4,6 +4,39 @@ GBL CLI 为注解路由准备构建输入，再执行普通 Go 工具。无需�
 
 需要 Go **1.27+**、PATH 中可用的 `go`，以及应用模块选用的 GBL 版本包含 `cmd/gbl`。先阅读 [注解路由](/docs/annotations) 的可运行应用示例。
 
+## 初始化前：先准备依赖与 main 包
+
+`init` **不会创建项目、`go.mod`、`main.go` 或 `main` 函数**。在执行它之前，先建立应用模块、引入 GBL，并写好可运行的 `package main` 与 `func main()`。
+
+在新的应用目录执行；已有 `go.mod` 时跳过第一条：
+
+```bash
+go mod init example.com/hello
+go get github.com/gblgo/gbl
+```
+
+然后创建 `main.go`：
+
+```go
+package main
+
+import "github.com/gblgo/gbl"
+
+func main() {
+    gbl.Get("/hello", func() string { return "hello, gbl" })
+    gbl.Run()
+}
+```
+
+文件保存后整理依赖，再选择编辑器初始化：
+
+```bash
+go mod tidy
+go run github.com/gblgo/gbl/cmd/gbl init
+```
+
+上面是 GoLand 设置；VS Code 改用 `go run github.com/gblgo/gbl/cmd/gbl init --vscode`。如果应用入口在 `cmd/server`，先把源码放在该目录，再进入该目录执行 `init`，不要在没有 Go 文件的模块根目录初始化。
+
 ## 无需安装的命令
 
 所有命令从**应用 main 包目录**执行，而不是随便从模块根目录执行；若 main 在 `cmd/server`，先进入那个目录。
@@ -129,7 +162,7 @@ go run github.com/gblgo/gbl/cmd/gbl init --vscode
 |---|---|
 | `gbl` shortcut | 每用户共享 launcher，优先使用已在 PATH 上的合适 Go bin 目录，否则用户目录 `.gbl/bin` |
 | PATH（需要时） | Windows 仅修改 HKCU 用户 Path，保留原始变量引用，不写机器 PATH；Unix 为支持的 shell 配置追加受保护条目 |
-| GoLand 文件 | 应用 `.run/GBL.run.xml` 和 `.run/GBL_Test.run.xml` |
+| GoLand 文件 | 应用 `.run/GBL.run.xml` 和 `.run/GBL_Test.run.xml`；首次新建配置且该目录没有 `.gitignore` 时，还会生成局部忽略规则 |
 | VS Code 文件 | 应用 `.vscode/settings.json` / `launch.json`，或独立 GBL.code-workspace |
 | VS Code adapters | 用户 `.gbl/vscode/bin` 下 gbl-go / gbl-dlv；Windows 带 .exe，不冒充系统 go / dlv |
 | 生成输入 | 项目外临时目录或用户 `.gbl/overlays` 缓存，不改应用 Go 文件 |
@@ -146,6 +179,22 @@ PATH 更新后打开新终端，必要时重启承载终端的 IDE。Unix 自动
 2. 选择 **GBL** 做 Run / Debug，选择 **GBL Test** 做测试。
 3. 启动前任务通过项目版本的 CLI 刷新 overlay，IDE 随后直接构建/启动应用，不是调试 CLI 生成器。
 4. Run 与 Test 使用不同 manifest，配置要求各自单实例启动，避免固定 manifest 相互覆盖。
+
+### 为什么 .run 里还有 .gitignore？
+
+这是 CLI 主动生成的 Git 忽略文件，不是初始化失败。两份 GoLand 配置都是新建、且 `.run` 中还没有 `.gitignore` 时，工具写入：
+
+```gitignore
+/.gitignore
+/GBL.run.xml
+/GBL_Test.run.xml
+```
+
+这些规则只在 `.run` 目录生效：忽略该文件自身，以及本次生成的两份运行/测试配置；**不会忽略整个项目，也不影响 GoLand 的运行和调试**。规则不会取消 Git 对已经跟踪文件的跟踪。
+
+默认保持原样即可，每个开发者在自己的应用目录执行 `init`。生成配置里的 overlay 缓存路径与本机项目路径相关，不应未经检查直接当作跨机器通用配置共享。若确实需要提交给团队，先检查配置的可移植性，再移除相应忽略规则；根目录或全局 Git 忽略规则仍可能生效。
+
+CLI 不会覆盖已有 `.gitignore`，也不会为了升级配置去隐藏初始化前已经存在的配置文件。
 
 现有自定义 `.run` 配置不会被覆盖；只有完全匹配受支持旧版生成内容的配置才升级。若已自定义而 init 报冲突，保留自定义文件并人工迁移，不要期待自动合并。
 
@@ -179,6 +228,10 @@ run / test / build 的生成 Go 文件与 manifest 在每次独立临时目录�
 
 | 现象 | 检查 |
 |---|---|
+| `no Go files in ...` | 先创建包含 `package main` 和 `func main()` 的 Go 文件，并从入口所在目录执行 init；init 不生成应用源码 |
+| `run init in the application's main package` | 当前目录是库包而不是 main 包；进入应用入口目录 |
+| `cannot find module providing package .../cmd/gbl`，并提示 `-mod=readonly` | 确认项目依赖的是包含 `cmd/gbl` 的 GBL 版本，并检查依赖与 replace；不要盲目关闭 readonly |
+| `.run` 文件未显示在 git status 中 | 检查 `.run/.gitignore`；默认忽略新生成的配置，不影响 IDE 使用 |
 | 注解接口 404 | 是否执行普通 go run / test / build；是否从 main 包目录启动；是否被 Scan / build tags 排除 |
 | 目录或注解大小写错误 | 使用精确名称，Windows 也不放宽 Scan 拼写 |
 | internal 包错误 | main 必须按 Go 规则可导入该包，Scan 不绕过权限 |

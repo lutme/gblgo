@@ -185,6 +185,8 @@ go run github.com/gblgo/gbl/cmd/gbl run
 
 Ordinary `go run .` does not register that annotation. See [Annotated Routes & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli) for subpackage scanning, `@Scan`, tests, builds, and editor setup.
 
+For optional IDE setup, **save main.go containing package main and func main() first**, then run `go run github.com/gblgo/gbl/cmd/gbl init` in that directory for GoLand, or add `--vscode`. init only installs the launcher and editor configuration; it does not create application code. An empty directory reports `no Go files in ...`. GoLand setup may also generate .run/.gitignore to ignore new local configurations, without affecting Run and Debug; see the [CLI guide](/docs/cli).
+
 ## Startup, shutdown, and builds
 
 - `Run()` blocks and can claim the engine only once. A failed startup does not allow a second attempt.
