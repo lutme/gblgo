@@ -1,6 +1,6 @@
 # 快速上手
 
-本节先建立一个可运行的手动注册应用，再演示 query、路径、JSON 和中间件。所有完整程序都使用当前 API，要求 Go 1.27+。
+本节先建立一个可运行的注解路由应用，再演示 query、路径、JSON 和中间件。所有完整程序都使用当前 API，要求 Go 1.27+。
 
 ## 1. 创建应用模块
 
@@ -22,20 +22,20 @@ package main
 
 import "github.com/gblgo/gbl"
 
-func hello(name string) string {
-    return "Hello, " + name + "!"
+func main() {
+    gbl.Run()
 }
 
-func main() {
-    gbl.Get("/hello", hello)
-    gbl.Run()
+// @Get("/hello")
+func hello(name string) string {
+    return "Hello, " + name + "!"
 }
 ```
 
 运行并在另一个终端验证：
 
 ```bash
-go run .
+go run github.com/gblgo/gbl/cmd/gbl run
 ```
 
 ```bash
@@ -68,21 +68,27 @@ type User struct {
 }
 
 func main() {
-    gbl.Get("/users/:id", func(id int) string {
-        return fmt.Sprintf("user %d", id)
-    })
-    gbl.Get("/search", func(keyword string, limit int) string {
-        return fmt.Sprintf("%s (limit=%d)", keyword, limit)
-    })
-    gbl.Post("/users", func(u User) User {
-        u.Name = strings.ToUpper(u.Name)
-        return u
-    })
     gbl.Run()
+}
+
+// @Get("/users/:id")
+func user(id int) string {
+    return fmt.Sprintf("user %d", id)
+}
+
+// @Get("/search")
+func search(keyword string, limit int) string {
+    return fmt.Sprintf("%s (limit=%d)", keyword, limit)
+}
+
+// @Post("/users")
+func createUser(u User) User {
+    u.Name = strings.ToUpper(u.Name)
+    return u
 }
 ```
 
-停止旧进程后重新 `go run .`，逐个验证：
+停止旧进程后重新 `go run github.com/gblgo/gbl/cmd/gbl run`，逐个验证：
 
 ```bash
 curl "http://localhost:9801/users/42"
@@ -108,33 +114,45 @@ curl -X POST "http://localhost:9801/users" \
 
 ## 4. 中间件与拒绝请求
 
-在 `Run()` 前注册。下面是需要导入 `net/http` 和 `time` 的注册片段：
+用下面的完整程序替换示例。全局中间件仍在 `main()` 中通过代码注入：
 
 ```go
-gbl.Use(func(c *gbl.Context) {
-    start := time.Now()
-    defer func() {
-        gbl.Info("access", "method", c.Method(), "path", c.Path(),
-            "status", c.StatusCode(), "elapsed", time.Since(start))
-    }()
-    c.Next()
-})
+package main
 
-api := gbl.Group("/api")
-api.GroupUse(func(c *gbl.Context) {
-    if c.Header("Authorization") == "" {
-        c.AbortWithStatusString(http.StatusUnauthorized, "authorization required")
-    }
-    c.Next()
-})
-api.Get("/ping", func() string { return "pong" })
+import (
+    "net/http"
+    "time"
+
+    "github.com/gblgo/gbl"
+)
+
+func main() {
+    gbl.Use(func(c *gbl.Context) {
+        start := time.Now()
+        defer func() {
+            gbl.Info("access", "method", c.Method(), "path", c.Path(),
+                "status", c.StatusCode(), "elapsed", time.Since(start))
+        }()
+        c.Next()
+    })
+    gbl.Use(func(c *gbl.Context) {
+        if c.Header("Authorization") == "" {
+            c.AbortWithStatusString(http.StatusUnauthorized, "authorization required")
+        }
+        c.Next()
+    })
+    gbl.Run()
+}
+
+// @Get("/api/ping")
+func ping() string { return "pong" }
 ```
 
 这里只演示检查请求头是否存在，不是完整的 token 认证器。真实应用必须验证凭据。
 
 `AbortWithStatusString` / `AbortWithStatusJSON` 通过 panic 展开当前链，跳过普通的上游 `Next()` 后代码；使用 `defer` 才能让收尾逻辑在失败路径也执行。仅 `return`、不调用 `Next()`，都不能代替拒绝方法。当前没有 `c.Abort()` 或 `c.Aborted()` API。
 
-全局和分组中间件都在 `Run()` 冻结；分组中间件对通过同一分组对象注册的所有路由生效，包括在 `GroupUse` 之前注册的路由。见[中间件](/docs/middleware)与[路由分组](/docs/groups)。
+用 CLI 的 `run` 启动；`/api/ping` 需要非空 Authorization 头。全局中间件在 `Run()` 冻结，作用于所有成功匹配的路由。`@Group` 只是包级路径前缀，没有分组中间件或 `@GroupUse`。见[中间件](/docs/middleware)与[路由分组](/docs/groups)。
 
 ## 5. 可选服务配置
 
@@ -160,38 +178,24 @@ gbl.SetCompress(gbl.DefaultCompression)
 
 不要使用旧版 `Use(Compress(...))`。CORS、日志、大小上限等也必须在 `Run()` 之前设置，部分设置器是一次性的。详见[配置](/docs/configuration)、[响应压缩](/docs/compression)与[API 总览](/docs/api-reference)。
 
-## 6. 如果选择注解注册
+## 6. 测试、构建与可选 IDE 集成
 
-手动注册不需要 CLI。注解方式则需要不同的运行入口：
-
-```go
-package main
-
-import "github.com/gblgo/gbl"
-
-// @Get("/hello")
-func hello(name string) string {
-    return "Hello, " + name + "!"
-}
-
-func main() {
-    gbl.Run()
-}
-```
+CLI 生成包含参数名的 `RegisterRoutes([]Route{...})` 并通过构建 overlay 注入；生成源码位于 checkout 外。这只是生成协议，不是推荐手写的 API。`Run()` 即使没有路由也必须有生成表。普通 `go run .` 缺少生成表会启动失败，普通 `go build` / `go test` 也不扫描注解。
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl run
+go run github.com/gblgo/gbl/cmd/gbl test ./...
+go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
 ```
 
-普通 `go run .` 不会注册这个注解。注解的子包扫描、`@Scan`、测试、构建与 IDE 接入见[注解路由与扫描](/docs/annotations)和[CLI 与 IDE 集成](/docs/cli)。
+以上是两个独立操作。构建后直接运行 `./app`；Windows 使用 `-o app.exe` 和 `./app.exe`。二进制无需源码、CLI 或 DWARF。测试覆盖率、子包扫描与 `@Scan` 见[注解路由与扫描](/docs/annotations)和[CLI 与 IDE 集成](/docs/cli)。
 
-若选择 IDE 初始化，**必须先保存包含 `package main` 和 `func main()` 的 `main.go`**，再在该目录执行 `go run github.com/gblgo/gbl/cmd/gbl init`（GoLand）或追加 `--vscode`。`init` 只安装启动器和编辑器配置，不创建应用代码；空目录会报 `no Go files in ...`。GoLand 初始化还可能生成 `.run/.gitignore`，用于忽略新生成的本地配置，不影响运行和调试，详见[CLI 文档](/docs/cli)。
+若选择 IDE 初始化，**必须先有 `go.mod`，并保存包含 `package main` 和 `func main()` 的可构建 main 包**，再在该目录执行 `go run github.com/gblgo/gbl/cmd/gbl init`（GoLand）或追加 `--vscode`。`init` 不是脚手架，不生成 Go 源码；它安装启动器、可能更新用户 PATH 并写本地编辑器配置，不覆盖已有自定义配置。空目录会报 `no Go files in ...`。GoLand 的 `.run/.gitignore` 只是本地 Git ignore，不妨碍 Run/Debug。初始化后可选用 `gbl run/test/build` 快捷命令；路由变化无需再次 init。
 
 ## 启动、停机与构建
 
 - `Run()` 阻塞并且一生只允许启动一次；失败后也不能重新调用它重试。
 - Ctrl+C 触发信号停机，默认给在途请求 5 秒收尾。Windows 服务应使用自己的控制处理器调用 `Shutdown(ctx)`，不要依赖 SIGTERM。
-- 应用按形参名绑定时，生产构建应保留 DWARF。`-trimpath` 不剥除 DWARF，但会阻止依赖绝对本地路径的源码后备。
+- 生成表已包含参数名，支持 `-trimpath -ldflags="-s -w"`，无需运行期源码后备或 PC 校验。
 - 启动时路径冲突、无名业务参数、不可用的 handler 身份或配置错误会失败，不会静默跳过。
 
 ## 常见初次失败
@@ -200,9 +204,10 @@ go run github.com/gblgo/gbl/cmd/gbl run
 | --- | --- |
 | `go.mod file not found` | 在应用目录先执行 `go mod init` |
 | 端口被占用 | 停止自己的旧进程，或一次性配置其它端口 |
-| 注解接口 404 | 是否用 GBL CLI 而不是普通 Go 命令 |
+| 缺少生成路由表或注解接口未选中 | 是否用 GBL CLI；检查 main 包目录、`@Scan` 与 build tags |
 | JSON 字段一直为零值 | 字段是否导出；请求 key 是否精确匹配默认字段绑定名或可选的 `json` 标签指定名 |
-| 启动提示缺少参数名 | 为业务参数命名，保留 DWARF，或使用单个自描述结构体 |
+| 启动提示缺少参数名 | 为需要名字的业务/文件参数命名，不使用 `_`；重新执行 CLI |
+| named Go file 诊断 | 使用包目标，如 `.` 或 `./...`，不要传 `main.go` |
 | 运行中修改设置失败 | 把组装逻辑移动到 `Run()` 之前；一次性设置集中调用 |
 
 ## 下一步
@@ -210,4 +215,4 @@ go run github.com/gblgo/gbl/cmd/gbl run
 - [Handler 与参数装配](/docs/handlers)：签名、参数来源与返回值支持范围。
 - [JSON 参数绑定](/docs/json-binding)：对象、数组、null、重复 key 与路径覆盖。
 - [Query 与表单绑定](/docs/form-binding)：字段命名、重复值和类型转换。
-- [部署与构建](/docs/deployment)：DWARF、容器与构建命令。
+- [部署与构建](/docs/deployment)：独立二进制、容器与构建命令。

@@ -1,26 +1,23 @@
 # Handler 与参数装配
 
-GBL 根据 handler 的**函数身份、签名和绑定名**生成请求处理计划，再按请求来源装配业务参数、执行校验并序列化返回值。handler 不是任意函数都能注册；类型正确也不代表函数身份符合要求。
+GBL 根据注解 handler 的**签名和生成表中的绑定名**生成请求处理计划，再按请求来源装配业务参数、执行校验并序列化返回值。handler 必须是可标注的普通包函数；签名和参数来源也必须合法。
 
 本章说明整体契约。详细取值规则分别见 [JSON 参数绑定](/docs/json-binding)、[Form 与 Query 绑定](/docs/form-binding)、[参数校验](/docs/validation)和[文件上传](/docs/uploads)。
 
-## 哪些函数可以注册
+## 哪些函数可以声明路由
 
-路由先被收集，在 `Run()` 的路由生成阶段完成身份、签名和绑定计划校验；不合法的配置会使启动失败。
+路由只由普通包级函数上的注解声明。CLI 在构建期校验声明和路径，生成包含参数名的路由表；`Run()` 完成签名与绑定计划校验，不合法的配置会启动失败。
 
 | 函数形态 | 结果与条件 |
 |---|---|
-| 普通已声明函数，包括其他包的函数 | 支持，仍须满足签名和参数名要求 |
-| 变量保存的已声明函数，例如 `alias := lookup` | 可用；赋给变量不改变底层运行时函数身份 |
-| 注册调用链内定义的函数字面量 | 支持，包括捕获变量的闭包 |
-| 注册调用链外定义的字面量 | 拒绝；例如工厂返回闭包后，工厂已退出才注册 |
-| 方法值 `service.Lookup` | 拒绝，改用已声明函数或注册范围内的字面量转调 |
-| 方法表达式 `(*Service).Lookup` | 拒绝，即使它在 Go 中是函数值 |
-| 泛型实例化 `echo[int]` | 拒绝，包括相关实例化闭包；用非泛型函数转调 |
-| `reflect.MakeFunc` 等合成函数、编译器包装函数 | 拒绝 |
-| nil、非函数值、nil 函数 | 拒绝 |
-
-这些判断依据**运行时函数符号、类型身份以及注册时的调用链**，不是对注册表达式进行一套严格 AST 白名单检查。字面量的定义者必须仍在注册调用链中；是否写在 `gbl.Get(...)` 的同一行并不是唯一条件。包级变量保存的字面量也不能被一概视为可用。
+| 有函数体的普通非泛型包级函数 | 支持，仍须满足签名和参数名要求 |
+| main 包中的未导出函数 | 支持，生成文件与它同包 |
+| 其他包中的导出函数 | 支持，CLI 生成导入 |
+| 其他包中的未导出函数 | 错误，必须导出 |
+| `main`、`init`、`_`、没有函数体的声明 | 不能标路由 |
+| 接收器方法、泛型函数 | 不能标路由；使用普通非泛型包函数转调业务逻辑 |
+| 函数字面量、函数变量、方法值/表达式、泛型实例化值 | 不是可注解的普通函数声明；没有手动注册流程 |
+| `_test.go` 中的路由声明 | 不进入应用路由 |
 
 ```go
 package main
@@ -31,23 +28,26 @@ import (
     "github.com/gblgo/gbl"
 )
 
+func main() {
+    gbl.Run()
+}
+
+// @Get("/users/:id")
 func lookup(id int) string {
     return "user " + strconv.Itoa(id)
 }
 
-func registerRoutes(prefix string) {
-    alias := lookup
-    gbl.Get("/users/:id", alias)
-    gbl.Get("/greeting", func(name string) string {
-        return prefix + name
-    })
-}
-
-func main() {
-    registerRoutes("hello ")
-    gbl.Run()
+// @Get("/greeting")
+func greeting(name string) string {
+    return "hello " + name
 }
 ```
+
+```sh
+go run github.com/gblgo/gbl/cmd/gbl run
+```
+
+另一个终端验证：
 
 ```sh
 curl 'http://localhost:9801/users/42?id=99'
@@ -56,7 +56,7 @@ curl 'http://localhost:9801/greeting?name=Ada'
 # 200: hello Ada
 ```
 
-转调方法或泛型业务函数时，保持包装函数本身为普通函数，或在活跃注册范围内定义包装字面量；仅将原方法值赋给另一个变量不能解除限制。
+需要实例状态时，由应用管理状态，在已声明的普通 handler 中调用方法，不要注册匿名包装函数。全局 `gbl.Use` 和 `gbl.RegisterPanicProcessor` 仍使用 main 中的代码注入。
 
 ## 签名约束
 
@@ -84,10 +84,10 @@ writer 不是任意实现 `http.ResponseWriter` 的具体类型都能接收：�
 只有 Context/writer/SSE 的 handler 不触发自动参数解析；体方法仍受请求体边界保护。文件参数会触发解析，但不算业务参数。需要请求头、请求体或取消信号时，通过 Context 访问，不要声明 `*http.Request`：
 
 ```go
-// 放在 main 或注册函数内。
-gbl.Post("/trace", func(c *gbl.Context) string {
+// @Post("/trace")
+func trace(c *gbl.Context) string {
     return c.Header("X-Trace-ID")
-})
+}
 ```
 
 Context 和注入 writer 只在当前请求有效，不得跨请求持有。详见 [Context](/docs/context)和 [SSE](/docs/sse)。
@@ -128,23 +128,21 @@ path 优先不等于不检查请求：启用自动解析时，损坏的 JSON 语
 
 ## 绑定名与构建信息
 
-### 参数名恢复
+### 参数名来自 CLI 生成表
 
-Go 反射提供类型，不提供形参名。GBL **优先读取可执行文件自己的 DWARF**；没有适用元数据时，仅在识别出的本地 `go run` / `go test` 环境尝试源码后备。普通部署二进制不会随意扫描磁盘源码。
-
-源码后备要求可定位到绝对 `.go` 路径、签名位置唯一、文件未在编译/启动后改变，且不存在检测到的 `GOFLAGS -overlay`。`-trimpath`、同一行的多个字面量等会限制后备；已有冲突 DWARF 或参数数目不匹配不会被源码猜测覆盖。
+Go 反射提供类型，不提供形参名。CLI 读取选中的普通函数声明，把参数名连同 method、path、handler 编译进 `RegisterRoutes([]Route{...})`。`RegisterRoutes` / `Route` 只是生成协议，不是手动 API 流程；源码在 checkout 外通过 overlay 参与构建。
 
 | 参数形态 | 名称要求 |
 |---|---|
-| 标量、切片、map、接口或其指针 | 必须恢复可用形参名，即使单参数 JSON 消费整个 body |
-| 多个业务参数中的结构体 | 必须恢复名称，用于 JSON 顶层成员选择 |
-| 文件参数 | 必须恢复名称，用于文件字段查找 |
-| 唯一业务参数是结构体或通向结构体的指针链 | 自描述：从反射获取字段名，不需要恢复该形参名 |
-| Context / writer / SSE | 不需要名称 |
+| 标量、切片、map、接口或其指针 | 需要可用形参名，即使单参数 JSON 消费整个 body |
+| 多个业务参数中的结构体 | 需要名称，用于 JSON 顶层成员选择 |
+| 文件参数 | 需要名称，用于文件字段查找 |
+| 唯一业务参数是结构体或通向结构体的指针链 | 自描述：从反射获取字段名，不依赖外层形参名 |
+| Context / writer / SSE | 注入不依赖名称 |
 
-无名称或 `_` 的需名称参数会使启动失败，**不会生成 `arg0`、`arg1` 占位名**。单个自描述结构体只免除参数名恢复，并不免除 handler 身份检查；个别身份歧义仍可能需要 DWARF。
+无名称或 `_` 的需名称参数会使启动失败，**不会生成 `arg0`、`arg1` 占位名**。单个自描述结构体仍须满足普通包函数与签名规则。
 
-部署时保留调试信息。`-ldflags "-s -w"` 可能让按名绑定启动失败；不要依赖开发环境的源码后备来保证无源码部署。详见 [部署与构建](/docs/deployment)。
+`Run()` 即使没有路由也必须收到 CLI 生成表。普通 `go run .` 缺少表会启动失败，普通 `go build` / `go test` 不发现注解。使用 CLI run / test / build；支持 `-trimpath -ldflags="-s -w"`，独立二进制无需源码、CLI 或 DWARF，也没有运行期源码后备或 PC 校验。详见 [部署与构建](/docs/deployment)。
 
 ### 结构体字段名
 
@@ -174,13 +172,14 @@ Go 反射提供类型，不提供形参名。GBL **优先读取可执行文件�
 
 ### 自动写回与手写响应
 
+main 包函数片段，需导入 `net/http`；GET `/created` 返回 201 与 `created`：
+
 ```go
-// 放在注册函数内；需要 import "net/http"。
-gbl.Get("/created", func(w http.ResponseWriter) string {
+// @Get("/created")
+func created(w http.ResponseWriter) string {
     w.WriteHeader(http.StatusCreated)
     return "created"
-})
-// GET /created -> 201，body: created
+}
 ```
 
 只调用 `WriteHeader` 仍允许写回返回值，并保留状态；调用 `Write`（包括零长度写入）或成功 Hijack 后停止自动写回。无 body 状态也不写自动 body。仅 Flush 响应头与直接写 body 不等价；详见 [ResponseWriter 进阶](/docs/response-writer)。

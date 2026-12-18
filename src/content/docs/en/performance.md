@@ -10,12 +10,12 @@ This chapter describes the current source's optimizations and how to measure you
 | --- | --- |
 | Argument classes and writer interface requirements | Execute binding plans; actual writer capabilities still need request-time checks |
 | Struct fields, exact JSON names, query keys | Avoid repeated field enumeration and name planning |
-| Argument names and necessary function identity | No request-time source or DWARF reads |
+| Argument names and route metadata from the CLI table | Use metadata compiled into the program |
 | Static result media type | Set provisional Content-Type before middleware and handler execution |
-| Global, group, and terminal chain | No per-request middleware assembly |
+| Global middleware and terminal chain | No per-request middleware assembly |
 | Specialized callers for common signatures | Avoid general `reflect.Call` where applicable |
 
-The DWARF index retains only metadata needed by registered symbols; startup name caches are released after route generation. A single self-describing struct generally needs no argument names, although ambiguous identity may still require DWARF.
+The CLI puts routes and parameter names into the table at build time; `Run()` needs it even without routes. Runtime does not read source or DWARF or perform the old manual-workflow PC checks. `-trimpath -ldflags="-s -w"` is supported. Measure actual benefits under consistent workloads.
 
 ## Not every handler uses reflection calls
 
@@ -58,13 +58,7 @@ GBL clears references and returns resources after the request. Applications must
 
 ## Measure your application
 
-For manually registered applications:
-
-```bash
-go test -run='^$' -bench=. -benchmem -count=5 ./...
-```
-
-When tests require annotated routes, use the CLI:
+Use the CLI test entry point from the application's main package directory so annotation registration participates in the build:
 
 ```bash
 go run github.com/gblgo/gbl/cmd/gbl test -run='^$' -bench=. -benchmem -count=5 ./...
@@ -83,6 +77,6 @@ These commands are test entry points, not automatic application benchmarks. Writ
 
 ## Next
 
-- [Deployment & Builds](/docs/deployment): build options affecting argument names.
+- [Deployment & Builds](/docs/deployment): generated tables, standalone binaries, and build options.
 - [Context Reference](/docs/context): request resources and accessors.
 - [API Reference](/docs/api-reference): public interface lookup.

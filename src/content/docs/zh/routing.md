@@ -1,49 +1,56 @@
 # 路由
 
-GBL 提供七个包级动词注册函数。每次调用接收路径和处理函数，操作同一个默认引擎；在 `Run()` 时统一校验、编译并冻结。
+GBL 通过普通包级函数上的七种路由注解声明接口。CLI 在构建期生成含参数名的注册表，`Run()` 使用该表统一校验、编译并冻结路由；没有手动动词或分组句柄注册流程。
 
 ## 动词与自动参数来源
 
-| 注册函数 | HTTP 方法 | 自动绑定来源 |
+| 路由注解 | HTTP 方法 | 自动绑定来源 |
 | --- | --- | --- |
-| `Get(path, fn)` | GET | 路径、query |
-| `Head(path, fn)` | HEAD | 路径、query |
-| `Post(path, fn)` | POST | 路径，以及由 Content-Type 决定的 body/query |
-| `Put(path, fn)` | PUT | 同 POST |
-| `Patch(path, fn)` | PATCH | 同 POST |
-| `Delete(path, fn)` | DELETE | 路径、query |
-| `Options(path, fn)` | OPTIONS | 路径、query |
+| `@Get("/items")` | GET | 路径、query |
+| `@Head("/items")` | HEAD | 路径、query |
+| `@Post("/items")` | POST | 路径，以及由 Content-Type 决定的 body/query |
+| `@Put("/items")` | PUT | 同 POST |
+| `@Patch("/items")` | PATCH | 同 POST |
+| `@Delete("/items")` | DELETE | 路径、query |
+| `@Options("/items")` | OPTIONS | 路径、query |
 
-没有 `Any`、`Handle` 或一个调用注册多个动词的公开 API。同一普通函数可以分别注册到不同动词：
+同一普通函数可以声明多个不同动词：
 
 ```go
-func status() string { return "ok" }
+package main
+
+import "github.com/gblgo/gbl"
 
 func main() {
-    gbl.Get("/status", status)
-    gbl.Post("/status", status)
     gbl.Run()
 }
+
+// @Get("/status")
+// @Post("/status")
+func status() string { return "ok" }
 ```
 
-这是应用片段；完整程序还需要包声明和框架导入。handler 身份和类型限制对包级与分组的所有十四个动词入口一致，见[Handler 与参数装配](/docs/handlers)。
+保存为 `main.go`，从 main 包目录运行 `go run github.com/gblgo/gbl/cmd/gbl run`。`Run()` 即使没有路由也必须有 CLI 生成表；普通 `go run .` 缺少表会启动失败，普通 `go build` / `go test` 不扫描注解。handler 必须为非泛型普通包函数，外包需导出，不能标注 main/init/方法，见[Handler 与参数装配](/docs/handlers)。
 
 ## 路径语法
 
 一个路径由 `/` 分隔的非空段构成。动态段有两种等价写法：
 
 ```go
-gbl.Get("/users/:id", func(id int) string { return strconv.Itoa(id) })
-gbl.Get("/articles/{slug}", func(slug string) string { return slug })
+// @Get("/users/:id")
+func user(id int) string { return strconv.Itoa(id) }
+
+// @Get("/articles/{slug}")
+func article(slug string) string { return slug }
 ```
 
 片段需要导入 `strconv`。不要把同一动词的 `/users/:id` 和 `/users/{id}` 同时注册，它们结构相同，会产生冲突。
 
 ### 合法性规则
 
-- 注册路径首尾空白会被修剪，缺省开头斜杠会补齐。
-- 连续斜杠和尾部斜杠产生的空段被移除；`users//list/` 注册为 `/users/list`。
-- 空字符串、只有斜杠的路径以及 `/` 不能注册；当前没有根路径处理器。
+- 注解路径必须是双引号字符串，有前导 `/`，不能包含 CR、LF、NUL。
+- 连续斜杠和尾部斜杠产生的空段被移除；`/users//list/` 规范化为 `/users/list`。
+- 路由与包前缀必须有非空段；空字符串、只有斜杠及 `/` 不合法。有 `@Group` 前缀也不能使用 `@Get("/")`。
 - `:name` 的冒号必须位于段首，段中不能再出现冒号或花括号。
 - `{name}` 必须包住整个段，花括号只能有这一对。
 - 变量名必须是合法的 Go 标识符，不能是关键字、空字符串或 `_`，同一路径内不能重复。
@@ -79,8 +86,11 @@ gbl.Get("/articles/{slug}", func(slug string) string { return slug })
 4. HEAD 只有在自身静态与动态路由都未命中后，才整体回退到 GET。
 
 ```go
-gbl.Get("/users/:id", func(id string) string { return "id=" + id })
-gbl.Get("/users/new", func() string { return "new user" })
+// @Get("/users/:id")
+func userByID(id string) string { return "id=" + id }
+
+// @Get("/users/new")
+func newUser() string { return "new user" }
 ```
 
 `GET /users/new` 返回 `new user`，不受注册顺序影响。`GET /users/42` 返回 `id=42`。
@@ -88,13 +98,16 @@ gbl.Get("/users/new", func() string { return "new user" })
 ### 动态分支的回溯
 
 ```go
-gbl.Get("/a/:x/end", func(x string) string { return "x=" + x })
-gbl.Get("/a/b/other", func() string { return "other" })
+// @Get("/a/:x/end")
+func end(x string) string { return "x=" + x }
+
+// @Get("/a/b/other/:y")
+func other(y string) string { return "other=" + y }
 ```
 
 | 请求 | 匹配 |
 | --- | --- |
-| `/a/b/other` | 静态 `b` 分支成功 |
+| `/a/b/other/demo` | 静态 `b` 分支成功，`y=demo` |
 | `/a/b/end` | 静态分支失败后回到变量分支，`x=b` |
 
 匹配到的终端路由拥有自己的参数名；共享变量树节点不会把另一条路由的参数名泄漏到当前请求。
@@ -107,15 +120,15 @@ gbl.Get("/a/b/other", func() string { return "other" })
 - 结构相同的动态路径，例如 `/users/:id` 与 `/users/{name}`。
 - 同一条路由重复注册，即使 handler 相同。
 
-静态路径和动态路径可以重叠，依靠静态优先决定；不同动词可以使用相同路径。不同分组、手动注册与注解注册最终也进入同一个路由集合，不能借入口不同绕过冲突检查。
+静态路径和动态路径可以重叠，依靠静态优先决定；不同动词可以使用相同路径。CLI 会按 method 和包含包前缀的规范化路径结构检查注解重复，报告两处源码位置；不同包也不能绕过全局冲突检查。
 
 ## HEAD 兜底
 
 某个 HEAD 请求未命中任何显式 HEAD 路由时，尝试 GET。普通 GET handler 会执行，但实际 `net/http` 服务不向客户端发送 body；Context 的 `Size()` 仍可能表示逻辑 body 长度。
 
 ```go
-gbl.Get("/health", func() string { return "ok" })
-// HEAD /health 使用 GET，状态200，无线上的响应体。
+// @Get("/health")
+func health() string { return "ok" }
 ```
 
 存在 GET 静态路由与 HEAD 动态路由时，**先命中的 HEAD 动态路由优先**，不是 GET 的静态路由抢先。GET 是兜底，不是与 HEAD 混排。
@@ -135,17 +148,18 @@ SSE 路由的 HEAD 兜底只完成绑定、校验和响应头，不运行 SSE �
 `Allow` 包含实际可达方法、GET 隐含的 HEAD，以及可达路径隐含的 OPTIONS，顺序为 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS。
 
 ```go
-gbl.Post("/items", func() string { return "created" })
-// OPTIONS /items -> 204，Allow: POST, OPTIONS
+// @Post("/items")
+func createItem() string { return "created" }
 ```
 
 显式 handler 可以接管普通路径的 OPTIONS：
 
 ```go
-gbl.Options("/items", func(w http.ResponseWriter) {
+// @Options("/items")
+func itemOptions(w http.ResponseWriter) {
     w.Header().Set("Allow", "POST, OPTIONS")
     w.WriteHeader(http.StatusNoContent)
-})
+}
 ```
 
 启用 CORS 后，浏览器的**预检 OPTIONS**由最外层 CORS 处理，可能不进入路由或中间件；不要将它与上述普通 OPTIONS 兜底混为一谈。见[跨域 CORS](/docs/cors)。
@@ -164,6 +178,6 @@ gbl.Options("/items", func(w http.ResponseWriter) {
 
 ## 接下来
 
-- [路由分组](/docs/groups)：组织前缀和中间件作用域。
+- [路由分组](/docs/groups)：包级前缀与子包边界。
 - [注解路由与扫描](/docs/annotations)：通过注释声明路由。
 - [Handler 与参数装配](/docs/handlers)：同名路径参数的转换与签名校验。

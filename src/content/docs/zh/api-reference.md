@@ -2,37 +2,27 @@
 
 本页列出当前 `github.com/gblgo/gbl` 包对外可用的接口。内部 engine、绑定器、路由树、writer 包装类型与 CLI 内部包不是应用 API。要求 Go 1.27+。
 
-## 路由与分组
+## 路由注解：唯一用户注册接口
 
-```go
-func Get(path string, fn any)
-func Head(path string, fn any)
-func Post(path string, fn any)
-func Put(path string, fn any)
-func Patch(path string, fn any)
-func Delete(path string, fn any)
-func Options(path string, fn any)
-func Group(group string) RouteGroup
-```
+| 注解 | 含义 |
+| --- | --- |
+| `@Get("/items")` | GET |
+| `@Head("/items")` | 显式 HEAD |
+| `@Post("/items")` | POST |
+| `@Put("/items/{id}")` | PUT |
+| `@Patch("/items/{id}")` | PATCH |
+| `@Delete("/items/{id}")` | DELETE |
+| `@Options("/items")` | 普通 OPTIONS，不改变外层 CORS 预检 |
+| `@Scan("controller", "*Handler.go")` | main 函数注释中限制额外同模块合格子包文件；main 全包始终扫描 |
+| `@Group("/v1")` | package 声明上的包级路径前缀 |
 
-`any` 表示注册参数的静态入口类型，不代表任意值或任意函数签名都合法。handler 必须通过身份、参数与返回值检查。
+路由注解直接写在普通、非泛型包函数上；外包 handler 必须导出，main/init/方法/匿名函数不能标路由。名称与 Scan 目录/文件匹配严格区分大小写；api 目录没有特殊地位。路由路径与包前缀必须有非空段，`/` 不支持。
 
-```go
-type RouteGroup interface {
-    GroupUse(...HandlerFunc) RouteGroup
-    Get(string, any) RouteGroup
-    Head(string, any) RouteGroup
-    Post(string, any) RouteGroup
-    Put(string, any) RouteGroup
-    Patch(string, any) RouteGroup
-    Delete(string, any) RouteGroup
-    Options(string, any) RouteGroup
-}
-```
+一个包只能在一个活动非 test 文件中声明 `@Group`，全包已选路由共享前缀，子包不继承。即使该文件未被 `@Scan` 选中，仍读取全部活动非 test 文件中的 Group 元数据。没有分组句柄、分组中间件或 `@GroupUse`。
 
-分组方法返回自身。全局与分组中间件在 `Run()` 时冻结，`GroupUse` 适用于同一对象此前和此后注册的全部路由。不存在公开的 `Any`、`New`、`Reset`、`Static`、嵌套 `RouteGroup.Group`。
+CLI 生成含 method、path、handler 和参数名的 `RegisterRoutes([]Route{...})`，源码位于 checkout 外。**`RegisterRoutes` / `Route` 仅是生成协议，不是手动 API 流程。** 使用 CLI run / test / build；普通 Go 命令不扫描注解。不存在手动动词注册流程，也没有公开 New、Reset、Static 或多引擎构造器。
 
-详见[路由](/docs/routing)、[路由分组](/docs/groups)。
+详见[路由](/docs/routing)、[注解路由与扫描](/docs/annotations)、[路由分组](/docs/groups)。
 
 ## 中间件与生命周期
 
@@ -47,10 +37,10 @@ func Shutdown(ctx context.Context) error
 | API | 契约 |
 | --- | --- |
 | `Use` | 追加全局中间件，包含 nil 的批次失败 |
-| `Run` | 启动唯一引擎并阻塞；只允许首次认领，即使首次失败也不能重试 |
+| `Run` | 使用 CLI 生成表启动唯一引擎并阻塞；无路由也要求生成表；只允许首次认领，失败也不能重试 |
 | `Shutdown` | 可从其它 goroutine 调用；启动中等发布；启动前返回 `http.ErrServerClosed`；失败可重试，成功后重复调用为空操作 |
 
-所有路由注册、分组创建、中间件及设置器都必须在 `Run()` 首次认领之前执行。信号停机窗口为 5 秒；主动 `Shutdown` 使用调用方 context。
+注解由 CLI 在构建期注册；main 中的全局中间件、异常处理器与设置器必须在 `Run()` 首次认领之前注入。普通 `go run .` 缺少表会启动失败。支持 `-trimpath -ldflags="-s -w"`，独立二进制不需源码、CLI 或 DWARF。信号停机窗口为 5 秒；主动 `Shutdown` 使用调用方 context。
 
 详见[中间件](/docs/middleware)、[服务生命周期](/docs/lifecycle)。
 
@@ -109,7 +99,7 @@ Context 没有导出的请求或 writer 字段。请求级对象池复用，不�
 | 自动返回 | 零或一个返回值；支持具体文本/数值/复合类型、可解引用指针及实现 error 的类型 |
 | 不支持 | `*http.Request` 注入、变参、两个返回值、普通 `any` 或非 error 接口返回、chan/func/unsafe.Pointer 返回 |
 
-不能用形参名元数据缺失时的 `arg0` 占位名；需要命名的业务/文件参数未命名或命名为 `_` 会失败。单个自描述结构体通常免形参名恢复。
+CLI 把形参名编译进生成表，不需要 DWARF/运行期源码后备或 PC 校验。不会生成 `arg0` 占位名；需要名字的业务/文件参数未命名或为 `_` 会失败。单个自描述结构体使用字段名，不依赖外层形参名。
 
 详见[Handler 与参数装配](/docs/handlers)、[JSON 参数绑定](/docs/json-binding)、[Query 与表单绑定](/docs/form-binding)。
 
@@ -238,10 +228,13 @@ func Print(msg string, keysAndValues ...any)
 | `HttpStatus` | `HTTPStatus` |
 | 可选 `BannerLogger` | `Logger.Print` 是四方法接口的必需部分 |
 | `Abort()` / `Aborted()` | 无对应 API；明确使用两个带响应的拒绝方法 |
-| 分组中间件注册时快照 | `Run()` 冻结，覆盖同组此前注册的路由 |
-| AST 优先、DWARF 后备 | DWARF 优先，受限制的本地源码后备 |
+| 手动动词注册与分组句柄 | 普通包函数上的路由注解；`@Group` 仅是 package 前缀 |
+| 分组中间件 | 无分组链；main 中用 `Use` 注入全局策略 |
+| 运行期参数名恢复 | CLI 生成表保存参数名，不依赖 DWARF 或源码 |
 | JSON 结构体大小写模糊匹配 | 自动绑定精确字段名；自定义解码器自己决定 |
 
 ## CLI 入口
 
-GBL CLI 位于 `github.com/gblgo/gbl/cmd/gbl`，提供 `run`、`test`、`build`、`init`、`help`。它不是框架包的导出函数。注解、扫描规则与编辑器设置见[注解路由与扫描](/docs/annotations)、[CLI 与 IDE 集成](/docs/cli)。
+GBL CLI 位于 `github.com/gblgo/gbl/cmd/gbl`，通过 `go run github.com/gblgo/gbl/cmd/gbl run` 启动，或将末尾子命令换为 `test` / `build`，无需安装；可选 init 后可使用 gbl shortcut。`init` 要求已有 go.mod 与可构建 main/func main()，不是脚手架、不生成 Go 源码，可能更新用户 PATH 和本地 IDE 配置但不覆盖自定义内容。`.run/.gitignore` 仅本地 ignore，不妨碍 Run/Debug。
+
+测试 `_test.go` 注册不进入生产 profile；instrumented build/run 通过 covertool 排除生成注册并保留原 `-toolexec`。IDE 不可变缓存位于 `~/.gbl/overlays/<checkout-hash>/`，无自动 GC；必须停止本 checkout 全部 Go/IDE/debug 读者后才可手工删本 hash。prepare/prepare-test、debug 准备或 IDE launch 重建；init 恢复集成但不填缓存。注解、覆盖率与编辑器细节见[注解路由与扫描](/docs/annotations)、[CLI 与 IDE 集成](/docs/cli)。

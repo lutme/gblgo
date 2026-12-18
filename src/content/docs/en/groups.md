@@ -1,120 +1,91 @@
 # Route Groups
 
-`gbl.Group(prefix)` returns a `RouteGroup` registration handle. It prefixes paths and isolates middleware by **group object**. It is neither an independent engine nor a nested router.
+`@Group` is a **package path prefix above the package declaration**, not a registration handle or nested router. Routes still use annotations such as `@Get` on ordinary functions. There is no group middleware or `@GroupUse`; inject global middleware in main through `gbl.Use`.
 
-## Prefixes and fluent registration
+## One package, one prefix declaration
+
+Place this above the package declaration in one active non-test file:
 
 ```go
-api := gbl.Group("/api")
-api.
-    Get("/ping", func() string { return "pong" }).
-    Post("/ping", func() string { return "posted" }).
-    Get("version", func() string { return "v1" })
+// @Group("/v1")
+package controller
 ```
 
-This fragment runs before `Run()`. The paths are `/api/ping`, `/api/ping`, and `/api/version`. Each method returns the same group handle.
+Every selected route in the package shares `/v1`, including routes in other files. **Only one active non-test file per package may declare `@Group`**. Duplicates fail even with equal prefixes; do not repeat it in every file.
 
-GBL inserts one separator between prefix and path, then applies the shared route grammar:
-
-| Prefix | Route path | Final path |
+| Prefix | Route annotation | Final path |
 | --- | --- | --- |
-| `/api` | `/users` | `/api/users` |
-| `/api/` | `users` | `/api/users` |
-| `/api` | Empty string or `/` | `/api` |
-| Empty string | `/users` | `/users` |
-| Empty string | `/` | Startup failure: root paths cannot be registered |
+| `/v1` | `@Get("/users")` | `/v1/users` |
+| `/v1/` | `@Post("/users/")` | `/v1/users` |
+| No declaration | `@Get("/users")` | `/users` |
+| `/teams/:teamID` | `@Get("/users/:id")` | `/teams/:teamID/users/:id` |
 
-Prefixes may contain dynamic segments, such as `Group("/teams/:teamID")`. A handler can bind `teamID`; names cannot repeat within the resulting combined path.
+Both prefix and route need a leading `/` and at least one nonempty segment. Empty values, `/`, and slash-only paths are invalid. **Even with a prefix, `@Get("/")` cannot select the prefix itself**. Excess slashes collapse under the shared grammar. Dynamic prefix values bind by handler parameter or field name; the combined path cannot repeat names or bypass global conflicts. See [Routing](/docs/routing).
 
-## RouteGroup interface
+## Scanning and metadata
 
-```go
-type RouteGroup interface {
-    GroupUse(...HandlerFunc) RouteGroup
-    Get(string, any) RouteGroup
-    Head(string, any) RouteGroup
-    Post(string, any) RouteGroup
-    Put(string, any) RouteGroup
-    Patch(string, any) RouteGroup
-    Delete(string, any) RouteGroup
-    Options(string, any) RouteGroup
-}
-```
+- Without `@Scan`, the CLI scans the entire active main package and eligible same-module non-main descendants below the application directory.
+- With `@Scan`, all main files still scan; other packages contribute routes only from matching files.
+- For packages contributing routes, the CLI reads `@Group` from **all active non-test files**, even when `@Scan` does not select the prefix file.
+- Files excluded by build tags / GOOS / GOARCH contribute neither routes nor Group metadata; neither do `_test.go` files.
+- Dependencies, nested modules, other main packages, and directories omitted by Go package selection are excluded. Directory and filename rules are strictly case-sensitive; `api/` has no special status.
 
-There is no group `Use` or `Group` method. Register middleware with `GroupUse`. Create explicit `Group("/api/v1")` and `Group("/api/v2")` handles for versioned paths. Register shared middleware functions separately with each group that needs them.
+For example, `controller/prefix.go` declares `@Group("/v1")` while `@Scan("*Handler.go")` selects only `controller/UserHandler.go`: its routes still use `/v1`. Scan cannot hide a second active prefix declaration to evade duplicate errors. See [Annotations & Scanning](/docs/annotations).
 
-## Scope follows objects, not path strings
+## No subpackage inheritance
 
-```go
-admin := gbl.Group("/admin")
-admin.GroupUse(requireUser)
-admin.Get("/stats", stats)
+A `/v1` prefix in `controller` does not affect `controller/admin`. The subpackage declares its own complete prefix, such as `/v1/admin`; otherwise its annotation paths remain unchanged.
 
-gbl.Get("/admin/public", public)
-other := gbl.Group("/admin")
-other.Get("/help", help)
-```
+Organize versions as separate Go packages: `v1` and `v2` declare `/api/v1` and `/api/v2` respectively, rather than creating two group-object chains.
 
-This illustrative fragment needs application-defined `requireUser`, `stats`, `public`, and `help`. Middleware on `admin` affects only `/admin/stats`:
+## Complete example: two versions and global policies
 
-- It does not automatically affect package-level `/admin/public`.
-- It does not affect the separate group `other`, even with the same prefix.
-- Global `gbl.Use` applies to all successfully matched routes.
-- Direct unmatched responses, automatic OPTIONS, and CORS preflights do not execute route middleware.
-
-Two groups still conflict if they register the same verb and structurally identical path. Different objects do not permit duplicate routes.
-
-## Registration order: frozen together at Run
-
-**Current `GroupUse` applies to every route in that group, including previously registered routes.** Global `Use` and group `GroupUse` both read the final middleware lists during `Run()` assembly.
-
-```go
-api := gbl.Group("/api")
-api.Get("/first", func() string { return "first" })
-
-api.GroupUse(func(c *gbl.Context) {
-    gbl.Info("group request", "path", c.Path())
-    c.Next()
-})
-
-api.Get("/second", func() string { return "second" })
-// Both /api/first and /api/second execute the group middleware.
-```
-
-Older documentation describing registration-time snapshots or middleware affecting only later routes is no longer correct.
-
-Middleware within a list still executes in append order. `GroupUse(a, b)` followed by `GroupUse(c)` produces `a → b → c`. A batch containing nil is rejected in full rather than partially appended.
-
-Once `Run()` claims the engine, `Group`, `GroupUse`, and all verb registrations are forbidden, including while startup is still in progress.
-
-## Chain order
+Use a Go 1.27+ module depending on GBL, with main at the module root:
 
 ```text
-Inbound:  global middleware → group middleware → business handler
-Normal return: group middleware ← global middleware
+main.go
+v1/ping.go
+v2/ping.go
 ```
 
-`c.Next()` runs the remaining chain before returning to the current middleware. `AbortWithStatusString` and `AbortWithStatusJSON` unwind through panic, skipping ordinary return-phase code while running deferred functions.
+`v1/ping.go`:
 
-Compression is installed in the engine chain by `SetCompress`, not by `GroupUse(Compress(...))`. CORS wraps the entire engine. See [Middleware](/docs/middleware), [CORS](/docs/cors), and [Compression](/docs/compression) for ordering.
+```go
+// @Group("/api/v1")
+package v1
 
-## Complete example: two versions, shared authentication
+// @Get("/ping")
+func Ping() string { return "v1" }
+```
 
-The token below is for local demonstration only. Replace it with secure credential validation in a real application:
+`v2/ping.go`:
+
+```go
+// @Group("/api/v2")
+package v2
+
+// @Get("/ping")
+func Ping() string { return "v2" }
+```
+
+Handlers outside main must be exported. `main.go`:
 
 ```go
 package main
 
 import (
     "net/http"
+    "strings"
     "time"
 
     "github.com/gblgo/gbl"
 )
 
 func requireToken(c *gbl.Context) {
-    if c.Header("Authorization") != "Bearer demo-token" {
-        c.AbortWithStatusString(http.StatusUnauthorized, "unauthorized")
+    if strings.HasPrefix(c.Path(), "/api/v1/") || strings.HasPrefix(c.Path(), "/api/v2/") {
+        if c.Header("Authorization") != "Bearer demo-token" {
+            c.AbortWithStatusString(http.StatusUnauthorized, "unauthorized")
+        }
     }
     c.Next()
 }
@@ -128,19 +99,21 @@ func main() {
         }()
         c.Next()
     })
-
-    v1 := gbl.Group("/api/v1")
-    v1.GroupUse(requireToken)
-    v1.Get("/ping", func() string { return "v1" })
-
-    v2 := gbl.Group("/api/v2")
-    v2.Get("/ping", func() string { return "v2" })
-    v2.GroupUse(requireToken)
-
-    gbl.Get("/health", func() string { return "ok" })
+    gbl.Use(requireToken)
     gbl.Run()
 }
+
+// @Get("/health")
+func health() string { return "ok" }
 ```
+
+Authentication here is an **explicit application policy inside global middleware**, not group middleware. Its path check keeps `/health` public. The demo token and path checks are not a complete production authentication scheme.
+
+```bash
+go run github.com/gblgo/gbl/cmd/gbl run
+```
+
+Verify in another terminal:
 
 ```bash
 curl -i "http://localhost:9801/api/v2/ping"
@@ -153,10 +126,10 @@ curl "http://localhost:9801/health"
 # ok
 ```
 
-The later `v2` middleware still applies. `/health` receives only the global access log, not either group's authentication.
+Global `Use` freezes during `Run()` assembly and runs in append order. A nil-containing batch fails entirely. `RegisterPanicProcessor` also remains code-injected in main. See [Middleware](/docs/middleware) for `c.Next()`, explicit rejection, and defer semantics. Direct 404/405, automatic OPTIONS, and CORS preflight responses do not execute route middleware.
 
 ## Next
 
-- [Middleware](/docs/middleware): exact Next, rejection, and defer semantics.
-- [Routing](/docs/routing): path grammar and conflicts.
+- [Middleware](/docs/middleware): global chains, Next, and rejection.
+- [Routing](/docs/routing): path syntax and conflicts.
 - [Server Lifecycle](/docs/lifecycle): assembly and single-use startup.

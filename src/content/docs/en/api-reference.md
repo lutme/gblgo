@@ -2,37 +2,27 @@
 
 This page lists the current public interfaces of `github.com/gblgo/gbl`. The internal engine, binders, routing trees, writer implementations, and CLI internal packages are not application APIs. Go 1.27+ is required.
 
-## Routing and groups
+## Route annotations: the only user registration interface
 
-```go
-func Get(path string, fn any)
-func Head(path string, fn any)
-func Post(path string, fn any)
-func Put(path string, fn any)
-func Patch(path string, fn any)
-func Delete(path string, fn any)
-func Options(path string, fn any)
-func Group(group string) RouteGroup
-```
+| Annotation | Meaning |
+| --- | --- |
+| `@Get("/items")` | GET |
+| `@Head("/items")` | Explicit HEAD |
+| `@Post("/items")` | POST |
+| `@Put("/items/{id}")` | PUT |
+| `@Patch("/items/{id}")` | PATCH |
+| `@Delete("/items/{id}")` | DELETE |
+| `@Options("/items")` | Ordinary OPTIONS, not outer CORS preflight |
+| `@Scan("controller", "*Handler.go")` | Main-function comment selecting additional eligible same-module package files; the entire main package always scans |
+| `@Group("/v1")` | Package path prefix above the package declaration |
 
-`any` is the static registration argument type, not permission to pass arbitrary values or signatures. Handlers undergo identity, input, and return checks.
+Route annotations belong directly to ordinary non-generic package functions. Handlers outside main must be exported; main/init/methods/anonymous functions cannot be route declarations. Directive names and Scan directory/filename matching are strictly case-sensitive; api has no special status. Route paths and package prefixes need a nonempty segment; `/` is unsupported.
 
-```go
-type RouteGroup interface {
-    GroupUse(...HandlerFunc) RouteGroup
-    Get(string, any) RouteGroup
-    Head(string, any) RouteGroup
-    Post(string, any) RouteGroup
-    Put(string, any) RouteGroup
-    Patch(string, any) RouteGroup
-    Delete(string, any) RouteGroup
-    Options(string, any) RouteGroup
-}
-```
+Only one active non-test file per package may declare `@Group`. All selected package routes share it; subpackages do not inherit it. Group metadata is read from all active non-test files even if `@Scan` excludes its declaration file. There is no group handle, group middleware, or `@GroupUse`.
 
-Group methods return the same handle. Global and group middleware freeze at `Run()`; `GroupUse` affects all routes registered earlier or later through that object. There is no public `Any`, `New`, `Reset`, `Static`, or nested `RouteGroup.Group`.
+The CLI generates `RegisterRoutes([]Route{...})` containing method, path, handler, and parameter names outside the checkout. **`RegisterRoutes` / `Route` are only a generated protocol, not a manual API workflow.** Use CLI run / test / build; plain Go commands do not scan annotations. There is no manual verb-registration workflow or public New, Reset, Static, or multi-engine constructor.
 
-See [Routing](/docs/routing) and [Route Groups](/docs/groups).
+See [Routing](/docs/routing), [Annotations & Scanning](/docs/annotations), and [Route Groups](/docs/groups).
 
 ## Middleware and lifecycle
 
@@ -47,10 +37,10 @@ func Shutdown(ctx context.Context) error
 | API | Contract |
 | --- | --- |
 | `Use` | Appends global middleware; a batch containing nil fails |
-| `Run` | Starts the only engine and blocks; only its first claim is allowed, even if startup fails |
+| `Run` | Starts the only engine from the CLI table and blocks; a table is required even without routes; only its first claim is allowed, even after failure |
 | `Shutdown` | May run in another goroutine; waits for publication during startup; before startup returns `http.ErrServerClosed`; failed drains can retry, successful repeats are no-ops |
 
-Routes, group creation, middleware, and setters must precede the first `Run()` claim. Signal-triggered shutdown has a five-second window; explicit `Shutdown` uses the caller's context.
+The CLI registers annotations at build time. Inject global middleware, panic processing, and setters in main before the first `Run()` claim. Plain `go run .` lacks the table and fails. `-trimpath -ldflags="-s -w"` works; standalone binaries need no source, CLI, or DWARF. Signal shutdown has a five-second window; explicit `Shutdown` uses the caller's context.
 
 See [Middleware](/docs/middleware) and [Server Lifecycle](/docs/lifecycle).
 
@@ -109,7 +99,7 @@ Explicit rejection statuses must be 200–999. A recorded status, Write, Flush, 
 | Automatic results | Zero or one result; concrete text/numeric/composite types, dereferenceable pointers, and error implementations |
 | Unsupported | `*http.Request` injection, variadic handlers, two results, ordinary `any` or non-error interface results, chan/func/unsafe.Pointer results |
 
-Missing argument metadata does not create an `arg0` placeholder. Business/file arguments requiring names fail when unnamed or named `_`. A lone self-describing struct generally avoids argument-name recovery.
+The CLI compiles parameter names into the table, without DWARF, runtime source fallback, or PC checks. No `arg0` placeholders are generated. Required business/file names cannot be absent or `_`. A lone self-describing struct uses field names without relying on its outer parameter name.
 
 See [Handlers & Binding](/docs/handlers), [JSON Binding](/docs/json-binding), and [Query & Form Binding](/docs/form-binding).
 
@@ -238,10 +228,13 @@ A custom Logger panic enters emergency diagnostics and exits the process, rather
 | `HttpStatus` | `HTTPStatus` |
 | Optional `BannerLogger` | Required `Logger.Print` in the four-method interface |
 | `Abort()` / `Aborted()` | No counterpart; use the two explicit response rejection methods |
-| Registration-time group middleware snapshots | Freeze at `Run()`, including earlier routes in that group |
-| AST first, DWARF fallback | DWARF first, restricted local-source fallback |
+| Manual verbs and group handles | Route annotations on ordinary package functions; `@Group` is only a package prefix |
+| Group middleware | No group chain; inject global policies through `Use` in main |
+| Runtime argument-name recovery | CLI table retains names without DWARF or source |
 | Case-insensitive JSON struct binding | Exact automatic field matching; custom decoders choose their own semantics |
 
 ## CLI entry point
 
-The CLI at `github.com/gblgo/gbl/cmd/gbl` provides `run`, `test`, `build`, `init`, and `help`; these are not framework package functions. See [Annotated Routes & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli).
+The CLI at `github.com/gblgo/gbl/cmd/gbl` starts applications with `go run github.com/gblgo/gbl/cmd/gbl run`; replace the final subcommand with `test` / `build` for those tasks, without installation. Optional init enables the gbl shortcut. `init` requires existing go.mod and a buildable main/func main(); it is not a scaffolder and generates no Go source. It may update user PATH and local IDE settings without replacing custom content. `.run/.gitignore` is local ignore only and does not prevent Run/Debug.
+
+Test `_test.go` registration stays outside production profiles; instrumented build/run uses covertool to exclude generated registration and retain original `-toolexec`. Immutable IDE caches live at `~/.gbl/overlays/<checkout-hash>/`, with no automatic GC. Stop all Go/IDE/debug readers for this checkout before manually deleting only its hash. prepare/prepare-test, debug preparation, or IDE launch recreates inputs; init restores integration but does not fill caches. See [Annotations & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli) for details.

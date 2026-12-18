@@ -1,26 +1,23 @@
 # Handlers & Parameter Binding
 
-GBL builds a request plan from the handler's **function identity, signature and bind names**, then binds business parameters, validates them and serializes the return value. Not every function is a valid handler; a compatible Go type alone does not establish a supported identity.
+GBL builds a request plan from the annotated handler's **signature and bind names in the generated table**, then binds business parameters, validates them, and serializes the return value. Handlers must be annotatable ordinary package functions with valid signatures and input sources.
 
 This chapter defines the overall contract. See [JSON Binding](/docs/json-binding), [Form & Query Binding](/docs/form-binding), [Validation](/docs/validation) and [File Uploads](/docs/uploads) for the detailed rules.
 
-## Which functions can be registered
+## Which functions may declare routes
 
-Registrations are collected first. Identity, signature and binding-plan validation completes during route generation in `Run()`; invalid configuration fails startup.
+Routes are declared only through annotations on ordinary package functions. The CLI validates declarations and paths at build time and generates the table with parameter names. `Run()` validates signatures and binding plans; invalid configuration fails startup.
 
 | Function shape | Result and conditions |
 |---|---|
-| Ordinary declared function, including one from another package | Supported, subject to signature and parameter-name requirements |
-| Variable holding a declared function, such as `alias := lookup` | Works; assignment does not change the underlying runtime function identity |
-| Function literal defined within the registration call chain | Supported, including capturing closures |
-| Literal defined outside the registration call chain | Rejected; for example, a factory returns a closure and registration happens after the factory exits |
-| Method value `service.Lookup` | Rejected; forward through a declared function or an in-scope literal |
-| Method expression `(*Service).Lookup` | Rejected, even though it is a function value in Go |
-| Generic instantiation `echo[int]` | Rejected, including related instantiated closures; forward through a non-generic function |
-| Synthesized functions such as `reflect.MakeFunc`, compiler wrappers | Rejected |
-| nil, non-function values, nil functions | Rejected |
-
-Checks use **runtime symbols, type identity and the call chain at registration**, not a strict AST whitelist of registration expressions. A literal's owner must still be in that call chain; being written on the same line as `gbl.Get(...)` is not the sole criterion. Package-level variables holding literals are not universally supported.
+| Ordinary non-generic package function with a body | Supported, subject to signature and name requirements |
+| Unexported function in main | Supported; generated source shares its package |
+| Exported function in another package | Supported through CLI-generated imports |
+| Unexported function in another package | Error; export it |
+| `main`, `init`, `_`, bodyless declarations | Cannot be route handlers |
+| Receiver methods, generic functions | Cannot be annotated as routes; forward through an ordinary non-generic package function |
+| Literals, variables, method values/expressions, generic instantiation values | Not annotatable ordinary declarations; no manual registration workflow |
+| Routes declared in `_test.go` | Not application routes |
 
 ```go
 package main
@@ -31,23 +28,26 @@ import (
     "github.com/gblgo/gbl"
 )
 
+func main() {
+    gbl.Run()
+}
+
+// @Get("/users/:id")
 func lookup(id int) string {
     return "user " + strconv.Itoa(id)
 }
 
-func registerRoutes(prefix string) {
-    alias := lookup
-    gbl.Get("/users/:id", alias)
-    gbl.Get("/greeting", func(name string) string {
-        return prefix + name
-    })
-}
-
-func main() {
-    registerRoutes("hello ")
-    gbl.Run()
+// @Get("/greeting")
+func greeting(name string) string {
+    return "hello " + name
 }
 ```
+
+```sh
+go run github.com/gblgo/gbl/cmd/gbl run
+```
+
+Verify in another terminal:
 
 ```sh
 curl 'http://localhost:9801/users/42?id=99'
@@ -56,7 +56,7 @@ curl 'http://localhost:9801/greeting?name=Ada'
 # 200: hello Ada
 ```
 
-To call a method or generic business function, use an ordinary wrapper function or define the wrapper literal in an active registration scope. Assigning the original method value to another variable does not remove its restriction.
+Applications manage instance state and call methods inside declared ordinary handlers instead of registering anonymous wrappers. Global `gbl.Use` and `gbl.RegisterPanicProcessor` remain code-injected in main.
 
 ## Signature constraints
 
@@ -84,10 +84,10 @@ Not every concrete type implementing `http.ResponseWriter` can receive the injec
 Handlers declaring only Context/writer/SSE do not trigger automatic parameter parsing; body methods still have a request-body boundary. File parameters trigger parsing but do not count as business parameters. Access headers, the body or cancellation through Context instead of declaring `*http.Request`:
 
 ```go
-// Inside main or a registration function.
-gbl.Post("/trace", func(c *gbl.Context) string {
+// @Post("/trace")
+func trace(c *gbl.Context) string {
     return c.Header("X-Trace-ID")
-})
+}
 ```
 
 Context and injected writers are valid only for the current request. Do not retain them across requests. See [Context](/docs/context) and [SSE](/docs/sse).
@@ -128,23 +128,21 @@ Missing multi-parameter JSON members supply zero values before validation. The o
 
 ## Bind names and build metadata
 
-### Recovering parameter names
+### Parameter names come from the CLI table
 
-Go reflection exposes types, not parameter names. GBL **prefers the executable's DWARF**. When suitable metadata is absent, source fallback is attempted only for recognized local `go run` / `go test` environments. Ordinary deployment binaries do not arbitrarily scan source files on disk.
-
-Source fallback requires an absolute `.go` path, a unique signature position, unchanged source since compilation/startup, and no detected `GOFLAGS -overlay`. `-trimpath` and multiple literals on one line can prevent fallback. Conflicting DWARF or an input-count mismatch is never overwritten by a source guess.
+Go reflection exposes types, not parameter names. The CLI reads selected ordinary function declarations and compiles names with method, path, and handler into `RegisterRoutes([]Route{...})`. `RegisterRoutes` / `Route` are a generated protocol, not a manual API workflow; source outside the checkout participates through an overlay.
 
 | Parameter shape | Name requirement |
 |---|---|
-| Scalar, slice, map, interface or pointer to one | A usable parameter name must be recovered, even when single-parameter JSON consumes the whole body |
+| Scalar, slice, map, interface or pointer to one | A usable parameter name is required, even when single-parameter JSON consumes the whole body |
 | Struct among multiple business parameters | Name required for JSON top-level member selection |
 | File parameter | Name required for file-field lookup |
-| Sole business parameter is a struct or pointer chain to a struct | Self-describing: reflection supplies fields; its parameter name need not be recovered |
-| Context / writer / SSE | No name needed |
+| Sole business parameter is a struct or pointer chain to a struct | Self-describing: reflection supplies fields without relying on the outer parameter name |
+| Context / writer / SSE | Injection does not depend on names |
 
-A required name that is absent or `_` fails startup. **No `arg0`, `arg1` placeholders are invented.** A lone self-describing struct avoids name recovery, not handler identity checks; certain ambiguous identities still need DWARF.
+A required name that is absent or `_` fails startup. **No `arg0`, `arg1` placeholders are invented.** Self-describing structs still follow ordinary package-function and signature rules.
 
-Keep debug information for deployment. `-ldflags "-s -w"` may break startup for name-bound handlers; development source fallback is not a guarantee for sourceless deployment. See [Deployment & Builds](/docs/deployment).
+`Run()` needs the CLI table even without routes. Plain `go run .` lacks it and fails at startup; plain `go build` / `go test` do not discover annotations. Use CLI run / test / build. `-trimpath -ldflags="-s -w"` works, and standalone binaries need no source, CLI, or DWARF, with no runtime source fallback or PC checks. See [Deployment & Builds](/docs/deployment).
 
 ### Struct field names
 
@@ -174,13 +172,14 @@ The startup plan installs a known provisional media type (`error` is plain text 
 
 ### Automatic writeback and manual responses
 
+Main-package function fragment requiring `net/http`; GET `/created` returns 201 and `created`:
+
 ```go
-// Inside a registration function; requires import "net/http".
-gbl.Get("/created", func(w http.ResponseWriter) string {
+// @Get("/created")
+func created(w http.ResponseWriter) string {
     w.WriteHeader(http.StatusCreated)
     return "created"
-})
-// GET /created -> 201, body: created
+}
 ```
 
 `WriteHeader` alone still allows return-value writeback and preserves the status. `Write`, including a zero-length write, or successful Hijack stops automatic writeback. Body-forbidden statuses suppress automatic bodies too. Flushing only headers is not equivalent to writing a body; see [ResponseWriter Control](/docs/response-writer).

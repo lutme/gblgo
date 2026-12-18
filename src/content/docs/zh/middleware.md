@@ -1,6 +1,6 @@
 # 中间件
 
-中间件是 `gbl.HandlerFunc`，签名固定为 `func(c *gbl.Context)`。匹配路由的执行链为 **全局 `Use` → 当前分组的 `GroupUse` → 终端 handler**；每组中间件按注册顺序执行。GBL 不要求调用 `Next` 才继续，但需要它才能围绕下游安排响应阶段代码。
+中间件是 `gbl.HandlerFunc`，签名固定为 `func(c *gbl.Context)`。在 main 中用 `gbl.Use` 代码注入，匹配路由的执行链为 **全局中间件 → 终端 handler**，按追加顺序执行。`@Group` 只是包级路径前缀，没有分组中间件或 `@GroupUse`。GBL 不要求调用 `Next` 才继续，但需要它才能围绕下游安排响应阶段代码。
 
 ## Next 与洋葱顺序
 
@@ -16,25 +16,32 @@ A after
 ```
 
 ```go
-gbl.Use(func(c *gbl.Context) {
-    gbl.Info("engine before")
-    c.Next()
-    gbl.Info("engine after")
-})
+package main
 
-api := gbl.Group("/api")
-api.GroupUse(func(c *gbl.Context) {
-    gbl.Info("group before")
-    c.Next()
-    gbl.Info("group after")
-})
-api.Get("/ping", func() string {
+import "github.com/gblgo/gbl"
+
+func main() {
+    gbl.Use(func(c *gbl.Context) {
+        gbl.Info("A before")
+        c.Next()
+        gbl.Info("A after")
+    })
+    gbl.Use(func(c *gbl.Context) {
+        gbl.Info("B before")
+        c.Next()
+        gbl.Info("B after")
+    })
+    gbl.Run()
+}
+
+// @Get("/api/ping")
+func ping() string {
     gbl.Info("handler")
     return "pong"
-})
+}
 ```
 
-GET `/api/ping` 的正常顺序为 engine before、group before、handler、group after、engine after。正常返回值在链完整回溯后自动提交；直接 Write、Flush、Hijack 与 [SSE](/docs/sse) 有不同的提交时机。
+使用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动。GET `/api/ping` 的正常顺序为 A before、B before、handler、B after、A after。正常返回值在链完整回溯后自动提交；直接 Write、Flush、Hijack 与 [SSE](/docs/sse) 有不同的提交时机。
 
 ### 不调用 Next 不会拦住下游
 
@@ -63,18 +70,26 @@ c.AbortWithStatusJSON(http.StatusUnauthorized, map[string]string{"error": "unaut
 3. 已调用 `Next` 的上游中间件，其普通 post-Next 代码也不运行；
 4. 所有已注册的 defer 按 Go 规则执行，直到恢复边界。
 
-```go
-gbl.Use(func(c *gbl.Context) {
-    defer gbl.Info("outer defer")
-    c.Next()
-    gbl.Info("outer after") // /deny 不会执行
-})
+下面是 main 包片段，需要导入 `net/http` 和 GBL：
 
-gbl.Get("/deny", func(c *gbl.Context) {
+```go
+func main() {
+    gbl.Use(func(c *gbl.Context) {
+        defer gbl.Info("outer defer")
+        c.Next()
+        gbl.Info("outer after")
+    })
+    gbl.Run()
+}
+
+// @Get("/deny")
+func deny(c *gbl.Context) {
     c.AbortWithStatusString(http.StatusForbidden, "forbidden")
-    gbl.Info("unreachable") // 不会执行
-})
+    gbl.Info("unreachable")
+}
 ```
+
+请求 `/deny` 不执行 outer after 或 unreachable，仍执行 outer defer。
 
 ### 中止响应不是无条件覆盖
 
@@ -115,11 +130,15 @@ func main() {
         c.Next()
     })
 
-    gbl.Get("/ping", func() string { return "pong" })
-    gbl.Get("/deny", func(c *gbl.Context) {
-        c.AbortWithStatusString(http.StatusForbidden, "forbidden")
-    })
     gbl.Run()
+}
+
+// @Get("/ping")
+func ping() string { return "pong" }
+
+// @Get("/deny")
+func deny(c *gbl.Context) {
+    c.AbortWithStatusString(http.StatusForbidden, "forbidden")
 }
 ```
 
@@ -129,17 +148,23 @@ func main() {
 
 中间件没有自动业务参数绑定，用 Context accessor 获取输入，用键值袋传递计算结果：
 
-```go
-gbl.Use(func(c *gbl.Context) {
-    if id := c.PathParam("id"); id != "" {
-        c.Set("app.resource_id", id)
-    }
-    c.Next()
-})
+main 包片段，需导入 GBL：
 
-gbl.Get("/resources/:id", func(c *gbl.Context) string {
+```go
+func main() {
+    gbl.Use(func(c *gbl.Context) {
+        if id := c.PathParam("id"); id != "" {
+            c.Set("app.resource_id", id)
+        }
+        c.Next()
+    })
+    gbl.Run()
+}
+
+// @Get("/resources/:id")
+func resource(c *gbl.Context) string {
     return c.Value[string]("app.resource_id")
-})
+}
 ```
 
 读取请求头用 `c.Header(...)`，不要使用 `c.Request`。令牌校验和资源权限检查由应用实现；不要仅凭 query、Cookie 存在或客户端提供的 ID 就认定身份可信。`Get[T]` 的精确类型与 nil 规则见[请求级取值](/docs/values)。
@@ -155,20 +180,22 @@ gbl.Get("/resources/:id", func(c *gbl.Context) string {
 
 ## 注册与内置策略
 
-`Use` 与 `GroupUse` 都在 **Run 组装时冻结**，分组中间件也适用于该分组之前注册的路由，不是逐路由注册快照。两者都必须在 Run 被调用前完成；之后再修改会失败。一次可传多个中间件；包含 nil 的批次整体拒绝，不会部分追加。
+全局 `Use` 在 **Run 组装时冻结**，适用于全部已选的成功匹配路由。必须在 Run 认领引擎前完成，之后修改会失败；一次可传多个中间件，包含 nil 的批次整体拒绝，不会部分追加。注解只声明路由和包前缀，不注入中间件或异常处理器。
+
+以下片段放在 `main()` 的 `gbl.Run()` 前：
 
 ```go
-api := gbl.Group("/api")
-api.Get("/ping", func() string { return "pong" })
-api.GroupUse(func(c *gbl.Context) {
-    c.Set("app.scope", "api")
+gbl.Use(func(c *gbl.Context) {
+    c.Set("app.scope", "application")
     c.Next()
-}) // 同样作用于上面的 /api/ping
-
+})
+gbl.RegisterPanicProcessor(func(_ any) (any, gbl.HTTPStatus) {
+    return "Internal Server Error", gbl.HTTPStatus(500)
+})
 gbl.SetCompress(gbl.DefaultCompression)
 ```
 
-gzip 通过 `SetCompress` 安装为单一全局策略；没有公开的 `gbl.Compress` 中间件可传给 Use/GroupUse。它只处理尚未提交的暂存响应，见[响应压缩](/docs/compression)。[CORS](/docs/cors) 是配置后包在引擎外层的策略，预检可在路由链之前结束。
+PanicProcessor 只渲染到达外层、仍未提交且未 Hijack 的 panic，不应泄漏内部错误。`http.ErrAbortHandler` 绕过框架日志与 panic 渲染，传给 net/http 中止请求。gzip 通过 `SetCompress` 安装为单一全局策略，没有公开的 Compress 中间件供 Use 使用；只处理尚未提交的暂存响应，见[响应压缩](/docs/compression)。[CORS](/docs/cors) 包在引擎外层，预检可在路由链前结束。
 
 ## 请求生命周期与覆盖范围
 

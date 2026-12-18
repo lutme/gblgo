@@ -1,6 +1,6 @@
 # Middleware
 
-Middleware is a `gbl.HandlerFunc` with the fixed signature `func(c *gbl.Context)`. A matched route runs **global `Use` → that group's `GroupUse` → terminal handler**, preserving registration order within each list. GBL does not require `Next` to continue, but you need it to arrange a response phase around downstream execution.
+Middleware is a `gbl.HandlerFunc` with the fixed signature `func(c *gbl.Context)`, code-injected through `gbl.Use` in main. A matched route runs **global middleware → terminal handler**, in append order. `@Group` is only a package path prefix, with no group middleware or `@GroupUse`. GBL does not require `Next` to continue, but you need it to arrange a response phase around downstream execution.
 
 ## Next and onion ordering
 
@@ -16,25 +16,32 @@ framework writes the staged result
 ```
 
 ```go
-gbl.Use(func(c *gbl.Context) {
-    gbl.Info("engine before")
-    c.Next()
-    gbl.Info("engine after")
-})
+package main
 
-api := gbl.Group("/api")
-api.GroupUse(func(c *gbl.Context) {
-    gbl.Info("group before")
-    c.Next()
-    gbl.Info("group after")
-})
-api.Get("/ping", func() string {
+import "github.com/gblgo/gbl"
+
+func main() {
+    gbl.Use(func(c *gbl.Context) {
+        gbl.Info("A before")
+        c.Next()
+        gbl.Info("A after")
+    })
+    gbl.Use(func(c *gbl.Context) {
+        gbl.Info("B before")
+        c.Next()
+        gbl.Info("B after")
+    })
+    gbl.Run()
+}
+
+// @Get("/api/ping")
+func ping() string {
     gbl.Info("handler")
     return "pong"
-})
+}
 ```
 
-A normal GET `/api/ping` logs engine before, group before, handler, group after, engine after. Normal return values are committed after full chain unwinding. Direct Write, Flush, Hijack and [SSE](/docs/sse) have different commit timing.
+Start with `go run github.com/gblgo/gbl/cmd/gbl run`. A normal GET `/api/ping` logs A before, B before, handler, B after, A after. Normal return values are committed after full chain unwinding. Direct Write, Flush, Hijack and [SSE](/docs/sse) have different commit timing.
 
 ### Omitting Next does not stop downstream
 
@@ -63,18 +70,26 @@ There is no `c.Abort()` or `c.Aborted()`. These methods move the cursor and unwi
 3. Ordinary post-Next code in upstream middleware that already called `Next` also does not run.
 4. Registered defers execute according to Go rules until a recovery boundary.
 
-```go
-gbl.Use(func(c *gbl.Context) {
-    defer gbl.Info("outer defer")
-    c.Next()
-    gbl.Info("outer after") // Not executed for /deny.
-})
+Main-package fragment requiring `net/http` and GBL imports:
 
-gbl.Get("/deny", func(c *gbl.Context) {
+```go
+func main() {
+    gbl.Use(func(c *gbl.Context) {
+        defer gbl.Info("outer defer")
+        c.Next()
+        gbl.Info("outer after")
+    })
+    gbl.Run()
+}
+
+// @Get("/deny")
+func deny(c *gbl.Context) {
     c.AbortWithStatusString(http.StatusForbidden, "forbidden")
-    gbl.Info("unreachable") // Not executed.
-})
+    gbl.Info("unreachable")
+}
 ```
+
+For `/deny`, outer after and unreachable do not run; outer defer still does.
 
 ### Abort responses do not unconditionally replace existing responses
 
@@ -115,11 +130,15 @@ func main() {
         c.Next()
     })
 
-    gbl.Get("/ping", func() string { return "pong" })
-    gbl.Get("/deny", func(c *gbl.Context) {
-        c.AbortWithStatusString(http.StatusForbidden, "forbidden")
-    })
     gbl.Run()
+}
+
+// @Get("/ping")
+func ping() string { return "pong" }
+
+// @Get("/deny")
+func deny(c *gbl.Context) {
+    c.AbortWithStatusString(http.StatusForbidden, "forbidden")
 }
 ```
 
@@ -129,17 +148,23 @@ func main() {
 
 Middleware has no automatic business parameter binding. Read inputs through Context accessors and pass computed values through the bag:
 
-```go
-gbl.Use(func(c *gbl.Context) {
-    if id := c.PathParam("id"); id != "" {
-        c.Set("app.resource_id", id)
-    }
-    c.Next()
-})
+Main-package fragment requiring a GBL import:
 
-gbl.Get("/resources/:id", func(c *gbl.Context) string {
+```go
+func main() {
+    gbl.Use(func(c *gbl.Context) {
+        if id := c.PathParam("id"); id != "" {
+            c.Set("app.resource_id", id)
+        }
+        c.Next()
+    })
+    gbl.Run()
+}
+
+// @Get("/resources/:id")
+func resource(c *gbl.Context) string {
     return c.Value[string]("app.resource_id")
-})
+}
 ```
 
 Read headers with `c.Header(...)`, not `c.Request`. Token validation and resource authorization belong to the application. A query value, cookie presence or client-provided ID alone is not a trusted identity. See [Request-scoped Values](/docs/values) for exact type and nil rules.
@@ -155,20 +180,22 @@ After a normal `Next` return, observe `Result()`, `StatusCode()`, `Size()` and `
 
 ## Registration and built-in policies
 
-Both `Use` and `GroupUse` are **frozen when Run assembles routes**. Group middleware also applies to previously registered routes in that group; it is not a per-registration snapshot. Finish both before Run is claimed; later mutations fail. Both accept multiple middleware functions, and a batch containing nil is rejected entirely without partial append.
+Global `Use` is **frozen when Run assembles routes** and applies to all selected successfully matched routes. Finish injection before Run claims the engine; later mutations fail. It accepts multiple middleware functions; nil-containing batches fail entirely without partial append. Annotations declare routes and package prefixes, not middleware or panic processors.
+
+Place this fragment before `gbl.Run()` in `main()`:
 
 ```go
-api := gbl.Group("/api")
-api.Get("/ping", func() string { return "pong" })
-api.GroupUse(func(c *gbl.Context) {
-    c.Set("app.scope", "api")
+gbl.Use(func(c *gbl.Context) {
+    c.Set("app.scope", "application")
     c.Next()
-}) // Also applies to /api/ping above.
-
+})
+gbl.RegisterPanicProcessor(func(_ any) (any, gbl.HTTPStatus) {
+    return "Internal Server Error", gbl.HTTPStatus(500)
+})
 gbl.SetCompress(gbl.DefaultCompression)
 ```
 
-Install gzip as a single global policy through `SetCompress`. There is no public `gbl.Compress` middleware to pass to Use/GroupUse. It processes only uncommitted staged responses; see [Compression](/docs/compression). Configured [CORS](/docs/cors) wraps the engine externally, and preflight requests may finish before the route chain.
+PanicProcessor renders only panics reaching the outer boundary while uncommitted and unhijacked; do not disclose internal errors. `http.ErrAbortHandler` bypasses framework logging and panic rendering and propagates to net/http to abort the request. Install gzip as a single global `SetCompress` policy; no public Compress middleware exists for Use. It transforms only uncommitted staged responses; see [Compression](/docs/compression). [CORS](/docs/cors) wraps the engine, and preflights may finish before the route chain.
 
 ## Request lifecycle and coverage
 

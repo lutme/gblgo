@@ -1,49 +1,56 @@
 # Routing
 
-GBL provides seven package-level verb functions. Each accepts a path and handler, operates on the same default engine, and is validated, compiled, and frozen by `Run()`.
+GBL declares routes through seven annotations on ordinary package functions. The CLI generates a table including parameter names at build time; `Run()` validates, compiles, and freezes routes from that table. There is no manual verb or group-handle registration workflow.
 
 ## Verbs and automatic input sources
 
-| Function | HTTP method | Automatic binding sources |
+| Route annotation | HTTP method | Automatic binding sources |
 | --- | --- | --- |
-| `Get(path, fn)` | GET | Path and query |
-| `Head(path, fn)` | HEAD | Path and query |
-| `Post(path, fn)` | POST | Path, plus body/query according to Content-Type |
-| `Put(path, fn)` | PUT | Same as POST |
-| `Patch(path, fn)` | PATCH | Same as POST |
-| `Delete(path, fn)` | DELETE | Path and query |
-| `Options(path, fn)` | OPTIONS | Path and query |
+| `@Get("/items")` | GET | Path and query |
+| `@Head("/items")` | HEAD | Path and query |
+| `@Post("/items")` | POST | Path, plus body/query according to Content-Type |
+| `@Put("/items")` | PUT | Same as POST |
+| `@Patch("/items")` | PATCH | Same as POST |
+| `@Delete("/items")` | DELETE | Path and query |
+| `@Options("/items")` | OPTIONS | Path and query |
 
-There is no public `Any`, `Handle`, or multi-verb registration call. Register a declared function separately for each verb:
+One ordinary function may declare multiple distinct verbs:
 
 ```go
-func status() string { return "ok" }
+package main
+
+import "github.com/gblgo/gbl"
 
 func main() {
-    gbl.Get("/status", status)
-    gbl.Post("/status", status)
     gbl.Run()
 }
+
+// @Get("/status")
+// @Post("/status")
+func status() string { return "ok" }
 ```
 
-This application fragment also needs a package declaration and framework import. All fourteen package/group verb entry points share handler identity and type restrictions; see [Handlers & Binding](/docs/handlers).
+Save as `main.go` and run `go run github.com/gblgo/gbl/cmd/gbl run` from main's directory. `Run()` needs a CLI-generated table even without routes. Plain `go run .` lacks it and fails at startup; plain `go build` / `go test` do not scan annotations. Handlers are ordinary non-generic package functions, exported outside main; do not annotate main/init/methods. See [Handlers & Binding](/docs/handlers).
 
 ## Path syntax
 
 A path consists of nonempty slash-separated segments. Two dynamic forms are equivalent:
 
 ```go
-gbl.Get("/users/:id", func(id int) string { return strconv.Itoa(id) })
-gbl.Get("/articles/{slug}", func(slug string) string { return slug })
+// @Get("/users/:id")
+func user(id int) string { return strconv.Itoa(id) }
+
+// @Get("/articles/{slug}")
+func article(slug string) string { return slug }
 ```
 
 This fragment requires `strconv`. Do not register `/users/:id` and `/users/{id}` for the same verb: they conflict structurally.
 
 ### Validation rules
 
-- Leading/trailing registration whitespace is trimmed; a missing initial slash is added.
-- Repeated and trailing slashes produce empty segments that are removed. `users//list/` becomes `/users/list`.
-- Empty strings, slash-only paths, and `/` cannot be registered. There is no current root-path handler.
+- Annotation paths must be double-quoted strings with a leading `/` and no CR, LF, or NUL.
+- Repeated and trailing slashes produce empty segments that are removed. `/users//list/` becomes `/users/list`.
+- Routes and package prefixes need a nonempty segment. Empty strings, slash-only paths, and `/` are invalid, even `@Get("/")` under `@Group`.
 - A `:name` marker must start its segment, with no further colon or braces in that segment.
 - `{name}` must wrap the entire segment with exactly one brace pair.
 - Names must be valid Go identifiers, not keywords, empty strings, or `_`; names cannot repeat within one path.
@@ -79,8 +86,11 @@ Each verb owns a static map and a dynamic tree:
 4. For HEAD only, fall back to GET after both HEAD static and dynamic routes miss.
 
 ```go
-gbl.Get("/users/:id", func(id string) string { return "id=" + id })
-gbl.Get("/users/new", func() string { return "new user" })
+// @Get("/users/:id")
+func userByID(id string) string { return "id=" + id }
+
+// @Get("/users/new")
+func newUser() string { return "new user" }
 ```
 
 `GET /users/new` returns `new user` regardless of registration order. `GET /users/42` returns `id=42`.
@@ -88,13 +98,16 @@ gbl.Get("/users/new", func() string { return "new user" })
 ### Dynamic backtracking
 
 ```go
-gbl.Get("/a/:x/end", func(x string) string { return "x=" + x })
-gbl.Get("/a/b/other", func() string { return "other" })
+// @Get("/a/:x/end")
+func end(x string) string { return "x=" + x }
+
+// @Get("/a/b/other/:y")
+func other(y string) string { return "other=" + y }
 ```
 
 | Request | Match |
 | --- | --- |
-| `/a/b/other` | Literal `b` branch succeeds |
+| `/a/b/other/demo` | Literal `b` branch succeeds with `y=demo` |
 | `/a/b/end` | Literal branch fails, variable branch succeeds with `x=b` |
 
 The terminal handler owns the parameter names. Sharing a variable node does not leak another route's names into the request.
@@ -107,15 +120,15 @@ These fail startup for the same verb:
 - Structurally identical dynamic paths, such as `/users/:id` and `/users/{name}`.
 - Registering the same route twice, even with the same handler.
 
-Literal and variable routes may overlap; static-first matching resolves them. Different verbs may use the same path. Separate groups, manual registration, and annotations all feed the same route set and cannot bypass conflicts.
+Literal and variable routes may overlap; static-first matching resolves them. Different verbs may use the same path. The CLI detects annotation duplicates by method and normalized path structure including package prefixes, reporting both source locations. Separate packages cannot bypass global conflicts.
 
 ## HEAD fallback
 
 When no explicit HEAD route matches, GBL tries GET. An ordinary GET handler runs, but the actual `net/http` server suppresses the wire body. Context `Size()` may still report its logical length.
 
 ```go
-gbl.Get("/health", func() string { return "ok" })
-// HEAD /health uses GET: status 200, no wire response body.
+// @Get("/health")
+func health() string { return "ok" }
 ```
 
 When a GET static route and HEAD dynamic route overlap, the **matching HEAD dynamic route wins**. GET is a fallback, not a combined HEAD/GET priority list.
@@ -135,17 +148,18 @@ When no explicit OPTIONS handler matches:
 `Allow` includes reachable methods, implicit HEAD when GET exists, and implicit OPTIONS for reachable paths. Ordering is GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS.
 
 ```go
-gbl.Post("/items", func() string { return "created" })
-// OPTIONS /items -> 204, Allow: POST, OPTIONS
+// @Post("/items")
+func createItem() string { return "created" }
 ```
 
 An explicit handler owns OPTIONS on an ordinary path:
 
 ```go
-gbl.Options("/items", func(w http.ResponseWriter) {
+// @Options("/items")
+func itemOptions(w http.ResponseWriter) {
     w.Header().Set("Allow", "POST, OPTIONS")
     w.WriteHeader(http.StatusNoContent)
-})
+}
 ```
 
 When CORS is enabled, browser **preflight OPTIONS** is handled by the outer CORS layer and may not enter routing or middleware. Do not confuse it with ordinary OPTIONS fallback; see [CORS](/docs/cors).
@@ -164,6 +178,6 @@ With only GET and POST `/res`, `PUT /res` advertises `GET, HEAD, POST, OPTIONS`.
 
 ## Next
 
-- [Route Groups](/docs/groups): prefixes and middleware scope.
+- [Route Groups](/docs/groups): package prefixes and subpackage boundaries.
 - [Annotated Routes & Scanning](/docs/annotations): declaring routes in comments.
 - [Handlers & Binding](/docs/handlers): path-value conversion and signature checks.

@@ -10,12 +10,12 @@
 | --- | --- |
 | 参数分类与 writer 接口需求 | 直接执行绑定计划；实际 writer 能力仍在请求中检查 |
 | 结构体字段、精确 JSON 名称、query key | 避免重复字段枚举与名称规划 |
-| 参数名与必要的函数身份信息 | 不在请求中读取源码或 DWARF |
+| CLI 表中的参数名与路由元数据 | 直接使用编译进程序的元数据 |
 | 返回值静态媒体类型 | 在 handler 和中间件前设置临时 Content-Type |
-| 全局、分组与终端链 | 不按请求重新组装中间件 |
+| 全局中间件与终端链 | 不按请求重新组装中间件 |
 | 常用签名直接调用器 | 适用的 handler 避免通用 `reflect.Call` |
 
-DWARF 索引仅保留已注册符号所需的数据；路由生成完成后释放启动期名字缓存。单个自描述结构体通常不需要形参名恢复，但身份歧义可能另需 DWARF。
+路由和参数名在 CLI 构建期进入生成表，`Run()` 即使没有路由也需要该表。运行期不读取源码或 DWARF，也不做旧手动流程的 PC 校验。支持 `-trimpath -ldflags="-s -w"`；实际收益应由一致工作负载下的测量确认。
 
 ## 并非所有 handler 都走反射调用
 
@@ -58,13 +58,7 @@ Context、writer、参数切片、路径捕获值、表单/JSON 存储、body �
 
 ## 测量你的应用
 
-手动注册应用可运行普通测试命令：
-
-```bash
-go test -run='^$' -bench=. -benchmem -count=5 ./...
-```
-
-如果测试必须包含注解路由，应使用 CLI：
+从应用 main 包目录使用 CLI 测试入口，让注解注册也参与构建：
 
 ```bash
 go run github.com/gblgo/gbl/cmd/gbl test -run='^$' -bench=. -benchmem -count=5 ./...
@@ -83,6 +77,6 @@ go run github.com/gblgo/gbl/cmd/gbl test -run='^$' -bench=. -benchmem -count=5 .
 
 ## 接下来
 
-- [部署与构建](/docs/deployment)：影响参数名恢复的构建选项。
+- [部署与构建](/docs/deployment)：生成表、独立二进制与构建选项。
 - [Context 详解](/docs/context)：请求资源与访问器语义。
 - [API 总览](/docs/api-reference)：公开接口速查。

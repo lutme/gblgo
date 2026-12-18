@@ -17,7 +17,7 @@ export const docSections: DocSection[] = [
   { slug: 'form-binding', group: 'core', title: { 'zh-CN': 'Query 与表单绑定', 'en-US': 'Query & Form Binding' } },
   { slug: 'response-writer', group: 'core', title: { 'zh-CN': 'ResponseWriter 进阶', 'en-US': 'ResponseWriter Control' } },
   { slug: 'routing', group: 'core', title: { 'zh-CN': '路由', 'en-US': 'Routing' } },
-  { slug: 'groups', group: 'core', title: { 'zh-CN': '路由分组', 'en-US': 'Route Groups' } },
+  { slug: 'groups', group: 'core', title: { 'zh-CN': '包级路由前缀', 'en-US': 'Package Route Prefixes' } },
   { slug: 'middleware', group: 'core', title: { 'zh-CN': '中间件', 'en-US': 'Middleware' } },
   { slug: 'context', group: 'core', title: { 'zh-CN': 'Context 详解', 'en-US': 'Context Reference' } },
   { slug: 'values', group: 'core', title: { 'zh-CN': '请求级取值', 'en-US': 'Request-scoped Values' } },

@@ -1,6 +1,6 @@
 # 简介
 
-**GBL**（Grand Blue Lore，伟大蓝色真理）是只依赖 Go 标准库的 Web 框架。应用使用包级函数注册路由，框架根据处理函数的签名绑定请求参数，并把返回值写成文本或 JSON。
+**GBL**（Grand Blue Lore，伟大蓝色真理）是只依赖 Go 标准库的 Web 框架。应用通过普通包级函数上的路由注解声明接口，由 CLI 在构建期生成注册表，框架根据处理函数的签名绑定请求参数，并把返回值写成文本或 JSON。
 
 本文档对应当前框架源码，要求 **Go 1.27 或更高版本**。不要把旧版本中的 `Configure`、`Compress`、`Context.Request`、`Abort()` 或 `Aborted()` 用法照搬到当前应用；当前入口和迁移差异见 [API 总览](/docs/api-reference)。
 
@@ -11,19 +11,25 @@ package main
 
 import "github.com/gblgo/gbl"
 
-func hello(name string) string {
-    return "Hello, " + name + "!"
+func main() {
+    gbl.Run()
 }
 
-func main() {
-    gbl.Get("/hello", hello)
-    gbl.Run()
+// @Get("/hello")
+func hello(name string) string {
+    return "Hello, " + name + "!"
 }
 ```
 
 启动后访问 `http://localhost:9801/hello?name=Ada`，响应为 `Hello, Ada!`。`name` 从同名 query 参数获取，返回的 `string` 使用 `text/plain; charset=utf-8`。完整安装步骤见[快速上手](/docs/getting-started)。
 
-注册调用先排队，路径、签名和冲突检查在 `Run()` 组装路由时执行；不是调用 `Get` 就立刻开始监听。
+把程序保存为 `main.go`，从 main 包目录执行：
+
+```bash
+go run github.com/gblgo/gbl/cmd/gbl run
+```
+
+CLI 生成包含 method、path、handler 和参数名的 `RegisterRoutes([]Route{...})`，通过构建 overlay 注入，生成源码留在 checkout 外。这是生成协议，不是手动注册 API。`Run()` 即使没有路由也要求生成表；普通 `go run .` 缺少该表会启动失败，普通 `go build` / `go test` 也不发现注解。
 
 ## 签名如何成为 API
 
@@ -37,31 +43,29 @@ GBL 区分框架协作者与业务参数：
 | 四种 `multipart.FileHeader` 形态 | 同名 multipart 文件字段 |
 | 业务参数 | 路径、query、表单或 JSON，按方法、类型与名字绑定 |
 
-`*http.Request` **不支持注入**；读取请求头、body、取消信号等应使用 Context 的访问器。处理函数不是任意签名：仅支持可识别的普通函数或注册调用链内定义的函数字面量，最多一个返回值，不支持变参、方法值、方法表达式和泛型实例化。
+`*http.Request` **不支持注入**；读取请求头、body、取消信号等应使用 Context 的访问器。路由注解只能附着到普通、非泛型包级函数，不接受 `main`、`init`、方法或匿名函数；非 main 包的 handler 必须导出。签名最多一个返回值，不支持变参。
 
 ```go
-// GET /users/42?verbose=true
-// id 来自路径，verbose 来自 query。
-gbl.Get("/users/:id", func(id int, verbose bool) string {
+// @Get("/users/:id")
+func user(id int, verbose bool) string {
     return fmt.Sprintf("id=%d verbose=%v", id, verbose)
-})
+}
 ```
 
-上面是注册片段，需要在应用中导入 `fmt`。完整类型与身份规则见[Handler 与参数装配](/docs/handlers)。
+上面是函数片段，需要导入 `fmt`。请求 `/users/42?verbose=true` 中，`id` 来自路径，`verbose` 来自 query。完整类型规则见[Handler 与参数装配](/docs/handlers)。
 
-### 两种注册方式
+### 唯一注册流程：注解与 CLI
 
-- **手动注册**：在 `main()`、`init()` 或业务初始化函数里调用 `gbl.Get` 等方法，然后使用普通 Go 命令运行。
-- **注解注册**：在普通函数上方写 `// @Get("/hello")`，由 GBL CLI 扫描并通过临时构建 overlay 注册。普通 `go run` / `go build` / `go test` 不会自动识别注解。
+路由使用 `@Get`、`@Post`、`@Put`、`@Patch`、`@Delete`、`@Head`、`@Options` 声明，不存在手动动词注册流程。`main()` 保留 `gbl.Run()` 与普通代码配置；全局中间件和异常处理器仍使用 `gbl.Use` / `gbl.RegisterPanicProcessor` 注入。
 
-二者可以混用，但不能对同一动词注册结构等价的路径。注解没有运行时扫描文件的要求，构建完成后可以单独部署二进制。详见[注解路由与扫描](/docs/annotations)与[CLI 与 IDE 集成](/docs/cli)。
+CLI 在构建期发现注解，最终二进制不需要源码、CLI 或 DWARF。详见[注解路由与扫描](/docs/annotations)与[CLI 与 IDE 集成](/docs/cli)。
 
 ## 功能地图
 
 | 主题 | 当前能力 | 详细说明 |
 | --- | --- | --- |
 | 路由 | GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS；单段动态参数；静态优先；HEAD 与 OPTIONS 兜底 | [路由](/docs/routing) |
-| 分组 | 路径前缀、按分组对象隔离的中间件、链式注册 | [路由分组](/docs/groups) |
+| 分组 | `@Group` 包级路径前缀，不继承到子包，不含分组中间件 | [路由分组](/docs/groups) |
 | JSON | 单业务参数消费整个 body；多业务参数按顶层成员拆分；精确字段匹配；路径覆盖 | [JSON 参数绑定](/docs/json-binding) |
 | 表单 | query、urlencoded、multipart；标量与重复值；结构体字段绑定 | [Query 与表单绑定](/docs/form-binding) |
 | 中间件 | `Next()` 请求/响应阶段；显式拒绝展开调用链 | [中间件](/docs/middleware) |
@@ -81,14 +85,14 @@ gbl.Get("/users/:id", func(id int, verbose bool) string {
 2. **先组装，再启动。** 路由、中间件和设置必须在 `Run()` 首次认领引擎之前完成；运行中不能新增或替换。
 3. **部分设置只能调用一次。** `SetConfig`、`SetLogger`、`SetCorsConfig`、`SetCompress` 和三个大小设置器不能反复覆盖；请集中配置。
 4. **名字是精确契约。** 路径、query、form 与自动 JSON 结构体绑定都不能依赖大小写模糊匹配。普通导出字段默认即可绑定，不需要 `json` 标签；标签仅用于按需自定义名称或选项。
-5. **按形参名绑定需要元数据。** 优先读取二进制 DWARF；受限制的本地 `go run` / `go test` 可使用源码后备。生产按名绑定应保留 DWARF，`-trimpath` 本身不会剥除它。见[部署与构建](/docs/deployment)。
+5. **按形参名绑定使用生成表。** CLI 把参数名编译进二进制，不读取运行期源码或 DWARF；支持 `-trimpath -ldflags="-s -w"`。见[部署与构建](/docs/deployment)。
 6. **请求对象有生命周期。** Context、响应写入器与上传资源不能在请求结束后继续使用；不要在异步任务中保存 Context。
 7. **不是全套应用平台。** 当前不提供 ORM、会话存储、模板系统、Swagger 生成器、目录静态托管注册 API 或热重载器；这些是应用或其它工具的职责。
 
 ## 接下来读什么
 
 - 从零建立可运行应用：[快速上手](/docs/getting-started)。
-- 不想手动逐条注册：[注解路由与扫描](/docs/annotations)。
+- 理解唯一的路由声明流程：[注解路由与扫描](/docs/annotations)。
 - 准确理解参数来源：[Handler 与参数装配](/docs/handlers)。
 - 查默认值、完整签名和旧 API 替代关系：[API 总览](/docs/api-reference)。
 

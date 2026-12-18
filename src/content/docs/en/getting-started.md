@@ -1,6 +1,6 @@
 # Getting Started
 
-Start with a runnable manually registered application, then add query, path, JSON, and middleware handling. Every complete program uses current APIs and requires Go 1.27+.
+Start with a runnable annotated-route application, then add query, path, JSON, and middleware handling. Every complete program uses current APIs and requires Go 1.27+.
 
 ## 1. Create an application module
 
@@ -22,20 +22,20 @@ package main
 
 import "github.com/gblgo/gbl"
 
-func hello(name string) string {
-    return "Hello, " + name + "!"
+func main() {
+    gbl.Run()
 }
 
-func main() {
-    gbl.Get("/hello", hello)
-    gbl.Run()
+// @Get("/hello")
+func hello(name string) string {
+    return "Hello, " + name + "!"
 }
 ```
 
 Run it, then verify in another terminal:
 
 ```bash
-go run .
+go run github.com/gblgo/gbl/cmd/gbl run
 ```
 
 ```bash
@@ -68,21 +68,27 @@ type User struct {
 }
 
 func main() {
-    gbl.Get("/users/:id", func(id int) string {
-        return fmt.Sprintf("user %d", id)
-    })
-    gbl.Get("/search", func(keyword string, limit int) string {
-        return fmt.Sprintf("%s (limit=%d)", keyword, limit)
-    })
-    gbl.Post("/users", func(u User) User {
-        u.Name = strings.ToUpper(u.Name)
-        return u
-    })
     gbl.Run()
+}
+
+// @Get("/users/:id")
+func user(id int) string {
+    return fmt.Sprintf("user %d", id)
+}
+
+// @Get("/search")
+func search(keyword string, limit int) string {
+    return fmt.Sprintf("%s (limit=%d)", keyword, limit)
+}
+
+// @Post("/users")
+func createUser(u User) User {
+    u.Name = strings.ToUpper(u.Name)
+    return u
 }
 ```
 
-Stop the old process, restart with `go run .`, and verify:
+Stop the old process, restart with `go run github.com/gblgo/gbl/cmd/gbl run`, and verify:
 
 ```bash
 curl "http://localhost:9801/users/42"
@@ -108,33 +114,45 @@ A request to `/users/abc` fails integer conversion with generic `400 Bad Request
 
 ## 4. Middleware and rejection
 
-Register middleware before `Run()`. This registration fragment needs `net/http` and `time` imports:
+Replace the example with this complete program. Global middleware is still injected through code in `main()`:
 
 ```go
-gbl.Use(func(c *gbl.Context) {
-    start := time.Now()
-    defer func() {
-        gbl.Info("access", "method", c.Method(), "path", c.Path(),
-            "status", c.StatusCode(), "elapsed", time.Since(start))
-    }()
-    c.Next()
-})
+package main
 
-api := gbl.Group("/api")
-api.GroupUse(func(c *gbl.Context) {
-    if c.Header("Authorization") == "" {
-        c.AbortWithStatusString(http.StatusUnauthorized, "authorization required")
-    }
-    c.Next()
-})
-api.Get("/ping", func() string { return "pong" })
+import (
+    "net/http"
+    "time"
+
+    "github.com/gblgo/gbl"
+)
+
+func main() {
+    gbl.Use(func(c *gbl.Context) {
+        start := time.Now()
+        defer func() {
+            gbl.Info("access", "method", c.Method(), "path", c.Path(),
+                "status", c.StatusCode(), "elapsed", time.Since(start))
+        }()
+        c.Next()
+    })
+    gbl.Use(func(c *gbl.Context) {
+        if c.Header("Authorization") == "" {
+            c.AbortWithStatusString(http.StatusUnauthorized, "authorization required")
+        }
+        c.Next()
+    })
+    gbl.Run()
+}
+
+// @Get("/api/ping")
+func ping() string { return "pong" }
 ```
 
 This demonstrates checking that a header exists, not a complete token authenticator. Real applications must validate credentials.
 
 `AbortWithStatusString` and `AbortWithStatusJSON` unwind the current chain through panic, skipping ordinary upstream code after `Next()`. Use `defer` for cleanup that must also run on failures. Returning or omitting `Next()` does not replace a rejection method. There is no current `c.Abort()` or `c.Aborted()` API.
 
-Global and group middleware both freeze at `Run()`. Group middleware applies to every route registered through that same group object, including routes registered before `GroupUse`. See [Middleware](/docs/middleware) and [Route Groups](/docs/groups).
+Start through CLI `run`; `/api/ping` requires a nonempty Authorization header. Global middleware freezes at `Run()` and applies to all matched routes. `@Group` is only a package path prefix, with no group middleware or `@GroupUse`. See [Middleware](/docs/middleware) and [Route Groups](/docs/groups).
 
 ## 5. Optional server configuration
 
@@ -160,38 +178,24 @@ gbl.SetCompress(gbl.DefaultCompression)
 
 Do not use the old `Use(Compress(...))` pattern. CORS, logging, size limits, and other settings also belong before `Run()`; several setters are single-use. See [Configuration](/docs/configuration), [Compression](/docs/compression), and [API Reference](/docs/api-reference).
 
-## 6. Choosing annotated registration
+## 6. Tests, builds, and optional IDE integration
 
-Manual registration needs no CLI. Annotations use a different execution entry point:
-
-```go
-package main
-
-import "github.com/gblgo/gbl"
-
-// @Get("/hello")
-func hello(name string) string {
-    return "Hello, " + name + "!"
-}
-
-func main() {
-    gbl.Run()
-}
-```
+The CLI generates `RegisterRoutes([]Route{...})` including parameter names and injects it through a build overlay; generated source stays outside the checkout. This is a generated protocol, not a recommended handwritten API. `Run()` needs the table even without routes. Plain `go run .` lacks it and fails at startup; plain `go build` / `go test` do not scan annotations either.
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl run
+go run github.com/gblgo/gbl/cmd/gbl test ./...
+go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
 ```
 
-Ordinary `go run .` does not register that annotation. See [Annotated Routes & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli) for subpackage scanning, `@Scan`, tests, builds, and editor setup.
+These are independent operations. Run `./app` after building; Windows uses `-o app.exe` and `./app.exe`. The binary needs no source, CLI, or DWARF. See [Annotated Routes & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli) for coverage, subpackage discovery, and `@Scan`.
 
-For optional IDE setup, **save main.go containing package main and func main() first**, then run `go run github.com/gblgo/gbl/cmd/gbl init` in that directory for GoLand, or add `--vscode`. init only installs the launcher and editor configuration; it does not create application code. An empty directory reports `no Go files in ...`. GoLand setup may also generate .run/.gitignore to ignore new local configurations, without affecting Run and Debug; see the [CLI guide](/docs/cli).
+For optional IDE setup, **first have `go.mod` and save a buildable main package with `package main` and `func main()`**, then run `go run github.com/gblgo/gbl/cmd/gbl init` there for GoLand, or add `--vscode`. `init` is not a scaffolder and generates no Go source. It installs launchers, may update user PATH, and writes local editor settings without overwriting custom configurations. An empty directory reports `no Go files in ...`. GoLand's `.run/.gitignore` is only a local Git ignore and does not prevent Run/Debug. After initialization, the optional `gbl run/test/build` shortcuts work; route changes need no repeat init.
 
 ## Startup, shutdown, and builds
 
 - `Run()` blocks and can claim the engine only once. A failed startup does not allow a second attempt.
 - Ctrl+C initiates signal shutdown with a five-second drain window. A Windows service should call `Shutdown(ctx)` from its control handler rather than rely on SIGTERM.
-- Production applications using argument-name binding should keep DWARF. `-trimpath` does not strip DWARF, but prevents the fallback that needs absolute local source paths.
+- The generated table contains parameter names; `-trimpath -ldflags="-s -w"` works without runtime source fallback or PC checks.
 - Conflicting paths, unnamed business arguments, unsupported handler identities, and invalid settings fail startup rather than being silently skipped.
 
 ## Common first-run failures
@@ -200,9 +204,10 @@ For optional IDE setup, **save main.go containing package main and func main() f
 | --- | --- |
 | `go.mod file not found` | Run `go mod init` in the application directory |
 | Port already in use | Stop your old process or set another port once |
-| Annotated endpoint returns 404 | Use GBL CLI rather than ordinary Go commands |
+| Missing generated table or unselected route | Use GBL CLI; check the main package directory, `@Scan`, and build tags |
 | JSON fields stay zero | Export fields; request keys must exactly match default field binding names or names specified by optional `json` tags |
-| Startup reports missing argument names | Name arguments, preserve DWARF, or use a single self-describing struct |
+| Startup reports missing argument names | Name required business/file arguments instead of `_`, then rerun the CLI |
+| Named Go file diagnostic | Use a package target such as `.` or `./...`, not `main.go` |
 | Changing settings while running fails | Move assembly before `Run()`; centralize single-use setters |
 
 ## Next steps
@@ -210,4 +215,4 @@ For optional IDE setup, **save main.go containing package main and func main() f
 - [Handlers & Binding](/docs/handlers): signatures, input sources, and supported results.
 - [JSON Binding](/docs/json-binding): objects, arrays, null, duplicate keys, and path overrides.
 - [Query & Form Binding](/docs/form-binding): field names, repeated values, and conversions.
-- [Deployment & Builds](/docs/deployment): DWARF, containers, and build commands.
+- [Deployment & Builds](/docs/deployment): standalone binaries, containers, and build commands.

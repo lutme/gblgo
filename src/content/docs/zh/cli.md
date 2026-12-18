@@ -22,8 +22,10 @@ package main
 
 import "github.com/gblgo/gbl"
 
+// @Get("/hello")
+func hello() string { return "hello, gbl" }
+
 func main() {
-    gbl.Get("/hello", func() string { return "hello, gbl" })
     gbl.Run()
 }
 ```
@@ -45,34 +47,33 @@ go run github.com/gblgo/gbl/cmd/gbl init
 |---|---|
 | 启动 | `go run github.com/gblgo/gbl/cmd/gbl run` |
 | 测试 | `go run github.com/gblgo/gbl/cmd/gbl test ./...` |
-| 测试覆盖率 | `go run github.com/gblgo/gbl/cmd/gbl test -cover ./...` |
+| 测试覆盖率 | `go run github.com/gblgo/gbl/cmd/gbl test -coverprofile=coverage.out ./...` |
+| 覆盖率构建 | `go run github.com/gblgo/gbl/cmd/gbl build -cover -o app .` |
 | 构建 | `go run github.com/gblgo/gbl/cmd/gbl build -o app .` |
 | 帮助 | `go run github.com/gblgo/gbl/cmd/gbl help` |
 | GoLand 一次性设置 | `go run github.com/gblgo/gbl/cmd/gbl init` |
 | VS Code 一次性设置 | `go run github.com/gblgo/gbl/cmd/gbl init --vscode` |
 
-前五项不需要 init，不安装 shortcut、不改 PATH、不写 IDE 配置。普通 Go 工具仍会使用其正常依赖下载和构建缓存；CLI 会为生成输入使用项目外临时目录。
+run / test / build / help 均不需要 init，不安装 shortcut、不改 PATH、不写 IDE 配置。普通 Go 工具仍会使用其正常依赖下载和构建缓存；CLI 会为生成输入使用项目外临时目录。
 
 无参数、`help`、`-h`、`--help` 显示帮助。没有 `gbl debug`、热更新、Swagger 生成或自动 watch 命令。
 
-### 推荐保留 DWARF
+### 生成表与独立二进制
 
-注解生成通过 overlay 参与构建。参数名绑定与 handler 身份判定仍由内核处理，推荐显式保留 DWARF：
+CLI 生成 `RegisterRoutes([]Route{...})`，包含 method、path、handler 和参数名；生成源码在 checkout 外，通过 overlay 参与构建。这仅是生成协议，不是手动 API 流程。`Run()` 即使没有路由也必须有生成表；普通 `go run .` 缺少表会启动失败，普通 `go build` / `go test` 不扫描注解。
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl run -ldflags="-s=false -w=false"
-go run github.com/gblgo/gbl/cmd/gbl test -ldflags="-s=false -w=false" ./...
-go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s=false -w=false" -o app .
+go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
 ```
 
-这是三个独立操作，不需要顺序都执行。检查 GOFLAGS 中没有 `-s` / `-w` 或自定义 overlay。`-trimpath` 本身不 strip，但会阻止绝对源码路径后备。详见 [部署](/docs/deployment)。
+支持 trimpath 与符号/DWARF 剥除，最终二进制无需源码、CLI 或 DWARF，没有运行期源码后备或 PC 校验。直接运行 `./app`；Windows 改为 `app.exe`。调试器自身可能需要调试信息，这不是框架绑定要求。详见[部署](/docs/deployment)。
 
 ## run：构建 flags 与应用参数分开
 
-run 固定运行当前 main 包 `.`。开头的 flags 属于 `go run`；第一个非 flag 位置参数开始转为应用参数，` . ` 或 `--` 可作为分隔。
+run 固定构建并运行当前 main 包。开头的 flags 传给 Go 构建；第一个非 flag 位置参数开始转为应用参数，`.` 或 `--` 可作为分隔。**`gbl run .` 后的全部参数都是应用 args，不是包目标。**
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl run -tags=demo -ldflags="-s=false -w=false" . -port 8080
+go run github.com/gblgo/gbl/cmd/gbl run -tags=demo -ldflags="-s -w" . -port 8080
 go run github.com/gblgo/gbl/cmd/gbl run . -port 8080
 ```
 
@@ -109,7 +110,7 @@ func main() {
 }
 ```
 
-验证 `curl http://localhost:8080/health`；Windows PowerShell 用 `curl.exe`。该例使用无业务参数的 handler，不需要依赖源码后备恢复形参名。
+验证 `curl http://localhost:8080/health`；Windows PowerShell 用 `curl.exe`。端口由应用的代码配置设置。
 
 run 的位置参数不是任意 Go 包目标：不要写 `gbl run ./other` 期待启动另一应用，应先切换到那份应用的 main 包目录。也不要用 `gbl run main.go` 命名文件构建。
 
@@ -122,15 +123,42 @@ gbl test -run "^TestHealth$" -count=1 .
 gbl test -race -tags=demo ./...
 gbl test -coverprofile=coverage.out ./...
 gbl test -json ./...
-gbl build -trimpath -ldflags="-s=false -w=false" -o app .
+gbl build -trimpath -ldflags="-s -w" -o app .
 ```
 
 - 使用 `.`, `./...` 或合适的包 import path。命名 `.go` 文件会遗漏 overlay 新增的注册文件，因此不受支持。
-- 生成注册只注入**当前 main 包**。传其他包目标不会把当前工作目录变成另一应用的入口。
-- test 使用虚拟 `_test.go` 注册文件，应用真实生产源码参与覆盖率；测试文件里的路由注解仍不作为应用路由。
-- run / build 的覆盖率构建在有生成路由时使用 per-build toolexec 适配，并保留已有 toolexec wrapper；无生成路由时直接交给 Go 工具。
+- 生成注册只注入**当前 main 包**；即使没有 route 也生成表。传其他包目标不会改变应用入口。
+- test 使用虚拟 `_test.go` 注册文件，不进入生产 profile；应用真实生产源码参与覆盖率，测试文件注解不声明应用路由。
+- instrumented build/run 用 covertool 排除生成注册并保留已有 `-toolexec` wrapper，应用 instrumentation 保持不变。
 - 测试结果与 `-json` 输出由 Go 工具提供，诊断使用 stderr；失败返回非零状态，不伪造通过结果。
 - `-args` / `--args` / `--` 后属于测试程序参数，不参与 CLI 的构建 flag 解析。
+
+命名文件诊断明确要求包目标：
+
+```text
+named Go file "main.go" would omit generated routes; use a package target such as . or ./...
+```
+
+### 覆盖率
+
+测试 profile 用 `gbl test -coverprofile=coverage.out ./...` 生成，再执行 `go tool cover -func=coverage.out`。以上 shortcut 需可选 init；也可直接使用完整 CLI 命令。
+
+二进制覆盖率示例（Bash；先创建存在的目录）：
+
+```bash
+go run github.com/gblgo/gbl/cmd/gbl build -cover -o app .
+mkdir -p coverage-data
+GOCOVERDIR="$PWD/coverage-data" ./app
+```
+
+请求接口后 Ctrl+C 或 `Shutdown` 优雅停止，不要强杀。进程退出后：
+
+```bash
+go tool covdata textfmt -i=coverage-data -o=coverage.out
+go tool cover -func=coverage.out
+```
+
+`gbl run -cover` 同样排除生成注册。Windows 改用 `app.exe` 并按 shell 语法设置 `GOCOVERDIR`；该变量必须指向已存在的目录。
 
 ### flags 与源码选择
 
@@ -214,15 +242,21 @@ CLI 不会覆盖已有 `.gitignore`，也不会为了升级配置去隐藏初始
 
 Delve 可从 PATH、Go 安装 bin 目录找到；也可通过 `GBL_DLV` 指定**绝对路径**，不能指向 adapter 自身。这是进程环境配置，不是 gbl CLI flag。adapter 只给本次 Delve 子进程设置 GOFLAGS，不修改 go env 或父 IDE 的环境。
 
-默认 debug 配置没有承诺自动同步任意自定义 Delve buildFlags / IDE build tags。若自定义会改变活动源码，应使生成阶段与 debugger 的 Go 构建环境一致，并保留 DWARF。不要手动给共享 testFlags 加一个固定 overlay 来替代刷新流程。
+默认 debug 配置不承诺自动同步任意自定义 Delve buildFlags / IDE build tags。若自定义改变活动源码，应使生成阶段与 debugger 的 Go 构建环境一致。调试器自身需要的调试信息与框架绑定无关；不要用固定 overlay 替代刷新流程。
 
 现有 JSONC 注释、尾随逗号和自定义内容不被自动重写；已有 fallback workspace 也若被修改，会拒绝覆盖。只对匹配的旧生成内容做明确升级。
 
 ## overlay 不污染项目，但会产生构建输入
 
-run / test / build 的生成 Go 文件与 manifest 在每次独立临时目录内，命令完成后清理。GoLand 使用按项目路径区分的用户缓存、分离 Run/Test manifest；VS Code debug 使用内容相关目录，避免不同启动改写同一输入。
+CLI run / test / build 的生成文件与 manifest 使用独立的 checkout 外临时目录，Go 命令完成后清理。IDE 准备则保留不可变生成源码于用户 home 的 `~/.gbl/overlays/<checkout-hash>/`，按 checkout 路径确定 hash，分离 application、test、debug manifest；不同准备不会改写已经发布的源码。
 
-虚拟文件通常名为 `zz_gbl_routes.go`，测试路径使用 `zz_gbl_routes_test.go`。它们**不真实写入应用目录**；若应用已存在这些冲突文件会报错。不要自己创建它们，也不要把缓存 manifest 当作可移植源码提交。
+虚拟文件通常名为 `zz_gbl_routes.go`，测试使用 `zz_gbl_routes_test.go`，**不会真实写入应用目录**；冲突文件会报错。不要自己创建或把 manifest 当作可移植源码提交。
+
+### 缓存保留与安全清理
+
+持久缓存**没有自动 GC**：原生 Go/IDE/debug 读者不会登记生命周期，旧 manifest 的源码仍可能被使用。手工删除前必须先停止**这个 checkout 的全部 Go 构建、IDE 启动与 debug 会话**，然后只删除本 checkout-hash 目录；不要清别的 checkout，也不要在任何读者运行中删除。
+
+下一次 `prepare` / `prepare-test`、debug 准备（含 IDE pre-launch）或已初始化的 IDE launch 会重建需要的输入。`init` 可恢复生成的 IDE 集成，**但本身不填充路由缓存**。manifest 路径可在 GoLand 生成配置或 `gbl debug-flags` 输出中找到。
 
 ## 常见排查
 
@@ -232,13 +266,13 @@ run / test / build 的生成 Go 文件与 manifest 在每次独立临时目录�
 | `run init in the application's main package` | 当前目录是库包而不是 main 包；进入应用入口目录 |
 | `cannot find module providing package .../cmd/gbl`，并提示 `-mod=readonly` | 确认项目依赖的是包含 `cmd/gbl` 的 GBL 版本，并检查依赖与 replace；不要盲目关闭 readonly |
 | `.run` 文件未显示在 git status 中 | 检查 `.run/.gitignore`；默认忽略新生成的配置，不影响 IDE 使用 |
-| 注解接口 404 | 是否执行普通 go run / test / build；是否从 main 包目录启动；是否被 Scan / build tags 排除 |
+| 缺少生成表或路由未选中 | 普通 go run . 会因缺表启动失败；改用 CLI，并检查 main 目录、Scan 与 build tags |
 | 目录或注解大小写错误 | 使用精确名称，Windows 也不放宽 Scan 拼写 |
 | internal 包错误 | main 必须按 Go 规则可导入该包，Scan 不绕过权限 |
 | 新终端找不到 gbl | PATH 更新后重新打开终端/IDE，或继续使用无安装命令 |
 | IDE 仍使用旧配置 | 使用 GBL 配置，VS Code 冲突时打开生成 workspace；自定义文件不会自动覆盖 |
 | Debug 找不到 Delve | 用 Go 扩展安装，或配置 GBL_DLV 的真实绝对路径 |
-| 参数名不可用 | 检查 strip / trimpath / overlay，保留 DWARF，不依赖部署源码后备 |
+| 参数名不可用 | 给需要名字的业务/文件参数命名，不使用 `_`；用 CLI 或 IDE 准备流程重建表 |
 | 测试没有注解注册 | 使用 gbl test 或正确配置的 IDE adapter；非根目录 Run Test 会正常转发而不生成应用路由 |
 
 相关文档：[注解](/docs/annotations)、[配置](/docs/configuration)、[部署](/docs/deployment)、[生命周期](/docs/lifecycle)。

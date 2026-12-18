@@ -1,120 +1,91 @@
 # 路由分组
 
-`gbl.Group(prefix)` 返回 `RouteGroup` 注册句柄。它为路由添加路径前缀，并按**分组对象**隔离中间件；不是独立引擎，也不是嵌套路由器。
+`@Group` 是 **package 声明上的包级路径前缀**，不是注册句柄或嵌套路由器。路由仍通过普通函数上的 `@Get` 等注解声明；没有分组中间件或 `@GroupUse`，全局中间件在 main 中用 `gbl.Use` 注入。
 
-## 前缀与链式注册
+## 一个包，一个前缀声明
+
+在一个活动非 test 文件的 package 声明上方写：
 
 ```go
-api := gbl.Group("/api")
-api.
-    Get("/ping", func() string { return "pong" }).
-    Post("/ping", func() string { return "posted" }).
-    Get("version", func() string { return "v1" })
+// @Group("/v1")
+package controller
 ```
 
-上面是 `Run()` 前的注册片段。对应路径为 `/api/ping`、`/api/ping`、`/api/version`，每个方法返回同一分组句柄。
+同包所有已选路由共享 `/v1`，包括其他文件中的路由。**每个包仅允许一个活动非 test 文件声明 `@Group`**；重复声明即使前缀相同也报错。无需在每个文件重复标注。
 
-前缀与路径之间插入一个斜杠，然后按统一路由语法规范化：
-
-| 前缀 | 路由路径 | 最终路径 |
+| 前缀 | 路由注解 | 最终路径 |
 | --- | --- | --- |
-| `/api` | `/users` | `/api/users` |
-| `/api/` | `users` | `/api/users` |
-| `/api` | 空字符串或 `/` | `/api` |
-| 空字符串 | `/users` | `/users` |
-| 空字符串 | `/` | 启动失败：根路径不可注册 |
+| `/v1` | `@Get("/users")` | `/v1/users` |
+| `/v1/` | `@Post("/users/")` | `/v1/users` |
+| 未声明 | `@Get("/users")` | `/users` |
+| `/teams/:teamID` | `@Get("/users/:id")` | `/teams/:teamID/users/:id` |
 
-前缀可以包含动态段，例如 `Group("/teams/:teamID")`，然后通过 handler 的 `teamID` 参数绑定；整条拼接路径的变量名不能重复。
+前缀和路由路径都必须有前导 `/` 与至少一个非空段；空值、`/` 或仅斜线不合法。**有前缀也不能写 `@Get("/")` 来访问前缀本身**。多余斜线按统一语法折叠。动态前缀参数可按 handler 参数名或字段绑定名绑定；拼接后不能重复变量名，也不能绕过全局路径冲突检查，见[路由](/docs/routing)。
 
-## RouteGroup 接口
+## 扫描与元数据
 
-```go
-type RouteGroup interface {
-    GroupUse(...HandlerFunc) RouteGroup
-    Get(string, any) RouteGroup
-    Head(string, any) RouteGroup
-    Post(string, any) RouteGroup
-    Put(string, any) RouteGroup
-    Patch(string, any) RouteGroup
-    Delete(string, any) RouteGroup
-    Options(string, any) RouteGroup
-}
-```
+- 无 `@Scan` 时，CLI 扫描整个活动 main 包，以及应用目录下同模块合格的非 main 子包。
+- 有 `@Scan` 时，main 全包仍扫描；其他包只有匹配文件贡献路由。
+- 对贡献路由的包，CLI 从**全部活动非 test 文件**读取 `@Group`，即使声明前缀的文件未被 `@Scan` 选中。
+- build tags / GOOS / GOARCH 排除的文件不贡献路由或 Group 元数据，`_test.go` 也不贡献。
+- 依赖、嵌套模块、其他 main 包以及 Go 包选择排除的目录不纳入；目录和文件规则严格区分大小写，`api/` 没有特殊地位。
 
-分组没有 `Use` 或 `Group` 方法；分组中间件必须调用 `GroupUse`。要组织多级版本路径，显式创建 `Group("/api/v1")`、`Group("/api/v2")`。要共用中间件，把同一个中间件函数分别注册给需要的分组。
+例如 `controller/prefix.go` 声明 `@Group("/v1")`，而 `@Scan("*Handler.go")` 只选中 `controller/UserHandler.go`：其路由仍使用 `/v1`。不能靠 Scan 排除另一个活动前缀声明来避开重复错误。详细选择规则见[注解路由与扫描](/docs/annotations)。
 
-## 作用域按对象区分，不按字符串前缀推断
+## 子包不继承
 
-```go
-admin := gbl.Group("/admin")
-admin.GroupUse(requireUser)
-admin.Get("/stats", stats)
+`controller` 的 `/v1` 不会影响 `controller/admin`。子包独立声明自己的完整前缀，例如 `/v1/admin`；否则其注解路径保持原样。
 
-gbl.Get("/admin/public", public)
-other := gbl.Group("/admin")
-other.Get("/help", help)
-```
+这也是版本组织方式：`v1` 与 `v2` 是各自的 Go 包，分别声明 `/api/v1` 与 `/api/v2`，不是创建两条分组对象链。
 
-这是示意片段，`requireUser`、`stats`、`public`、`help` 由应用定义。`admin` 的中间件只作用于 `/admin/stats`：
+## 完整示例：两个版本与全局策略
 
-- 不会自动应用到包级注册的 `/admin/public`。
-- 不会应用到另一个前缀相同的分组 `other`。
-- 全局 `gbl.Use` 则对所有成功匹配的路由生效。
-- 框架直接处理的未匹配路由、自动 OPTIONS 或 CORS 预检，不运行这些路由中间件。
-
-两组如果最终注册相同动词、相同结构的路径仍会发生全局冲突，不因对象不同而允许重复。
-
-## 注册顺序：在 Run 时统一冻结
-
-**当前 `GroupUse` 对同一分组的所有路由生效，包括此前注册的路由。** 全局 `Use` 和分组 `GroupUse` 都在 `Run()` 组装时读取最终中间件列表。
-
-```go
-api := gbl.Group("/api")
-api.Get("/first", func() string { return "first" })
-
-api.GroupUse(func(c *gbl.Context) {
-    gbl.Info("group request", "path", c.Path())
-    c.Next()
-})
-
-api.Get("/second", func() string { return "second" })
-// /api/first 和 /api/second 都执行上面的分组中间件。
-```
-
-旧版“路由注册时快照分组中间件”“后追加只影响后续路由”的说明不适用于当前实现。
-
-同一列表里的中间件仍按追加顺序执行；`GroupUse(a, b)` 后 `GroupUse(c)` 得到 `a → b → c`。包含 nil 的整个追加批次会被拒绝，不会部分追加。
-
-一旦 `Run()` 认领引擎，`Group`、`GroupUse` 和所有动词注册都不能再调用；这也包括 `Run()` 正在启动尚未监听的时候。
-
-## 链的执行顺序
+在依赖 GBL 的 Go 1.27+ 模块中，main 位于模块根目录。文件布局：
 
 ```text
-请求进入：全局中间件 → 分组中间件 → 业务 handler
-正常回程：分组中间件 ← 全局中间件
+main.go
+v1/ping.go
+v2/ping.go
 ```
 
-`c.Next()` 会先运行剩余链，再返回当前中间件。显式 `AbortWithStatusString` / `AbortWithStatusJSON` 通过 panic 展开，不会继续运行普通回程代码，但会执行 defer。
+`v1/ping.go`：
 
-压缩由 `SetCompress` 安装到引擎链中，而不是给某个分组调用 `GroupUse(Compress(...))`；CORS 在整个引擎外层。完整顺序见[中间件](/docs/middleware)、[跨域 CORS](/docs/cors)、[响应压缩](/docs/compression)。
+```go
+// @Group("/api/v1")
+package v1
 
-## 完整示例：两个版本，共用鉴权
+// @Get("/ping")
+func Ping() string { return "v1" }
+```
 
-下面的 token 仅用于本地演示，真实项目应替换为安全的凭据验证：
+`v2/ping.go`：
+
+```go
+// @Group("/api/v2")
+package v2
+
+// @Get("/ping")
+func Ping() string { return "v2" }
+```
+
+外包 handler 必须导出。`main.go`：
 
 ```go
 package main
 
 import (
     "net/http"
+    "strings"
     "time"
 
     "github.com/gblgo/gbl"
 )
 
 func requireToken(c *gbl.Context) {
-    if c.Header("Authorization") != "Bearer demo-token" {
-        c.AbortWithStatusString(http.StatusUnauthorized, "unauthorized")
+    if strings.HasPrefix(c.Path(), "/api/v1/") || strings.HasPrefix(c.Path(), "/api/v2/") {
+        if c.Header("Authorization") != "Bearer demo-token" {
+            c.AbortWithStatusString(http.StatusUnauthorized, "unauthorized")
+        }
     }
     c.Next()
 }
@@ -128,23 +99,25 @@ func main() {
         }()
         c.Next()
     })
-
-    v1 := gbl.Group("/api/v1")
-    v1.GroupUse(requireToken)
-    v1.Get("/ping", func() string { return "v1" })
-
-    v2 := gbl.Group("/api/v2")
-    v2.Get("/ping", func() string { return "v2" })
-    v2.GroupUse(requireToken)
-
-    gbl.Get("/health", func() string { return "ok" })
+    gbl.Use(requireToken)
     gbl.Run()
 }
+
+// @Get("/health")
+func health() string { return "ok" }
 ```
+
+鉴权函数是**全局中间件内的显式应用策略**，不是分组中间件；它按路径判断，使 `/health` 仍可公开访问。演示 token 与路径判断不是完整生产鉴权方案。
+
+```bash
+go run github.com/gblgo/gbl/cmd/gbl run
+```
+
+另一个终端验证：
 
 ```bash
 curl -i "http://localhost:9801/api/v2/ping"
-# 401，unauthorized
+# 401, unauthorized
 
 curl -H "Authorization: Bearer demo-token" "http://localhost:9801/api/v1/ping"
 # v1
@@ -153,10 +126,10 @@ curl "http://localhost:9801/health"
 # ok
 ```
 
-`v2` 后注册鉴权也有效。`/health` 只有全局访问日志，不受两个分组的鉴权影响。
+全局 `Use` 在 `Run()` 组装时冻结，按追加顺序执行，包含 nil 的批次整体拒绝。`RegisterPanicProcessor` 也仍在 main 中代码注入。`c.Next()`、显式拒绝与 defer 语义见[中间件](/docs/middleware)。框架直接处理的 404/405、自动 OPTIONS 与 CORS 预检不执行这些路由中间件。
 
 ## 接下来
 
-- [中间件](/docs/middleware)：Next、拒绝和 defer 的准确执行语义。
+- [中间件](/docs/middleware)：全局链、Next 与拒绝。
 - [路由](/docs/routing)：路径语法与冲突。
 - [服务生命周期](/docs/lifecycle)：组装期与单次启动。
