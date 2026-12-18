@@ -1,8 +1,10 @@
 # File Uploads
 
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
 Automatic upload binding reads files only from `multipart/form-data` on POST, PUT and PATCH. The file part's **form field name** must exactly match the handler parameter name. File lookup is independent of text form/query lookup; path, query and ordinary strings cannot create a file.
 
-See [Handlers](/docs/handlers) for identity/name recovery and [Form & Query Binding](/docs/form-binding) for text fields. `*http.Request` is not a supported injected handler parameter; use Context and FileHeader APIs.
+See [Handlers](/docs/handlers) for function declarations and CLI-generated parameter-name metadata, and [Form & Query Binding](/docs/form-binding) for text fields. `*http.Request` is not a supported injected handler parameter; use Context and FileHeader APIs.
 
 ## Four file parameter shapes
 
@@ -74,7 +76,11 @@ min(configured SetMaxFileSize, configured SetMaxUploadFileSize)
 
 The default is `min(2 MiB, 1 MiB) = 1 MiB`, not 2 MiB. Several small files can collectively cause spilling. An overflowing file may be stored wholly on disk; do not interpret this as slicing out precisely its “remaining bytes.”
 
-This is not a process-wide memory cap. GBL first **buffers the complete multipart body**, bounded by the total body limit, then parses it. Non-file fields, MIME metadata and parser storage consume additional memory. Lowering the file threshold does not make uploads zero-copy or streaming.
+This is an aggregate file-content memory budget, **not a total request or process memory cap**. Non-file fields, MIME metadata, body buffers and parser storage consume additional memory.
+
+Only known `ContentLength >= 64 KiB` bodies whose total body cap fits both the per-file cap and effective file memory budget use streaming `ReadForm`. The framework then drains the tail after the closing boundary to keep checking the capped stream. Other requests retain a complete body buffer bounded by the total cap, with a per-file size scan when needed to reject oversized files before the standard parser can spill to temporary files. The default 5 MiB total cap exceeds the 1 MiB per-file cap, so defaults use the buffered path.
+
+Lowering `SetMaxFileSize` does not guarantee streaming or zero-copy uploads. No single path is a guarantee of one parse for every request or of complete peak memory usage.
 
 ### Each setter is one-shot
 
@@ -169,27 +175,31 @@ func main() {
     gbl.SetMaxFileSize(gbl.ByteSize(4 << 20))
     gbl.SetMaxUploadFileSize(gbl.ByteSize(maxSavedFileBytes))
 
-    gbl.Post("/inspect", func(file *multipart.FileHeader) string {
-        if file == nil {
-            return "no file"
-        }
-        return fmt.Sprintf("bytes=%d", file.Size)
-    })
-    gbl.Post("/upload", func(c *gbl.Context, w http.ResponseWriter, file *multipart.FileHeader) StoredUpload {
-        if file == nil {
-            c.AbortWithStatusString(http.StatusBadRequest, "file is required")
-            return StoredUpload{}
-        }
-        saved, err := saveUpload(file)
-        if err != nil {
-            log.Printf("save upload failed: %v", err)
-            c.AbortWithStatusString(http.StatusInternalServerError, "cannot save upload")
-            return StoredUpload{}
-        }
-        w.WriteHeader(http.StatusCreated)
-        return saved
-    })
     gbl.Run()
+}
+
+// @Post("/inspect")
+func inspect(file *multipart.FileHeader) string {
+    if file == nil {
+        return "no file"
+    }
+    return fmt.Sprintf("bytes=%d", file.Size)
+}
+
+// @Post("/upload")
+func upload(c *gbl.Context, w http.ResponseWriter, file *multipart.FileHeader) StoredUpload {
+    if file == nil {
+        c.AbortWithStatusString(http.StatusBadRequest, "file is required")
+        return StoredUpload{}
+    }
+    saved, err := saveUpload(file)
+    if err != nil {
+        log.Printf("save upload failed: %v", err)
+        c.AbortWithStatusString(http.StatusInternalServerError, "cannot save upload")
+        return StoredUpload{}
+    }
+    w.WriteHeader(http.StatusCreated)
+    return saved
 }
 ```
 
@@ -211,23 +221,22 @@ This covers safe paths, bounded copying and error handling, not product authenti
 
 ## Multiple files with text fields
 
-Add this registration function to the program above and call it before Run. Application code checks collection length and every pointer. `title` follows the text body-key precedence rule.
+Add this package-level function to the program above without calling it from main. Existing imports/main are omitted; start through the CLI. Application code checks collection length and every pointer. `title` follows the text body-key precedence rule.
 
 ```go
-func registerGallery() {
-    gbl.Post("/gallery", func(c *gbl.Context, title string, photos []*multipart.FileHeader) string {
-        if len(photos) == 0 || len(photos) > 4 {
-            c.AbortWithStatusString(http.StatusBadRequest, "upload 1 to 4 photos")
+// @Post("/gallery")
+func gallery(c *gbl.Context, title string, photos []*multipart.FileHeader) string {
+    if len(photos) == 0 || len(photos) > 4 {
+        c.AbortWithStatusString(http.StatusBadRequest, "upload 1 to 4 photos")
+        return ""
+    }
+    for _, photo := range photos {
+        if photo == nil || photo.Size == 0 {
+            c.AbortWithStatusString(http.StatusBadRequest, "empty photo")
             return ""
         }
-        for _, photo := range photos {
-            if photo == nil || photo.Size == 0 {
-                c.AbortWithStatusString(http.StatusBadRequest, "empty photo")
-                return ""
-            }
-        }
-        return fmt.Sprintf("%s: %d photos", title, len(photos))
-    })
+    }
+    return fmt.Sprintf("%s: %d photos", title, len(photos))
 }
 ```
 

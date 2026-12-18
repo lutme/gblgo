@@ -1,5 +1,7 @@
 # Form 与 Query 绑定
 
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
 path、query、urlencoded 表单和 multipart 文本字段都是文本来源。GBL 按参数名或结构体字段绑定名精确查找，再按 Go 目标类型转换。本章不涵盖 JSON 内部解码与文件内容；分别见 [JSON 参数绑定](/docs/json-binding)和[文件上传](/docs/uploads)。
 
 ## 方法与媒体类型决定来源
@@ -36,23 +38,31 @@ type Filter struct {
 }
 
 func main() {
-    gbl.Get("/filter/:id", func(q Filter) string {
-        limit := "absent"
-        if q.Limit != nil {
-            limit = fmt.Sprint(*q.Limit)
-        }
-        return fmt.Sprintf("%d:%s tags=%v limit=%s", q.Id, q.Name, q.Tags, limit)
-    })
-    gbl.Post("/text", func(name string, tags []string) string {
-        return fmt.Sprintf("%s tags=%v", name, tags)
-    })
-    gbl.Get("/pair", func(pair [2]int) string {
-        return fmt.Sprint(pair)
-    })
-    gbl.Get("/complex", func(z complex128) string {
-        return fmt.Sprint(z)
-    })
     gbl.Run()
+}
+
+// @Get("/filter/:id")
+func filter(q Filter) string {
+    limit := "absent"
+    if q.Limit != nil {
+        limit = fmt.Sprint(*q.Limit)
+    }
+    return fmt.Sprintf("%d:%s tags=%v limit=%s", q.Id, q.Name, q.Tags, limit)
+}
+
+// @Post("/text")
+func text(name string, tags []string) string {
+    return fmt.Sprintf("%s tags=%v", name, tags)
+}
+
+// @Get("/pair")
+func pair(pair [2]int) string {
+    return fmt.Sprint(pair)
+}
+
+// @Get("/complex")
+func complexValue(z complex128) string {
+    return fmt.Sprint(z)
 }
 ```
 
@@ -79,7 +89,7 @@ curl 'http://localhost:9801/complex?z=1%2B2i'
 
 ### 普通参数
 
-`func(name string, tags []string)` 读取 `name` 和 `tags`，不读取 `Name`、`TAGS`，也不根据类型猜 key。普通参数和文件参数必须有可恢复的名称；无名称或 `_` 会在启动时失败，不产生 `arg0`。名称恢复与构建要求见 [Handler](/docs/handlers)。
+`func(name string, tags []string)` 读取 `name` 和 `tags`，不读取 `Name`、`TAGS`，也不根据类型猜 key。普通参数和文件参数必须有有效名称；需要名称的参数若无名称或使用 `_`，会在生成/启动时拒绝，不产生 `arg0`。CLI 将名称写入生成的路由表，不在运行期读取源码或恢复形参名；生产构建支持 `-trimpath` 和符号/DWARF 裁剪。名称与构建要求见 [Handler](/docs/handlers)。
 
 ### 结构体字段
 
@@ -121,10 +131,12 @@ type Profile struct {
 }
 
 func main() {
-    gbl.Get("/profile/:id", func(p Profile) string {
-        return fmt.Sprintf("%d:%s", p.Id, p.Address.City)
-    })
     gbl.Run()
+}
+
+// @Get("/profile/:id")
+func profile(p Profile) string {
+    return fmt.Sprintf("%d:%s", p.Id, p.Address.City)
 }
 ```
 
@@ -170,7 +182,7 @@ Context 提供的观察 API 不主动解析 body：
 | `c.FormValue(name)` | 已解析表单的第一个 body-first 值；尚未解析时只能看 query |
 | `c.PostFormValue(name)` | 已解析 body 的第一个值；未解析或缺失时为空字符串 |
 
-自动绑定仍严格拒绝非法片段；`c.Query()` 的宽松读取不构成对绑定的豁免。在终端解析前读 body 时，使用 `c.Body()`，它支持绑定路由的受限记录/回放；不要自行预解析 multipart。详见 [Context](/docs/context)。
+真正解析 query/form 的自动绑定路径仍严格拒绝非法片段；`c.Query()` 的宽松读取本身不报 400，也不构成对这些绑定路径的豁免。JSON 绑定不解析未使用的 malformed query，全局 query 参数数量上限仍适用。在终端解析前读 body 时，使用 `c.Body()`，它支持绑定路由的受限记录/回放；不要自行预解析 multipart。详见 [Context](/docs/context)。
 
 ## 文本转换表
 
@@ -208,7 +220,7 @@ Context 提供的观察 API 不主动解析 body：
 
 ## 指针、递归与来源能力边界
 
-非递归 `*struct` 即使没有输入也通常分配为零值，递归指针不同：只有能找到可达叶字段来源时才分配，当前绑定分支中的循环回边保持 nil。单个自描述结构体可以免形参名恢复，但不会免字段名/类型校验。
+非递归 `*struct` 即使没有输入也通常分配为零值，递归指针不同：只有能找到可达叶字段来源时才分配，当前绑定分支中的循环回边保持 nil。单个自描述结构体可以仅靠字段名绑定，但不会免字段名/类型校验；参数名元数据仍由 CLI 生成。
 
 自动文本绑定有 64 层指针/结构体分支限制和共享 4096 节点的构造预算，启动期也限制指针树展开和匿名字段候选规模。不要期待空表单能无限构造递归模型。
 
@@ -226,7 +238,7 @@ Context 提供的观察 API 不主动解析 body：
 query 和 urlencoded 表单按 `&` 分隔，使用正常 percent 解码；`+` 表示空格，`%2B` 表示字面加号。
 
 - 未转义 `;` 不是合法分隔符；要文字分号使用 `%3B`。
-- 无效 percent 转义（`%`、`%zz` 等）导致解析错误，即使 key 未被业务选中或被 path 覆盖。
+- 真正解析 query/form 的绑定路径遇到无效 percent 转义（`%`、`%zz` 等）会报错，即使 key 未被业务选中或被 path 覆盖；JSON 不解析未使用的 query。
 - 空 `&` 片段跳过；参数段数量上限为 10000，数量检查中空片段也占段数。query 上限在路由分派前检查，urlencoded body 也受参数数量限制。
 - 没有启用自动参数解析的路由，不保证检查 query 的每一处语法；数量边界仍适用，而 `c.Query()` 采用宽松跳过行为。
 

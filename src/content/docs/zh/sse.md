@@ -1,5 +1,7 @@
 # SSE 实时流
 
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
 GBL 内置 Server-Sent Events。GET handler 声明 `gbl.SSEWriter` 后，框架负责响应头、Flush、自动心跳、每帧写 deadline 和取消通知；业务负责生成事件、检查 Send 错误和及时退出。SSE 是服务端到客户端的单向文本流，不是 WebSocket。
 
 ## 第一个事件流
@@ -16,34 +18,36 @@ import (
 )
 
 func main() {
-    gbl.Get("/events/:topic", func(s gbl.SSEWriter, topic string) {
-        started := time.Now()
-        s.OnError(func(err error) {
-            gbl.Warn("stream failed", "topic", topic, "error", err)
-        })
-        s.OnComplete(func() {
-            gbl.Info("stream complete", "topic", topic,
-                "duration", time.Since(started))
-        })
+    gbl.Run()
+}
 
-        ticker := time.NewTicker(time.Second)
-        defer ticker.Stop()
-        for {
-            select {
-            case <-s.Done():
+// @Get("/events/:topic")
+func events(s gbl.SSEWriter, topic string) {
+    started := time.Now()
+    s.OnError(func(err error) {
+        gbl.Warn("stream failed", "topic", topic, "error", err)
+    })
+    s.OnComplete(func() {
+        gbl.Info("stream complete", "topic", topic,
+            "duration", time.Since(started))
+    })
+
+    ticker := time.NewTicker(time.Second)
+    defer ticker.Stop()
+    for {
+        select {
+        case <-s.Done():
+            return
+        case now := <-ticker.C:
+            event := map[string]any{
+                "topic": topic,
+                "at":    now.Format(time.RFC3339),
+            }
+            if err := s.Send(event); err != nil {
                 return
-            case now := <-ticker.C:
-                event := map[string]any{
-                    "topic": topic,
-                    "at":    now.Format(time.RFC3339),
-                }
-                if err := s.Send(event); err != nil {
-                    return
-                }
             }
         }
-    })
-    gbl.Run()
+    }
 }
 ```
 
@@ -69,14 +73,15 @@ EventSource 发 GET，不能像 fetch 一样自由设置 Authorization 等自定
 - 绑定和校验在流启动前完成，失败可以返回普通 400，或进入可替换响应的自定义错误处理器；handler 尚未运行。
 - GET 自动绑定不读取 body，SSE 也不例外。
 - 未命中显式 HEAD 路由时可以借用 GET SSE 路由。框架先完成绑定/校验，然后设置 SSE 头并提交 200，**不调用业务 SSE handler、不启动心跳**，不是进入无限发送循环后靠 net/http 抑制 body。
-- 全局与分组中间件照常生效，匹配规则见[路由](/docs/routing)。
+- main 中通过 `gbl.Use` 注入的全局中间件照常生效；包级 `@Group` 只是路径前缀，没有分组中间件，匹配规则见[路由](/docs/routing)。
 
 ```go
-gbl.Get("/prices/:symbol", func(s gbl.SSEWriter, symbol string) {
+// @Get("/prices/:symbol")
+func prices(s gbl.SSEWriter, symbol string) {
     if err := s.Send(map[string]string{"symbol": symbol}); err != nil {
         return
     }
-})
+}
 ```
 
 ## SSEWriter 接口
@@ -169,12 +174,13 @@ data: first\ndata: second\ndata: \n\n
 | 情况 | 流与回调 |
 |---|---|
 | 普通序列化错误，例如 channel 或无效 JSON 值 | 返回 error，不写该事件；流保持打开，不触发 OnError |
-| 用户 Error/MarshalJSON 等序列化代码 panic（含 panic(nil)） | 局部恢复为 `SSE value serialization panicked` 错误，终止流，记录失败并通知 OnError |
+| exact `http.ErrAbortHandler` panic | 跳过局部错误转换、框架日志与 processor，重新 panic；仅在请求 goroutine 使用它，才能到达 net/http 的中止边界 |
+| 其他用户 Error/MarshalJSON 等序列化代码 panic（含 panic(nil)） | 局部恢复为 `SSE value serialization panicked` 错误，终止流，记录失败并通知 OnError |
 | deadline、Write、short write、Flush 错误或 writer panic | 终止流，保留首个失败用于 OnError；已写部分不能撤回 |
 | 请求取消或 Shutdown 已被观察到 | 返回取消原因；不把正常取消当作 OnError 故障 |
 | 关闭开始后的 Send | 返回取消/终态错误，不再写入 |
 
-Send 的局部恢复**不调用 RegisterPanicProcessor**，即使 Send 在并发 goroutine 上运行也是如此。用户序列化 panic 的返回错误是固定标记，不等于原始 panic 详情。
+Send 的局部恢复**不调用 RegisterPanicProcessor**，即使 Send 在并发 goroutine 上运行也是如此。普通用户序列化 panic 的返回错误是固定标记，不等于原始 panic 详情。exact `http.ErrAbortHandler` 不转换成这个错误，而是重新 panic；不要在发送 goroutine 中使用它。wrapped 或同文字 error 仍按普通 panic 处理。
 
 断连和 I/O 可能竞态：若请求取消已先被观察，取消优先，不触发 OnError；若 I/O 故障先被认定为失败，则可以触发 OnError。因此不要只靠 OnError 识别断连。业务 handler 自身在启动后的裸 panic 到外层请求边界，但此时响应头已提交，只记录而不渲染第二个 HTTP 响应。
 
@@ -183,7 +189,8 @@ Send 的局部恢复**不调用 RegisterPanicProcessor**，即使 Send 在并发
 SSEWriter 允许并发 Send。每个调用独立序列化，再与其他业务帧、心跳串行写入；完整帧不会交错，但**不保证按 goroutine 启动顺序发送**。需要业务顺序时，集中到一个发送循环或自行排序。
 
 ```go
-gbl.Get("/batch", func(s gbl.SSEWriter) {
+// @Get("/batch")
+func batch(s gbl.SSEWriter) {
     var wg sync.WaitGroup
     for i := 0; i < 3; i++ {
         wg.Add(1)
@@ -195,7 +202,7 @@ gbl.Get("/batch", func(s gbl.SSEWriter) {
         }(i)
     }
     wg.Wait() // handler 不先退出，也不把 Context 传给发送 goroutine。
-})
+}
 ```
 
 此片段需要 `sync`。调用者仍负责保护传入的可变 map、切片或自定义对象；并发 Send 安全不代表并发修改同一 payload 安全。框架结束时拒绝新 Send，并等待在途 Send 排空后回收 writer；无限阻塞的业务序列化代码仍可能阻塞收尾。

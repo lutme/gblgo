@@ -1,5 +1,7 @@
 # Configuration
 
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
 The GBL kernel reads no YAML, environment variables, or configuration centers. Without `SetConfig`, it uses framework defaults. To change them, construct a complete `Config` and install it once before `Run`. Resolve business configuration in your application, then pass server settings to GBL.
 
 ## SetConfig: replacement, not merging
@@ -46,7 +48,7 @@ SSE does not treat `WriteTimeout` as the total stream lifetime: it renews the de
 
 ## Complete example: change the port, explicitly retain default timeouts
 
-Save as `main.go` in a Go module depending on `github.com/gblgo/gbl`, then start with `go run .`.
+Save as `main.go` in a Go module depending on `github.com/gblgo/gbl`, then start with `go run github.com/gblgo/gbl/cmd/gbl run`.
 
 ```go
 package main
@@ -65,9 +67,11 @@ func main() {
         WriteTimeout:      10 * time.Second,
         IdleTimeout:       time.Minute,
     })
-    gbl.Get("/health", func() string { return "ok" })
     gbl.Run()
 }
+
+// @Get("/health")
+func health() string { return "ok" }
 ```
 
 Verify:
@@ -101,9 +105,11 @@ func main() {
         WriteTimeout:      10 * time.Second,
         IdleTimeout:       time.Minute,
     })
-    gbl.Get("/health", func() string { return "ok" })
     gbl.Run()
 }
+
+// @Get("/health")
+func health() string { return "ok" }
 ```
 
 TLS is derived from the two paths; there is no public `useTLS` switch. `SetConfig` validates the pair; `Run` loads the certificate. Missing files, invalid formats, and mismatched keys abort startup.
@@ -128,7 +134,7 @@ gbl.SetMaxFileSize(4 << 20)
 gbl.SetMaxUploadFileSize(8 << 20)
 ```
 
-All three reject zero and negative sizes. An invalid first call consumes its own slot. Full-body buffers, non-file fields, and other allocations use additional memory: `SetMaxFileSize` is not a process memory budget. See [File Uploads](/docs/uploads).
+All three reject zero and negative sizes. An invalid first call consumes its own slot. The effective `SetMaxFileSize` file-content budget is `min(configured budget, per-file cap)`, not total request or process memory. Only known bodies of at least 64 KiB whose total cap fits both the per-file cap and effective budget stream through ReadForm and drain the tail. Others stay buffered and may scan file sizes before allowing spill. Body buffers and non-file fields consume additional memory. See [File Uploads](/docs/uploads).
 
 ## Assembly-time policy checklist
 

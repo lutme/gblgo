@@ -1,5 +1,7 @@
 # 错误与 panic
 
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
 GBL 区分三类出口：应用显式写出的中止响应、框架的固定/安全请求错误、非预期 panic。最外层请求边界只保护当前请求 goroutine；已提交或已 Hijack 的响应不能再替换。自定义 `PanicProcessor` 只接管真正到达该边界且仍可渲染的 panic，不是所有错误的统一过滤器。
 
 ## 默认响应策略
@@ -14,6 +16,7 @@ GBL 区分三类出口：应用显式写出的中止响应、框架的固定/安
 | 参数绑定/类型转换失败 | 400 `Bad Request`；参数名、Go 类型与转换细节只进日志 |
 | `Validatable` 校验失败 | 400 和应用 `Validate` 的错误文本；记录校验失败 |
 | 返回值或中止 JSON 编码返回错误 | 500 `response serialization failed`；记录原编码错误 |
+| exact `http.ErrAbortHandler` panic | 不经框架日志/处理器，不生成 500；重新 panic 给 net/http 中止请求 |
 | 其他未预期 panic | 500 `Internal Server Error`；记录恢复值和 goroutine stack |
 | 未匹配路径/方法 | 固定 404/405；405 带 Allow，不经过路由中间件 |
 | 自动 OPTIONS | 已知路径或 `OPTIONS *` 返回 204 与 Allow；未知路径仍可为 404 |
@@ -25,9 +28,10 @@ GBL 区分三类出口：应用显式写出的中止响应、框架的固定/安
 handler 可以返回一个 `error`，它按普通返回值规则渲染为 `Error()` 的纯文本，**默认状态仍为 200**，不调用 `PanicProcessor`。nil 或 typed-nil error 渲染为空 body。不要把数据库错误、连接信息或内部异常直接作为业务返回值暴露。
 
 ```go
-gbl.Get("/message", func() error {
+// @Get("/message")
+func message() error {
     return errors.New("application-authored message") // 普通 200 文本
-})
+}
 ```
 
 此片段需要 `errors`。handler 最多一个返回值，不能用 `func() (Result, error)`。`any` 与普通接口返回类型会在启动时拒绝；实现 `error` 的接口是特别允许的情况。下文 `PanicProcessor` 的 `any` payload **不代表 handler 也能返回 any**。
@@ -37,10 +41,11 @@ gbl.Get("/message", func() error {
 只有两个公开方法，没有 `Abort()` 或 `Aborted()`：
 
 ```go
-gbl.Get("/deny", func(c *gbl.Context) {
+// @Get("/deny")
+func deny(c *gbl.Context) {
     c.AbortWithStatusJSON(http.StatusForbidden,
         map[string]string{"error": "forbidden"})
-})
+}
 ```
 
 - 在尚未记录状态时，中止 status 必须为 **200–999**；无效值先 panic，不保证产生所请求的响应。
@@ -64,7 +69,8 @@ type PanicProcessor func(err any) (any, HTTPStatus)
 
 | 情况 | 是否进入处理器 |
 |---|---|
-| 未提交的 handler/middleware panic | 是 |
+| exact `http.ErrAbortHandler` | 否，跳过框架日志/处理器并重新 panic 给 net/http |
+| 其他未提交的 handler/middleware panic | 是 |
 | 解析、绑定或校验产生的内部中止 | 响应未提交、未 Hijack 时可以进入 |
 | 已写出的显式 Context 中止 | 否 |
 | 404/405、自动 OPTIONS | 否，固定分发出口直接写响应 |
@@ -72,6 +78,8 @@ type PanicProcessor func(err any) (any, HTTPStatus)
 | body Write（包括空写）、最终 Flush、101 或成功 Hijack 后的 panic | 否，保留原响应并记录非预期 panic |
 | SSE Send 的局部序列化/写入恢复 | 否，返回 error 并走 SSE 生命周期 |
 | 应用先行 recover 的值，或别的 goroutine 上的 panic | 不会自动到达这个边界 |
+
+这里只识别 **exact `http.ErrAbortHandler`**：它不经框架日志或处理器，而是重新 panic 到 net/http 中止请求，不生成 500。用 `%w` 包装它或创建相同文字的 error 都不是这个 sentinel，仍按普通 panic 处理。
 
 `HTTPStatus` 只接受 **200–999**；小于 200 或大于 999 的处理器结果被改为 500。这不改变显式 body 的披露责任；返回 500 也不会自动删除你放进 payload 的敏感信息。
 
@@ -102,13 +110,17 @@ func main() {
         }, gbl.HTTPStatus(http.StatusInternalServerError)
     })
 
-    gbl.Get("/boom", func() string {
-        panic("private diagnostic detail")
-    })
-    gbl.Get("/deny", func(c *gbl.Context) {
-        c.AbortWithStatusString(http.StatusForbidden, "forbidden")
-    })
     gbl.Run()
+}
+
+// @Get("/boom")
+func boom() string {
+    panic("private diagnostic detail")
+}
+
+// @Get("/deny")
+func deny(c *gbl.Context) {
+    c.AbortWithStatusString(http.StatusForbidden, "forbidden")
 }
 ```
 
@@ -129,16 +141,17 @@ func main() {
 
 ## 提交之后只保留原响应
 
-Write/WriteString 的尝试，包括 `Write(nil)`，会占有响应。最终 Flush 仅提交头也足以阻止 panic 处理器替换；101 立即提交；成功 Hijack 之后 HTTP 所有权已转移。此后框架对非预期 panic 记日志，不追加新的 HTTP 错误 body。
+Write/WriteString 的尝试，包括 `Write(nil)`，会占有响应。最终 Flush 仅提交头也足以阻止 panic 处理器替换；101 立即提交；成功 Hijack 之后 HTTP 所有权已转移。此后框架对普通非预期 panic 记日志，不追加新的 HTTP 错误 body；exact `http.ErrAbortHandler` 仍跳过框架日志并重新 panic 给 net/http。
 
 ```go
-gbl.Get("/partial", func(w http.ResponseWriter) {
+// @Get("/partial")
+func partial(w http.ResponseWriter) {
     w.Header().Set("Content-Type", "text/plain; charset=utf-8")
     if _, err := w.Write([]byte("already sent")); err != nil {
         return
     }
     panic("private failure") // 只记录，不改成 500 或 JSON 信封
-})
+}
 ```
 
 仅 `WriteHeader(202)` 通常还是暂存状态；裸 panic 可以经处理器换成 500，而 Context 显式中止会保留 202。这两个路径不要混淆，详见[ResponseWriter 进阶](/docs/response-writer)。

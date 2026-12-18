@@ -1,8 +1,10 @@
 # JSON 参数绑定
 
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
 在 POST、PUT、PATCH 上，`application/json` 和 `application/*+json`（例如 `application/problem+json`）启用自动 JSON 绑定。媒体类型可带合法参数，例如 `charset=utf-8`。GET、HEAD、DELETE、OPTIONS 的自动绑定只使用 path/query，即使声明 JSON 也不读取 body。
 
-签名与函数身份要求见 [Handler 与参数装配](/docs/handlers)。JSON 模式**不从 query 补齐业务值**；表单模式见 [Form 与 Query 绑定](/docs/form-binding)。
+签名与函数身份要求见 [Handler 与参数装配](/docs/handlers)。JSON 模式**不从 query 补齐业务值，也不严格解析未使用的 malformed query**；全局 query 参数数量上限仍可拒绝请求，`Query`/`QueryValues` 仅做宽容访问。表单模式见 [Form 与 Query 绑定](/docs/form-binding)。
 
 ## 一个业务参数：消费整个 body
 
@@ -23,25 +25,37 @@ type User struct {
 }
 
 func main() {
-    gbl.Post("/users", func(c *gbl.Context, input User) User {
-        return input
-    })
-    gbl.Post("/sum", func(nums []int) int {
-        total := 0
-        for _, n := range nums {
-            total += n
-        }
-        return total
-    })
-    gbl.Post("/twice", func(n int) int { return n * 2 })
-    gbl.Post("/label", func(label string) string { return label })
-    gbl.Post("/preferences", func(values map[string]int) map[string]int {
-        return values
-    })
-    gbl.Post("/publish", func(input User, publish bool) string {
-        return fmt.Sprintf("%d:%s publish=%v", input.Id, input.Name, publish)
-    })
     gbl.Run()
+}
+
+// @Post("/users")
+func users(c *gbl.Context, input User) User {
+    return input
+}
+
+// @Post("/sum")
+func sum(nums []int) int {
+    total := 0
+    for _, n := range nums {
+        total += n
+    }
+    return total
+}
+
+// @Post("/twice")
+func twice(n int) int { return n * 2 }
+
+// @Post("/label")
+func label(label string) string { return label }
+
+// @Post("/preferences")
+func preferences(values map[string]int) map[string]int {
+    return values
+}
+
+// @Post("/publish")
+func publish(input User, publish bool) string {
+    return fmt.Sprintf("%d:%s publish=%v", input.Id, input.Name, publish)
 }
 ```
 
@@ -60,7 +74,7 @@ curl -H 'Content-Type: application/json' -d '{"dark":1}' http://localhost:9801/p
 
 向 `/users` 发送 `{"input":{"id":7}}` 不会解开 `input` 包装；它是一个未知字段，`User` 保持零值。字符串输入必须是合法 JSON 字符串，不能只发送裸文本 `Ada`。
 
-标量、切片、map 等非自描述参数即使消费整个 body，也仍须有可恢复的形参名；只有唯一业务参数为 struct/struct 指针链时免除名称恢复。详见 [参数名与构建信息](/docs/handlers)。
+CLI 将参数名编译进生成的路由元数据，绑定使用这些名称，不在运行期读取源码或恢复形参名。标量、切片、map 等非自描述参数仍需有效名称；唯一业务参数为 struct/struct 指针链时可仅靠字段名绑定。支持 `-trimpath` 与 `-ldflags="-s -w"`，不需要 DWARF。详见 [参数名与构建信息](/docs/handlers)。
 
 ## 多个业务参数：精确选择顶层成员
 
@@ -130,10 +144,12 @@ type Input struct {
 }
 
 func main() {
-    gbl.Post("/exact", func(input Input) string {
-        return fmt.Sprintf("%d:%s:%s:%d", input.Id, input.Name, input.Details.City, len(input.Rows))
-    })
     gbl.Run()
+}
+
+// @Post("/exact")
+func exact(input Input) string {
+    return fmt.Sprintf("%d:%s:%s:%d", input.Id, input.Name, input.Details.City, len(input.Rows))
 }
 ```
 
@@ -198,9 +214,11 @@ func (v *Flexible) UnmarshalJSON(data []byte) error {
 }
 
 func main() {
-    gbl.Post("/flexible", func(v Flexible) string { return v.Name })
     gbl.Run()
 }
+
+// @Post("/flexible")
+func flexible(v Flexible) string { return v.Name }
 ```
 
 ```sh
@@ -264,19 +282,23 @@ curl -H 'Content-Type: application/json' \
 
 ## path 覆盖 JSON
 
-非结构体参数先查同名 path；结构体先解 JSON 再按字段名覆盖。path 不从 JSON/query 拼接而来。
+非结构体标量参数仍先查同名 path；结构体必须先完整解码 JSON 并通过字段类型检查，之后才按字段名覆盖。path 不能隐藏 JSON 字段类型错误，也不从 JSON/query 拼接而来。下面片段省略已有的 imports/main，加入第一个程序的包级声明即可。
 
 ```go
-// 接续第一个示例，放在 main 的 gbl.Run() 之前。
-gbl.Post("/users/:id", func(input User) User { return input })
-gbl.Post("/publish/:id", func(id int, input User) string {
+// @Post("/users/:id")
+func userByID(input User) User { return input }
+
+// @Post("/publish/:id")
+func publishByID(id int, input User) string {
     return fmt.Sprintf("%d/%d:%s", id, input.Id, input.Name)
-})
+}
 ```
 
 ```sh
 curl -H 'Content-Type: application/json' -d '{"id":99,"name":"Ada"}' http://localhost:9801/users/7
 # 200: {"Id":7,"Name":"Ada"}
+curl -H 'Content-Type: application/json' -d '{"id":"bad","name":"Ada"}' http://localhost:9801/users/7
+# 400: Bad Request；path 不掩盖 JSON 字段类型错误
 curl -H 'Content-Type: application/json' \
   -d '{"id":99,"input":{"id":88,"name":"Ada"}}' http://localhost:9801/publish/7
 # 200: 7/7:Ada

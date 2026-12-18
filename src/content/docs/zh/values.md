@@ -1,5 +1,7 @@
 # 请求级取值
 
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
 中间件可用 `c.Set` 保存已经计算好的用户、租户或请求 ID，后续中间件与 handler 用 `c.Get[T]` / `c.Value[T]` 读取。这个键值袋属于本请求；它不是 path/query/body 的绑定来源，框架也不会按 handler 参数名自动注入袋子里的值。
 
 ## Set、Get 与 Value
@@ -31,15 +33,16 @@ func main() {
         c.Next()
     })
 
-    gbl.Get("/me", func(c *gbl.Context) string {
-        id, ok := c.Get[int64](userIDKey)
-        if !ok {
-            return "anonymous"
-        }
-        return fmt.Sprintf("user %d", id)
-    })
-
     gbl.Run()
+}
+
+// @Get("/me")
+func me(c *gbl.Context) string {
+    id, ok := c.Get[int64](userIDKey)
+    if !ok {
+        return "anonymous"
+    }
+    return fmt.Sprintf("user %d", id)
 }
 ```
 
@@ -108,13 +111,14 @@ _ = boxed
 用常量集中定义 key，并使用应用前缀，避免不同中间件意外覆盖。用户信息应由可信中间件验证后保存，handler 显式读取：
 
 ```go
-gbl.Get("/account", func(c *gbl.Context) map[string]int64 {
+// @Get("/account")
+func account(c *gbl.Context) map[string]int64 {
     id, ok := c.Get[int64](userIDKey)
     if !ok {
         c.AbortWithStatusString(http.StatusUnauthorized, "unauthorized")
     }
     return map[string]int64{"id": id}
-})
+}
 ```
 
 这里需要导入 `net/http`。中止会展开整条链，不执行普通 post-Next 代码；日志和清理应放在 defer，见[中间件](/docs/middleware)。声明普通 `id int64` 参数仍绑定请求输入，不会读取 `userIDKey`，不要把客户端可控输入和已认证身份混为一谈。

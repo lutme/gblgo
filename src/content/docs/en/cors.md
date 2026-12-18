@@ -1,5 +1,7 @@
 # CORS
 
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
 CORS grants browsers permission to read cross-origin responses. It is **not authentication, authorization, or CSRF protection**. A disallowed ordinary cross-origin request can still execute a handler and cause side effects. Protect business operations with your own authentication, authorization, and anti-forgery policy.
 
 ## One configuration for the whole engine
@@ -10,7 +12,7 @@ API signature:
 func SetCorsConfig(cc *CorsConfig)
 ```
 
-CORS is disabled if you never call it. A first `nil` call also disables it, but consumes the slot: you cannot subsequently enable it. A non-nil policy wraps the entire routing engine at `Run`. It is not a `HandlerFunc`, cannot be passed to `Use` / `GroupUse`, and has no group-scoped or stacked policy API.
+CORS is disabled if you never call it. A first `nil` call also disables it, but consumes the slot: you cannot subsequently enable it. A non-nil policy wraps the entire routing engine at `Run`. It is not a `HandlerFunc`, cannot be passed to `Use`, and has no group-scoped or stacked policy API.
 
 - Install at most once, before the first `Run` claim.
 - Invalid first calls claim the slot before validation. Invalid, repeated, and frozen-state calls log an error and panic.
@@ -52,7 +54,7 @@ Even without credentials, `AllowedHeaders: []string{"*"}` does **not automatical
 
 ## Complete example: a credentialed frontend
 
-Save as `main.go` in a module depending on GBL and run `go run .`. This demonstrates CORS only, not authentication.
+Save as `main.go` in a module depending on GBL and run `go run github.com/gblgo/gbl/cmd/gbl run`. This demonstrates CORS only, not authentication.
 
 ```go
 package main
@@ -73,11 +75,13 @@ func main() {
         AllowCredentials: true,
         MaxAge:           time.Hour,
     })
-    gbl.Get("/health", func(w http.ResponseWriter) string {
-        w.Header().Set("X-Request-Id", "demo")
-        return "ok"
-    })
     gbl.Run()
+}
+
+// @Get("/health")
+func health(w http.ResponseWriter) string {
+    w.Header().Set("X-Request-Id", "demo")
+    return "ok"
 }
 ```
 

@@ -1,5 +1,7 @@
 # Server-Sent Events
 
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
 GBL includes Server-Sent Events. Declaring `gbl.SSEWriter` on a GET handler makes the framework manage headers, flushing, automatic heartbeats, per-frame write deadlines and cancellation notifications. Business code generates events, checks Send errors and exits promptly. SSE is a one-way server-to-client text stream, not WebSocket.
 
 ## Your first event stream
@@ -16,34 +18,36 @@ import (
 )
 
 func main() {
-    gbl.Get("/events/:topic", func(s gbl.SSEWriter, topic string) {
-        started := time.Now()
-        s.OnError(func(err error) {
-            gbl.Warn("stream failed", "topic", topic, "error", err)
-        })
-        s.OnComplete(func() {
-            gbl.Info("stream complete", "topic", topic,
-                "duration", time.Since(started))
-        })
+    gbl.Run()
+}
 
-        ticker := time.NewTicker(time.Second)
-        defer ticker.Stop()
-        for {
-            select {
-            case <-s.Done():
+// @Get("/events/:topic")
+func events(s gbl.SSEWriter, topic string) {
+    started := time.Now()
+    s.OnError(func(err error) {
+        gbl.Warn("stream failed", "topic", topic, "error", err)
+    })
+    s.OnComplete(func() {
+        gbl.Info("stream complete", "topic", topic,
+            "duration", time.Since(started))
+    })
+
+    ticker := time.NewTicker(time.Second)
+    defer ticker.Stop()
+    for {
+        select {
+        case <-s.Done():
+            return
+        case now := <-ticker.C:
+            event := map[string]any{
+                "topic": topic,
+                "at":    now.Format(time.RFC3339),
+            }
+            if err := s.Send(event); err != nil {
                 return
-            case now := <-ticker.C:
-                event := map[string]any{
-                    "topic": topic,
-                    "at":    now.Format(time.RFC3339),
-                }
-                if err := s.Send(event); err != nil {
-                    return
-                }
             }
         }
-    })
-    gbl.Run()
+    }
 }
 ```
 
@@ -69,14 +73,15 @@ EventSource sends GET and cannot freely set headers such as Authorization like f
 - Binding and validation complete before stream startup. Failures can produce ordinary 400 responses or reach a custom processor while replaceable; the handler has not run.
 - GET automatic binding does not read the body, including on SSE routes.
 - When all explicit HEAD routes miss, HEAD can borrow a GET SSE route. After binding/validation, the framework sets SSE headers and commits 200, **without invoking the business SSE handler or starting heartbeats**. It does not enter an endless loop and rely on net/http to suppress the body.
-- Global and group middleware still apply; see [Routing](/docs/routing).
+- Global middleware injected with `gbl.Use` in main still applies. Package `@Group` is only a path prefix, without group middleware; see [Routing](/docs/routing).
 
 ```go
-gbl.Get("/prices/:symbol", func(s gbl.SSEWriter, symbol string) {
+// @Get("/prices/:symbol")
+func prices(s gbl.SSEWriter, symbol string) {
     if err := s.Send(map[string]string{"symbol": symbol}); err != nil {
         return
     }
-})
+}
 ```
 
 ## The SSEWriter interface
@@ -169,12 +174,13 @@ Check every Send error, particularly in loops and concurrent goroutines:
 | Situation | Stream and callbacks |
 |---|---|
 | Ordinary serialization error, such as a channel or invalid JSON value | Return error without writing that event; keep stream open; no OnError |
-| Panic in user Error/MarshalJSON or other serialization code, including panic(nil) | Locally recover as `SSE value serialization panicked`, terminate the stream, log failure and notify OnError |
+| Exact `http.ErrAbortHandler` panic | Bypass local error conversion, framework logging and processors; re-panic. Use this sentinel only on the request goroutine to reach net/http's abort boundary |
+| Other panic in user Error/MarshalJSON or serialization code, including panic(nil) | Locally recover as `SSE value serialization panicked`, terminate the stream, log failure and notify OnError |
 | Deadline, Write, short write, Flush error or writer panic | Terminate, retaining the first failure for OnError; already-written bytes cannot be rolled back |
 | Already-observed request cancellation or Shutdown | Return cancellation cause; do not treat normal cancellation as an OnError fault |
 | Send after closing starts | Return cancellation/terminal error without further writes |
 
-Local Send recovery **does not call RegisterPanicProcessor**, even when Send runs on another goroutine. A serialization-panic error is a fixed marker, not the original panic detail.
+Local Send recovery **does not call RegisterPanicProcessor**, even when Send runs on another goroutine. An ordinary serialization-panic error is a fixed marker, not the original panic detail. Exact `http.ErrAbortHandler` re-panics rather than becoming this error; do not use it on a sending goroutine. Wrapped or same-text errors follow ordinary panic handling.
 
 Disconnect and I/O can race. If cancellation has already been observed, it takes precedence without OnError. If I/O is first classified as a fault, OnError can run. Do not use OnError alone to detect disconnects. A panic in the handler itself after startup reaches the outer request boundary, but committed headers mean logging only, not a second HTTP response.
 
@@ -183,7 +189,8 @@ Disconnect and I/O can race. If cancellation has already been observed, it takes
 SSEWriter supports concurrent Send. Each call serializes independently, then writes serially with other business frames and heartbeats. Complete frames do not interleave, but **goroutine start order does not determine send order**. Use a single sending loop or application ordering when business sequence matters.
 
 ```go
-gbl.Get("/batch", func(s gbl.SSEWriter) {
+// @Get("/batch")
+func batch(s gbl.SSEWriter) {
     var wg sync.WaitGroup
     for i := 0; i < 3; i++ {
         wg.Add(1)
@@ -195,7 +202,7 @@ gbl.Get("/batch", func(s gbl.SSEWriter) {
         }(i)
     }
     wg.Wait() // Do not exit early or pass Context to send goroutines.
-})
+}
 ```
 
 This fragment needs `sync`. Callers must still protect mutable maps, slices and custom payload objects. Concurrent Send safety does not make concurrent payload mutation safe. Cleanup rejects new sends and drains in-flight Send before recycling the writer; indefinitely blocked application serialization can still block cleanup.

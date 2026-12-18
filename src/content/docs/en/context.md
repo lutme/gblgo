@@ -1,5 +1,7 @@
 # Context
 
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
 `*gbl.Context` is the request-scoped handle created after a route matches. It flows through [middleware](/docs/middleware) and can be declared as an injected handler parameter. Read request metadata through accessors, prefer [automatic binding](/docs/handlers) for business inputs, and normally let the framework write the handler's return value.
 
 ## Request and response access boundaries
@@ -7,14 +9,15 @@
 Context has **no exported `Request` or response writer field**. Do not use nonexistent APIs such as `c.Request`, `c.Writer` or `c.JSON`. The raw `*http.Request` is not injectable either: declaring it directly as a handler parameter is rejected at startup.
 
 ```go
-gbl.Get("/inspect", func(c *gbl.Context) map[string]string {
+// @Get("/inspect")
+func inspect(c *gbl.Context) map[string]string {
     return map[string]string{
         "method": c.Method(),
         "path":   c.Path(),
         "host":   c.Host(),
         "trace":  c.Header("X-Request-ID"),
     }
-})
+}
 ```
 
 To control response headers, status or body, declare `http.ResponseWriter` on the **handler**; see [ResponseWriter Control](/docs/response-writer). Middleware has the fixed signature `func(*gbl.Context)` and cannot declare additional injected parameters.
@@ -51,22 +54,23 @@ Neither `RemoteAddr()` nor `Header("X-Forwarded-For")` establishes proxy trust. 
 
 **Tolerant query access and strict automatic binding are separate paths:**
 
-- accessors parse and cache the full query on first use; without an error return, they skip pairs containing semicolons or invalid percent escapes and retain valid pairs; `+` decodes to a space;
+- accessors parse and cache the full query on first use; without an error return, they skip pairs containing semicolons or invalid percent escapes and retain valid pairs; `+` decodes to a space, and access itself does not return 400 for those malformed pairs;
 - on routes that need query parsing, automatic binding rejects semicolons and invalid percent escapes, including malformed fields that are not selected for binding;
 - every request also has a 10,000 URL query parameter limit; exceeding it fails before the route chain starts. Tolerant access does not bypass this limit.
 
 ```go
-// GET /search?q=go&q=web&bad=%zz
-// With no business binding parameters, Query retains the valid q values.
-gbl.Get("/search", func(c *gbl.Context) []string {
-    return c.QueryValues("q") // ["go", "web"]
-})
+// @Get("/search")
+func search(c *gbl.Context) []string {
+    return c.QueryValues("q")
+}
 
-// The same query is rejected on a route that needs automatic query parsing.
-gbl.Get("/strict-search", func(q string) string {
+// @Get("/strict-search")
+func strictSearch(q string) string {
     return q
-})
+}
 ```
+
+`/search?q=go&q=web&bad=%zz` retains valid values `go` and `web`; the same query on `/strict-search` returns 400 through strict binding parsing. JSON binding does not parse an unused malformed query, while the global parameter-count limit still applies.
 
 ### FormValue and PostFormValue
 
@@ -82,7 +86,8 @@ type FormInput struct {
     Name string
 }
 
-gbl.Post("/form", func(c *gbl.Context, input FormInput) map[string]string {
+// @Post("/form")
+func form(c *gbl.Context, input FormInput) map[string]string {
     // Binding has finished; URL-encoded/multipart body fields are now available.
     return map[string]string{
         "bound": input.Name,
@@ -90,7 +95,7 @@ gbl.Post("/form", func(c *gbl.Context, input FormInput) map[string]string {
         "post":  c.PostFormValue("name"),
         "query": c.Query("name"),
     }
-})
+}
 ```
 
 ### Body: bounded streaming and binding replay
@@ -136,7 +141,8 @@ They unwind the chain through an internal panic: ordinary upstream post-Next cod
 Context and injected writers are reset and returned to pools; **use them only during their request**. Context belongs to the request goroutine. Do not store it globally, cache it, or capture it in background tasks or SSE terminal callbacks.
 
 ```go
-gbl.Get("/audit", func(c *gbl.Context) string {
+// @Get("/audit")
+func audit(c *gbl.Context) string {
     path := c.Path()
     requestID := c.Header("X-Request-ID")
     // Pass application-owned values, not c, into the goroutine.
@@ -144,7 +150,7 @@ gbl.Get("/audit", func(c *gbl.Context) string {
         gbl.Info("audit", "path", path, "request_id", requestID)
     }(path, requestID)
     return "accepted"
-})
+}
 ```
 
 Retrieving a pointer, map, slice or struct is not a deep copy. Copy or synchronize mutable data shared with asynchronous work. For reliable delivery and shutdown coordination, use an application-managed task queue instead of spawning unbounded goroutines.

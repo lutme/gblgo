@@ -1,5 +1,7 @@
 # Validation
 
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
 GBL provides a zero-dependency validation convention, not a built-in tag validator. A business parameter type or its applicable pointer can implement `Validate() error` to run **after binding and before the handler**.
 
 ```go
@@ -80,22 +82,30 @@ func (d *Draft) Validate() error {
 }
 
 func main() {
-    gbl.Post("/signup", func(s Signup) string {
-        return "signed up: " + s.Email + " name=" + s.Name
-    })
-    gbl.Get("/signup-check", func(s Signup) string {
-        return "valid: " + s.Email
-    })
-    gbl.Post("/draft", func(draft Draft, publish bool) string {
-        return fmt.Sprintf("%s publish=%v", draft.Title, publish)
-    })
-    gbl.Post("/optional", func(s *Signup) string {
-        if s == nil {
-            return "absent"
-        }
-        return "valid: " + s.Email
-    })
     gbl.Run()
+}
+
+// @Post("/signup")
+func signup(s Signup) string {
+    return "signed up: " + s.Email + " name=" + s.Name
+}
+
+// @Get("/signup-check")
+func signupCheck(s Signup) string {
+    return "valid: " + s.Email
+}
+
+// @Post("/draft")
+func draft(draft Draft, publish bool) string {
+    return fmt.Sprintf("%s publish=%v", draft.Title, publish)
+}
+
+// @Post("/optional")
+func optional(s *Signup) string {
+    if s == nil {
+        return "absent"
+    }
+    return "valid: " + s.Email
 }
 ```
 
@@ -157,19 +167,19 @@ Go error-interface semantics apply: an error interface holding a typed-nil point
 
 ## Validate panics are not validation 400s
 
-GBL does not specially recover around Validate and turn panics into 400. A panic reaches the outer request panic boundary. By default, an uncommitted response logs the cause/stack and returns **500 `Internal Server Error`**. A configured PanicProcessor can change handling; committed or hijacked responses cannot be freely rewritten.
+GBL does not specially recover around Validate and turn panics into 400. An ordinary panic reaches the outer request boundary. By default, an uncommitted response logs the cause/stack and returns **500 `Internal Server Error`**. A configured PanicProcessor can change handling; committed or hijacked responses cannot be freely rewritten. Exact `http.ErrAbortHandler` is the exception: it bypasses framework logging/processing and re-panics to net/http to abort. Wrapped or same-text errors are not that sentinel.
+
+Add these package-level declarations to the program above, omitting existing imports/main. No registration function call is needed; start through the CLI.
 
 ```go
-// Extend the program above and call registerBroken before Run.
 type Broken struct{}
 
 func (Broken) Validate() error {
     panic("unexpected validation bug")
 }
 
-func registerBroken() {
-    gbl.Post("/broken", func(v Broken) string { return "unreachable" })
-}
+// @Post("/broken")
+func broken(v Broken) string { return "unreachable" }
 ```
 
 ```sh

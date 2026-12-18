@@ -1,5 +1,7 @@
 # 参数校验
 
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
 GBL 提供零依赖的校验约定，不内置 tag validator：业务参数类型或其适用指针实现 `Validate() error`，即可在**完成绑定后、handler 调用前**校验。
 
 ```go
@@ -80,22 +82,30 @@ func (d *Draft) Validate() error {
 }
 
 func main() {
-    gbl.Post("/signup", func(s Signup) string {
-        return "signed up: " + s.Email + " name=" + s.Name
-    })
-    gbl.Get("/signup-check", func(s Signup) string {
-        return "valid: " + s.Email
-    })
-    gbl.Post("/draft", func(draft Draft, publish bool) string {
-        return fmt.Sprintf("%s publish=%v", draft.Title, publish)
-    })
-    gbl.Post("/optional", func(s *Signup) string {
-        if s == nil {
-            return "absent"
-        }
-        return "valid: " + s.Email
-    })
     gbl.Run()
+}
+
+// @Post("/signup")
+func signup(s Signup) string {
+    return "signed up: " + s.Email + " name=" + s.Name
+}
+
+// @Get("/signup-check")
+func signupCheck(s Signup) string {
+    return "valid: " + s.Email
+}
+
+// @Post("/draft")
+func draft(draft Draft, publish bool) string {
+    return fmt.Sprintf("%s publish=%v", draft.Title, publish)
+}
+
+// @Post("/optional")
+func optional(s *Signup) string {
+    if s == nil {
+        return "absent"
+    }
+    return "valid: " + s.Email
 }
 ```
 
@@ -157,19 +167,19 @@ form/query 缺少标量也先使用零值，结构体值的零字段仍参与 Va
 
 ## Validate panic：不是校验 400
 
-框架不在 Validate 周围专门 recover 并转换成 400。panic 会到达请求最外层的异常处理：默认在未提交响应时记录原因/堆栈，返回 **500 `Internal Server Error`**；已配置的 PanicProcessor 可改变处理，已提交或 Hijack 的响应不会被自由重写。
+框架不在 Validate 周围专门 recover 并转换成 400。普通 panic 会到达请求最外层的异常处理：默认在未提交响应时记录原因/堆栈，返回 **500 `Internal Server Error`**；已配置的 PanicProcessor 可改变处理，已提交或 Hijack 的响应不会被自由重写。exact `http.ErrAbortHandler` 是例外，会跳过框架日志/处理器并重新 panic 给 net/http 中止请求；wrapped 或同文字 error 不是这个 sentinel。
+
+以下包级类型和路由函数接续上面的程序，省略已有 imports/main；无需手动调用注册函数，仍由 CLI 启动。
 
 ```go
-// 接续上面的程序，添加类型/注册函数，并在 Run 前调用 registerBroken。
 type Broken struct{}
 
 func (Broken) Validate() error {
     panic("unexpected validation bug")
 }
 
-func registerBroken() {
-    gbl.Post("/broken", func(v Broken) string { return "unreachable" })
-}
+// @Post("/broken")
+func broken(v Broken) string { return "unreachable" }
 ```
 
 ```sh

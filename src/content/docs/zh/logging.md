@@ -1,5 +1,7 @@
 # 日志
 
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
 框架事件和业务的 `gbl.Info` / `gbl.Warn` / `gbl.Error` / `gbl.Print` 共用一个 Logger。默认实现是开发用的 stderr 控制台输出；生产日志格式、文件、轮转和告警由应用适配器负责。自定义 Logger 自身 panic 的紧急诊断不经过这个 sink。
 
 ## Logger 的真实接口
@@ -81,11 +83,13 @@ func main() {
         events: slog.New(slog.NewJSONHandler(os.Stderr, nil)),
         raw:    log.New(os.Stderr, "", 0),
     })
-    gbl.Get("/health", func() string {
-        gbl.Info("health checked", "component", "api")
-        return "ok"
-    })
     gbl.Run()
+}
+
+// @Get("/health")
+func health() string {
+    gbl.Info("health checked", "component", "api")
+    return "ok"
 }
 ```
 
@@ -93,7 +97,7 @@ func main() {
 
 ### 文件输出（替换上例 main 内的初始化片段）
 
-以下是片段，沿用上例的 imports、`appLogger` 及后续路由和 `Run`：
+以下是 main 内的初始化替换片段，沿用上例的 imports、`appLogger` 和包级路由函数，之后仍调用 `Run`：
 
 ```go
 f, err := os.OpenFile("app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o640)
@@ -136,7 +140,7 @@ gbl.SetLogger(appLogger{
 
 ## 请求、SSE 与访问日志
 
-恢复的请求 panic、绑定/校验错误和 SSE 启动、写入、Flush、回调错误仍使用同一 Logger。响应已经提交后通常只能记录，不能重新写错误响应；详见 [错误处理](/docs/errors) 和 [SSE](/docs/sse)。
+恢复的普通请求 panic、绑定/校验错误和 SSE 启动、写入、Flush、回调错误仍使用同一 Logger。exact `http.ErrAbortHandler` 会重新 panic 到 net/http，中止请求，不经过框架日志或 PanicProcessor；wrapped 或同文字 error 不属于该 sentinel。响应已经提交后通常只能记录，不能重新写错误响应；详见 [错误处理](/docs/errors) 和 [SSE](/docs/sse)。
 
 GBL 不内置访问日志。以下是放在 `main` 内的中间件片段，需要额外导入 `time`：
 

@@ -1,6 +1,8 @@
 # 响应压缩
 
-GBL 用 `SetCompress(level int)` 配置一次引擎级 gzip 策略。它内部加入全局路由中间件链，在 handler 产生返回值、`c.Next()` 回溯时检查并替换暂存 body。它不是用户可通过 `Use` 或 `GroupUse` 安装的压缩中间件，也没有分组压缩或叠加策略。
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
+GBL 用 `SetCompress(level int)` 配置一次引擎级 gzip 策略。它内部加入全局路由中间件链，在 handler 产生返回值、`c.Next()` 回溯时检查并替换暂存 body。它不是供用户传给 `Use` 的独立压缩中间件，也没有分组压缩或叠加策略。
 
 ## 安装与级别
 
@@ -24,41 +26,45 @@ gbl.SetCompress(gbl.DefaultCompression)
 
 ## 真正替换 body 的条件
 
-检查首先关注响应所有权和 body 大小，再进行编码协商和 MIME 检查。以下条件必须同时满足：
+首先判断框架是否仍拥有自动响应；下列所有权条件不满足时，不接管响应，也不因编码协商把它改成 406：
 
 | 条件 | 说明 |
 |---|---|
 | 压缩层被执行 | 请求进入相应路由的全局中间件链，且更外层没有阻止它 |
 | 有正常暂存结果 | handler 产生了结果，链未终止；不是直接写出后再尝试替换 |
-| 尚未写出或 Flush | body 未写出、未 Flush，仍可安全替换表示 |
-| 状态允许 body | 不压缩无 body 状态；不压缩 206 Partial Content |
-| body 至少 1024 字节 | 是字节数，不是字符数；小响应不做协商/MIME 解析 |
-| 客户端接受 gzip | 支持 `gzip` / `x-gzip` 或有效正权重通配后备 |
-| 最终 Content-Type 可压缩 | 依据 handler 执行后的响应头，而不是预设类型 |
+| 未提交、未 Hijack、非流式 | body 未写出、未 Flush，仍可安全替换表示 |
+| 状态允许 body、不是 partial | 跳过无 body 状态与 206 Partial Content |
 | 没有 Content-Encoding | 已编码响应不重复压缩，即使该头是其他编码或 identity |
-| gzip 成功且更小 | 普通级别只在输出严格小于原 body 时替换；`NoCompression` 例外 |
 
-直接通过注入的 `http.ResponseWriter` 写 body、Abort 系列拒绝、SSE / Flush、没有返回值的 handler、链中断、二进制 MIME、小 body 都不会被这套暂存压缩流程转换。单纯设置响应头并返回字符串不等于直接写 body。
+**identity 可接受时**，还要求 body 至少 1024 字节、客户端接受 gzip、最终 Content-Type 可压缩、gzip 成功且输出严格更小；`NoCompression` 不要求更小。字节数不是字符数，MIME 使用 handler 执行后的头。小 body、不可压缩 MIME 或压缩不划算的结果通常保留 identity。
+
+**identity 被拒绝时**，只要 gzip 可接受，就必须使用 gzip，即使 body 很小、MIME 不在可压缩列表或压后更大。identity 与 gzip 都不可接受（或必需的 gzip 生成失败）时，仍由框架拥有的自动响应变成**空 body 的 406**。
+
+直接通过注入的 `http.ResponseWriter` 写 body、已提交的 Abort 响应、SSE / Flush、没有返回值的 handler、链中断、已编码、Hijack、partial 或无 body 响应不会被夺取所有权；不能声称所有响应都变成 406。单纯设置响应头并返回字符串不等于直接写 body。
 
 ### 支持的 Content-Type
 
 所有 `text/*`，以及 `application/json`、`application/xml`、`application/javascript`、`application/x-javascript`、`application/xhtml+xml`、`application/rss+xml`、`application/atom+xml`、`application/svg+xml`、`image/svg+xml`。
 
-MIME 比较忽略大小写并去除参数。空类型、JPEG/PNG、音视频、PDF、`application/octet-stream` 不压缩；并非任意 `application/*+json` / `+xml` 都自动纳入。
+MIME 比较忽略大小写并去除参数。identity 可接受时，空类型、JPEG/PNG、音视频、PDF、`application/octet-stream` 不做可选压缩；并非任意 `application/*+json` / `+xml` 都自动纳入。identity 被拒绝时，可接受的 gzip 不受此 MIME 列表限制。
 
 ### Accept-Encoding 协商
 
 支持重复字段行，token 忽略大小写。q 值必须为 0–1、最多三位小数；负数、超过 1、NaN、重复 q 参数或非法格式均视为拒绝。显式 gzip / x-gzip 条目优先于通配符；任一显式拒绝会保守地拒绝 gzip。
 
-| 请求头 | 结果（其他条件满足时） |
+identity 默认可接受；显式 `identity;q=0`（或非法 identity 权重）拒绝它。没有显式 identity 时，拒绝性的 `*` 也可拒绝 identity。协商不选择 br 等其他编码。
+
+| 请求头 | 框架仍拥有自动响应时的结果 |
 |---|---|
-| `gzip` / `X-GZIP` | 接受 |
-| `*;q=0.5` | 无显式 gzip 时接受 |
-| `gzip;q=0, *;q=1` | 拒绝 |
-| `*;q=0, gzip;q=1` | 接受 |
-| `gzip;q=1, x-gzip;q=0` | 拒绝 |
-| `gzip;q=NaN` / `gzip;q=1.001` | 拒绝 |
-| 未发送该头或仅 `br` | 不压缩 |
+| `gzip` / `X-GZIP` | 接受 gzip；identity 仍可用，遵守可选压缩条件 |
+| `*;q=0.5` | 无显式 gzip 时接受 gzip；identity 仍可用 |
+| `gzip;q=0, *;q=1` | 拒绝 gzip，保留 identity |
+| `*;q=0, gzip;q=1` | identity 被拒绝，强制 gzip |
+| `identity;q=0, gzip;q=1` | 强制 gzip，不受大小/MIME/收益限制 |
+| `identity;q=0, gzip;q=0` / `*;q=0` | 空 406 |
+| `gzip;q=1, x-gzip;q=0` | 拒绝 gzip，默认保留 identity |
+| `gzip;q=NaN` / `gzip;q=1.001` | 拒绝 gzip，默认保留 identity |
+| 未发送该头或仅 `br` | 保留 identity，不压缩 |
 
 ## 响应头与缓存
 
@@ -73,7 +79,7 @@ MIME 比较忽略大小写并去除参数。空类型、JPEG/PNG、音视频、P
 
 ## 完整可运行示例
 
-保存为 `main.go`，在已有 GBL 依赖的模块内用 `go run .` 启动。
+保存为 `main.go`，在已有 GBL 依赖的模块内用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动。
 
 ```go
 package main
@@ -93,10 +99,14 @@ func main() {
             "cost", time.Since(start))
     })
     gbl.SetCompress(gbl.DefaultCompression)
-    gbl.Get("/large", func() string { return strings.Repeat("hello gbl\n", 512) })
-    gbl.Get("/small", func() string { return "ok" })
     gbl.Run()
 }
+
+// @Get("/large")
+func large() string { return strings.Repeat("hello gbl\n", 512) }
+
+// @Get("/small")
+func small() string { return "ok" }
 ```
 
 验证命令（Windows PowerShell 使用 `curl.exe`）：
@@ -105,9 +115,11 @@ func main() {
 curl -i --compressed http://localhost:9801/large
 curl -i --compressed http://localhost:9801/small
 curl -i http://localhost:9801/large -H "Accept-Encoding: gzip;q=0, *;q=1"
+curl -i --compressed http://localhost:9801/small -H "Accept-Encoding: identity;q=0, gzip;q=1"
+curl -i http://localhost:9801/small -H "Accept-Encoding: identity;q=0, gzip;q=0"
 ```
 
-第一条应含 gzip 编码头，curl 会自动解压展示 body；第二条不压缩但仍应有 Vary；第三条拒绝 gzip。
+第一条应含 gzip 编码头，curl 会自动解压展示 body；第二条不压缩但仍应有 Vary；第三条拒绝 gzip、保留 identity；第四条即使是小 body 也必须 gzip；第五条是空 406。
 
 ## 中间件顺序与运维
 

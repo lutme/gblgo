@@ -1,5 +1,7 @@
 # ResponseWriter Control
 
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
 Declare `http.ResponseWriter` on a handler to control the response. GBL injects an unexported, capability-selected public view over a pooled writer that tracks status and size. You do not construct a framework writer or retrieve one through Context fields. Read requests with [Context accessors](/docs/context).
 
 ## A minimal manual response
@@ -17,14 +19,16 @@ import (
 )
 
 func main() {
-    gbl.Get("/raw", func(w http.ResponseWriter) {
-        w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-        w.WriteHeader(http.StatusCreated)
-        if _, err := io.WriteString(w, "created"); err != nil {
-            gbl.Error("manual response failed", "error", err)
-        }
-    })
     gbl.Run()
+}
+
+// @Get("/raw")
+func raw(w http.ResponseWriter) {
+    w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+    w.WriteHeader(http.StatusCreated)
+    if _, err := io.WriteString(w, "created"); err != nil {
+        gbl.Error("manual response failed", "error", err)
+    }
 }
 ```
 
@@ -44,10 +48,11 @@ The application checks manual-write errors. Automatic writeback logs sink errors
 **Declaring a writer parameter alone does not take over the body.** A handler can record status and still return a framework-serialized result:
 
 ```go
-gbl.Get("/created", func(w http.ResponseWriter) map[string]string {
+// @Get("/created")
+func created(w http.ResponseWriter) map[string]string {
     w.WriteHeader(http.StatusCreated)
     return map[string]string{"state": "created"}
-})
+}
 ```
 
 Results are serialized and staged before being written after normal middleware unwinding. If manual Write happened first, the original value remains available through `c.Result()`, but return-value serialization and its side effects are skipped. Flush alone does not skip serialization; automatic body writeback can still follow, but the media type can no longer be refined.
@@ -55,13 +60,14 @@ Results are serialized and staged before being written after normal middleware u
 ### Write(nil) also takes ownership
 
 ```go
-gbl.Get("/empty", func(w http.ResponseWriter) string {
+// @Get("/empty")
+func empty(w http.ResponseWriter) string {
     w.WriteHeader(http.StatusAccepted)
     if _, err := w.Write(nil); err != nil {
         gbl.Error("empty write failed", "error", err)
     }
     return "not written" // Neither written nor serialized.
-})
+}
 ```
 
 Pre-Hijack Write/WriteString attempts mark the response written, including empty writes, failures and body-policy-rejected writes. `Context.IsWritten()` therefore does not mean successfully writing nonzero bytes. WriteHeader/Flush alone leave it false, and the byte count can remain zero.
@@ -76,12 +82,13 @@ Pre-Hijack Write/WriteString attempts mark the response written, including empty
 - The first Write or supported Flush commits the recorded status, defaulting to 200. Normal request completion also commits final status.
 
 ```go
-gbl.Get("/hints", func(w http.ResponseWriter) string {
+// @Get("/hints")
+func hints(w http.ResponseWriter) string {
     w.Header().Set("Link", "</app.css>; rel=preload; as=style")
     w.WriteHeader(http.StatusEarlyHints) // 103 is sent immediately.
     w.WriteHeader(http.StatusOK)         // 200 is staged.
     return "ready"
-})
+}
 ```
 
 Staging status does not stage everything: Header is the underlying live map, and byte counts reflect actual n values returned by Write. Adjust headers before final commit, even after ordinary WriteHeader, but a second ordinary WriteHeader cannot replace the recorded status. Panic recovery has a separate uncommitted-status replacement path; explicit Context aborts preserve any recorded status. See [Errors & Panics](/docs/errors).
@@ -112,10 +119,11 @@ For supported return types, the framework sets a provisional media type before t
 Handlers cannot return `any` or ordinary interfaces, so “all interface returns default to JSON” is not a rule. Before commit, runtime serialization refines Content-Type only if it is empty or still equals the provisional type; a different application-selected type survives. For example, a nil pointer to a composite produces empty text, but an early Flush has already committed the provisional JSON type and prevents correction.
 
 ```go
-gbl.Get("/page", func(w http.ResponseWriter) string {
+// @Get("/page")
+func page(w http.ResponseWriter) string {
     w.Header().Set("Content-Type", "text/html; charset=utf-8")
     return "<h1>Hello</h1>"
-})
+}
 ```
 
 Use Header's Set/Add/Del. Direct map keys must use `http.CanonicalHeaderKey` casing. Mutating the live map after commit cannot rewrite headers already sent.
@@ -125,14 +133,15 @@ Use Header's Set/Add/Del. Direct map keys must use `http.CanonicalHeaderKey` cas
 For ordinary `http.ResponseWriter` parameters, the public view exposes `http.Flusher`, `http.Hijacker` and `http.Pusher` only according to actual underlying capabilities, including its Unwrap chain. **Do not assume all three assertions always succeed.** HTTP/1, HTTP/2 and custom test writers differ; an interface being present does not guarantee an operation succeeds.
 
 ```go
-gbl.Get("/push", func(w http.ResponseWriter) string {
+// @Get("/push")
+func push(w http.ResponseWriter) string {
     if pusher, ok := w.(http.Pusher); ok {
         if err := pusher.Push("/app.css", nil); err != nil {
             gbl.Warn("push unavailable", "error", err)
         }
     }
     return "ready"
-})
+}
 ```
 
 ### Combined interface parameters
@@ -145,7 +154,8 @@ type StreamingWriter interface {
     http.Flusher
 }
 
-gbl.Get("/stream", func(w StreamingWriter) {
+// @Get("/stream")
+func stream(w StreamingWriter) {
     w.Header().Set("Content-Type", "text/plain; charset=utf-8")
     if _, err := io.WriteString(w, "connected\n"); err != nil {
         return
@@ -153,19 +163,20 @@ gbl.Get("/stream", func(w StreamingWriter) {
     if err := http.NewResponseController(w).Flush(); err != nil {
         gbl.Error("flush failed", "error", err)
     }
-})
+}
 ```
 
 The current implementation unions static requirements into the view's interface shape. This is **not a guarantee of automatic request-time 501 rejection** when the underlying writer lacks a capability. Flush/Hijack/Push can return `http.ErrNotSupported`; errorless `Flush()` cannot report failure. For explicit protocol-aware handling, prefer an ordinary writer parameter, probe capabilities and use error-returning controls. Handlers requiring unsupported extra methods or concrete writer types fail startup.
 
-Public views also support `io.StringWriter` and `io.ReaderFrom`. Their paths preserve status and byte accounting; controlled copying does not bypass the framework. An empty reader causing no Write does not automatically take ownership and is not equivalent to `Write(nil)`.
+Public views also support `io.StringWriter` and `io.ReaderFrom`. Their paths preserve status and byte accounting: `ReadFrom` copies through framework `Write`, without bypassing tracking or promising underlying ReaderFrom, sendfile or zero-copy. An empty reader causing no Write does not automatically take ownership and is not equivalent to `Write(nil)`.
 
 ## ResponseController and Unwrap
 
 Use `http.NewResponseController(w)` for Flush, Hijack, SetWriteDeadline, SetReadDeadline or EnableFullDuplex. Test unsupported operations with `errors.Is(err, http.ErrNotSupported)`. The controller searches the wrapper chain, but not every protocol supports every operation.
 
 ```go
-gbl.Get("/deadline", func(w http.ResponseWriter) {
+// @Get("/deadline")
+func deadline(w http.ResponseWriter) {
     controller := http.NewResponseController(w)
     if err := controller.SetWriteDeadline(time.Now().Add(30 * time.Second)); err != nil {
         gbl.Error("deadline unavailable", "error", err)
@@ -178,7 +189,7 @@ gbl.Get("/deadline", func(w http.ResponseWriter) {
     if err := controller.Flush(); err != nil {
         gbl.Error("flush failed", "error", err)
     }
-})
+}
 ```
 
 This fragment needs `io`, `net/http` and `time`. **Unwrap is for controller capability discovery, not application access to a raw writer.** The current public view unwraps to the framework writer, which unwraps to its underlying writer; the current source has no separate control-only view preventing continued access to the raw sink. Do not manually peel wrappers to write responses or probe intermediate wrappers' apparent “all-capability” interfaces. Doing so bypasses status tracking, ownership, CORS commit policy and connection tracking. Perform response operations through the injected view.
@@ -192,7 +203,8 @@ When CORS is configured, its outer writer restores policy-owned headers and Vary
 Successful Hijack transfers the connection to the application. Bare Hijack does not first send an implicit 200; a previously recorded final status is committed first. Failure does not imply transferred ownership: always check the error.
 
 ```go
-gbl.Get("/connection", func(w http.ResponseWriter) {
+// @Get("/connection")
+func connection(w http.ResponseWriter) {
     conn, buffered, err := http.NewResponseController(w).Hijack()
     if err != nil {
         gbl.Warn("hijack unavailable", "error", err)
@@ -202,7 +214,7 @@ gbl.Get("/connection", func(w http.ResponseWriter) {
     // Implement the full handshake, deadlines and I/O loops here.
     // buffered may already contain client data; do not discard it.
     _ = buffered
-})
+}
 ```
 
 - After success, automatic HTTP writeback stops; later Write/WriteString, Flush or Hijack return `http.ErrHijacked`.

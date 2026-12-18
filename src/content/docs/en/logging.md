@@ -1,5 +1,7 @@
 # Logging
 
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
 Framework events and business calls to `gbl.Info` / `gbl.Warn` / `gbl.Error` / `gbl.Print` share one Logger. The default is a development-oriented stderr console sink. Production formats, files, rotation, and alerting belong to your adapter. Emergency diagnostics for a custom Logger panic bypass that sink.
 
 ## The actual Logger interface
@@ -81,11 +83,13 @@ func main() {
         events: slog.New(slog.NewJSONHandler(os.Stderr, nil)),
         raw:    log.New(os.Stderr, "", 0),
     })
-    gbl.Get("/health", func() string {
-        gbl.Info("health checked", "component", "api")
-        return "ok"
-    })
     gbl.Run()
+}
+
+// @Get("/health")
+func health() string {
+    gbl.Info("health checked", "component", "api")
+    return "ok"
 }
 ```
 
@@ -93,7 +97,7 @@ This intentionally mixes JSON events and raw banner text on stderr. If your coll
 
 ### File output: replace the initialization fragment in main
 
-This fragment reuses the imports and `appLogger` above, followed by the routes and `Run`:
+This replacement initialization fragment belongs inside main. Reuse the imports, `appLogger` and package-level route function above, then still call `Run`:
 
 ```go
 f, err := os.OpenFile("app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o640)
@@ -136,7 +140,7 @@ Thus “default business logs go to the console” does not mean “the kernel n
 
 ## Requests, SSE, and access logs
 
-Recovered request panics, binding/validation errors, and SSE startup, write, Flush, and callback failures use the same Logger. After response commitment, failures generally can only be logged, not rewritten. See [Errors](/docs/errors) and [SSE](/docs/sse).
+Recovered ordinary request panics, binding/validation errors, and SSE startup, write, Flush, and callback failures use the same Logger. Exact `http.ErrAbortHandler` re-panics to net/http to abort, bypassing framework logging and PanicProcessor. Wrapped or same-text errors are not that sentinel. After response commitment, failures generally can only be logged, not rewritten. See [Errors](/docs/errors) and [SSE](/docs/sse).
 
 GBL provides no built-in access logger. Middleware fragment inside `main`, requiring an additional `time` import:
 

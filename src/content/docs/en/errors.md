@@ -1,5 +1,7 @@
 # Errors & Panics
 
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
 GBL distinguishes application-written abort responses, fixed/client-safe framework errors and unexpected panics. The outer request boundary protects only the request goroutine; committed or hijacked responses cannot be replaced. A custom `PanicProcessor` handles only panics that actually reach that boundary while still renderable, not every error exit.
 
 ## Default response policy
@@ -14,6 +16,7 @@ The following defaults assume **no custom processor, no earlier application reco
 | Binding/type conversion failure | 400 `Bad Request`; parameter names, Go types and conversion detail only in logs |
 | `Validatable` failure | 400 with application-authored `Validate` error text; validation failure logged |
 | Return-value or abort JSON encoding error | 500 `response serialization failed`; original encoding error logged |
+| Exact `http.ErrAbortHandler` panic | No framework logging/processor or generated 500; re-panic to net/http to abort the request |
 | Other unexpected panic | 500 `Internal Server Error`; recovered value and goroutine stack logged |
 | Unmatched path/method | Fixed 404/405; 405 includes Allow; no route middleware |
 | Automatic OPTIONS | Known path or `OPTIONS *`: 204 with Allow; unknown paths can still produce 404 |
@@ -25,9 +28,10 @@ Missing bound fields normally use zero values and are not necessarily errors the
 A handler may return one `error`. It follows normal return-value rendering: its `Error()` message becomes plain text, **the default status remains 200**, and `PanicProcessor` is not called. Nil and typed-nil errors render an empty body. Do not expose database errors, connection information or internal faults as ordinary business return values.
 
 ```go
-gbl.Get("/message", func() error {
+// @Get("/message")
+func message() error {
     return errors.New("application-authored message") // Ordinary 200 text.
-})
+}
 ```
 
 This fragment needs `errors`. Handlers allow at most one return value, not `func() (Result, error)`. `any` and ordinary interface return types are rejected at startup; interfaces implementing `error` are specially allowed. The processor's `any` payload below **does not mean handlers can return any**.
@@ -37,10 +41,11 @@ This fragment needs `errors`. Handlers allow at most one return value, not `func
 There are two public methods, not `Abort()` or `Aborted()`:
 
 ```go
-gbl.Get("/deny", func(c *gbl.Context) {
+// @Get("/deny")
+func deny(c *gbl.Context) {
     c.AbortWithStatusJSON(http.StatusForbidden,
         map[string]string{"error": "forbidden"})
-})
+}
 ```
 
 - Before any status is recorded, an abort status must be **200–999**. Invalid values panic before writing; the requested response is not guaranteed.
@@ -64,7 +69,8 @@ Call `gbl.RegisterPanicProcessor(p)` before Run. It handles recovered values rea
 
 | Situation | Enters the processor? |
 |---|---|
-| Uncommitted handler/middleware panic | Yes |
+| Exact `http.ErrAbortHandler` | No; bypass framework logging/processing and re-panic to net/http |
+| Other uncommitted handler/middleware panic | Yes |
 | Internal parse, binding or validation abort | Can enter while uncommitted and unhijacked |
 | Already-written explicit Context abort | No |
 | 404/405 and automatic OPTIONS | No; fixed dispatch exits write directly |
@@ -72,6 +78,8 @@ Call `gbl.RegisterPanicProcessor(p)` before Run. It handles recovered values rea
 | Panic after body Write, including an empty write, final Flush, 101 or successful Hijack | No; preserve response and log unexpected panics |
 | Local recovery inside SSE Send serialization/writing | No; return an error and use the stream lifecycle |
 | Earlier application recovery or panic on another goroutine | Does not automatically reach this boundary |
+
+Only **exact `http.ErrAbortHandler`** is the sentinel: it bypasses framework logging and processors and re-panics to net/http to abort, without generating 500. A `%w` wrapper or a new error with identical text is not that sentinel and follows ordinary panic handling.
 
 Processor `HTTPStatus` values must be **200–999**. Values below 200 or above 999 become 500. Status correction does not sanitize your payload; sensitive text in a 500 response remains sensitive.
 
@@ -102,13 +110,17 @@ func main() {
         }, gbl.HTTPStatus(http.StatusInternalServerError)
     })
 
-    gbl.Get("/boom", func() string {
-        panic("private diagnostic detail")
-    })
-    gbl.Get("/deny", func(c *gbl.Context) {
-        c.AbortWithStatusString(http.StatusForbidden, "forbidden")
-    })
     gbl.Run()
+}
+
+// @Get("/boom")
+func boom() string {
+    panic("private diagnostic detail")
+}
+
+// @Get("/deny")
+func deny(c *gbl.Context) {
+    c.AbortWithStatusString(http.StatusForbidden, "forbidden")
 }
 ```
 
@@ -129,16 +141,17 @@ Unsupported payloads and ordinary JSON encoding failures use fixed text `Reflect
 
 ## After commit, preserve the existing response
 
-Write/WriteString attempts, including `Write(nil)`, own the response. A final header-only Flush also prevents processor replacement; 101 commits immediately, and successful Hijack transfers HTTP ownership. Subsequent unexpected panics are logged without appending another HTTP error body.
+Write/WriteString attempts, including `Write(nil)`, own the response. A final header-only Flush also prevents processor replacement; 101 commits immediately, and successful Hijack transfers HTTP ownership. Subsequent ordinary unexpected panics are logged without appending another HTTP error body; exact `http.ErrAbortHandler` still bypasses framework logging and re-panics to net/http.
 
 ```go
-gbl.Get("/partial", func(w http.ResponseWriter) {
+// @Get("/partial")
+func partial(w http.ResponseWriter) {
     w.Header().Set("Content-Type", "text/plain; charset=utf-8")
     if _, err := w.Write([]byte("already sent")); err != nil {
         return
     }
     panic("private failure") // Log only; no replacement 500 or JSON envelope.
-})
+}
 ```
 
 `WriteHeader(202)` alone is normally staged. A panic can let the processor replace it with 500, whereas an explicit Context abort preserves 202. Keep these paths distinct; see [ResponseWriter Control](/docs/response-writer).

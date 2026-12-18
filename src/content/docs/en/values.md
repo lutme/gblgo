@@ -1,5 +1,7 @@
 # Request-scoped Values
 
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
 Middleware can store computed user, tenant or request IDs with `c.Set`; later middleware and handlers read them with `c.Get[T]` / `c.Value[T]`. The bag belongs to the request. It is not a path/query/body binding source, and its entries are not automatically injected by handler parameter name.
 
 ## Set, Get and Value
@@ -31,15 +33,16 @@ func main() {
         c.Next()
     })
 
-    gbl.Get("/me", func(c *gbl.Context) string {
-        id, ok := c.Get[int64](userIDKey)
-        if !ok {
-            return "anonymous"
-        }
-        return fmt.Sprintf("user %d", id)
-    })
-
     gbl.Run()
+}
+
+// @Get("/me")
+func me(c *gbl.Context) string {
+    id, ok := c.Get[int64](userIDKey)
+    if !ok {
+        return "anonymous"
+    }
+    return fmt.Sprintf("user %d", id)
 }
 ```
 
@@ -108,13 +111,14 @@ A typed-nil dynamic type implementing a nonempty interface can also be retrieved
 Define keys centrally as constants, with an application prefix to prevent accidental overwrites. Trusted middleware validates identity before storing it; handlers retrieve it explicitly:
 
 ```go
-gbl.Get("/account", func(c *gbl.Context) map[string]int64 {
+// @Get("/account")
+func account(c *gbl.Context) map[string]int64 {
     id, ok := c.Get[int64](userIDKey)
     if !ok {
         c.AbortWithStatusString(http.StatusUnauthorized, "unauthorized")
     }
     return map[string]int64{"id": id}
-})
+}
 ```
 
 This fragment also requires `net/http`. Aborting unwinds the chain and skips ordinary post-Next code, so put logging and cleanup in defers; see [Middleware](/docs/middleware). Declaring an ordinary `id int64` parameter still binds request input, not `userIDKey`. Do not confuse client-controlled input with authenticated identity.

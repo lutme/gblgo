@@ -1,5 +1,7 @@
 # Form & Query Binding
 
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
 Path, query, urlencoded forms and multipart text fields are text sources. GBL looks up exact parameter or struct field bind names, then converts values to their Go target types. See [JSON Binding](/docs/json-binding) for JSON decoding and [File Uploads](/docs/uploads) for file contents.
 
 ## Methods and media types select the source
@@ -36,23 +38,31 @@ type Filter struct {
 }
 
 func main() {
-    gbl.Get("/filter/:id", func(q Filter) string {
-        limit := "absent"
-        if q.Limit != nil {
-            limit = fmt.Sprint(*q.Limit)
-        }
-        return fmt.Sprintf("%d:%s tags=%v limit=%s", q.Id, q.Name, q.Tags, limit)
-    })
-    gbl.Post("/text", func(name string, tags []string) string {
-        return fmt.Sprintf("%s tags=%v", name, tags)
-    })
-    gbl.Get("/pair", func(pair [2]int) string {
-        return fmt.Sprint(pair)
-    })
-    gbl.Get("/complex", func(z complex128) string {
-        return fmt.Sprint(z)
-    })
     gbl.Run()
+}
+
+// @Get("/filter/:id")
+func filter(q Filter) string {
+    limit := "absent"
+    if q.Limit != nil {
+        limit = fmt.Sprint(*q.Limit)
+    }
+    return fmt.Sprintf("%d:%s tags=%v limit=%s", q.Id, q.Name, q.Tags, limit)
+}
+
+// @Post("/text")
+func text(name string, tags []string) string {
+    return fmt.Sprintf("%s tags=%v", name, tags)
+}
+
+// @Get("/pair")
+func pair(pair [2]int) string {
+    return fmt.Sprint(pair)
+}
+
+// @Get("/complex")
+func complexValue(z complex128) string {
+    return fmt.Sprint(z)
 }
 ```
 
@@ -79,7 +89,7 @@ Query/urlencoded decoding turns `+` into a space, so the plus sign in a complex 
 
 ### Ordinary parameters
 
-`func(name string, tags []string)` reads `name` and `tags`, not `Name` or `TAGS`, and never guesses keys by type. Ordinary and file parameters need recoverable names. Missing or `_` names fail startup; no `arg0` is invented. See [Handlers](/docs/handlers) for recovery and build requirements.
+`func(name string, tags []string)` reads `name` and `tags`, not `Name` or `TAGS`, and never guesses keys by type. Ordinary and file parameters need valid names; a parameter requiring a name is rejected during generation/startup if missing or `_`, and no `arg0` is invented. The CLI includes names in the generated route table, without runtime source reading or name recovery. Production builds support `-trimpath` and symbol/DWARF stripping. See [Handlers](/docs/handlers) for names and build requirements.
 
 ### Struct fields
 
@@ -121,10 +131,12 @@ type Profile struct {
 }
 
 func main() {
-    gbl.Get("/profile/:id", func(p Profile) string {
-        return fmt.Sprintf("%d:%s", p.Id, p.Address.City)
-    })
     gbl.Run()
+}
+
+// @Get("/profile/:id")
+func profile(p Profile) string {
+    return fmt.Sprintf("%d:%s", p.Id, p.Address.City)
 }
 ```
 
@@ -170,7 +182,7 @@ Context observation APIs do not trigger body parsing:
 | `c.FormValue(name)` | First body-first value of the parsed form; before parsing, only query is available |
 | `c.PostFormValue(name)` | First parsed body value; empty string when unparsed or absent |
 
-Automatic binding still rejects malformed pairs strictly. Tolerant `c.Query()` reads do not exempt binding. Use `c.Body()` for reads before terminal parsing: binding routes support bounded recording/replay. Do not pre-parse multipart yourself. See [Context](/docs/context).
+Automatic binding paths that actually parse query/forms still reject malformed pairs strictly. Tolerant `c.Query()` access does not itself return 400 or exempt those binding paths. JSON binding does not parse an unused malformed query; the global query parameter-count limit still applies. Use `c.Body()` for reads before terminal parsing: binding routes support bounded recording/replay. Do not pre-parse multipart yourself. See [Context](/docs/context).
 
 ## Text conversion table
 
@@ -208,7 +220,7 @@ A pair without `=`, such as `name`, is equivalent to `name=`. Use `*string` to d
 
 ## Pointers, recursion and source capabilities
 
-Non-recursive `*struct` values generally allocate even without input. Recursive pointers differ: allocation requires a reachable leaf source, and back-edges on the active binding branch remain nil. A lone self-describing struct avoids parameter-name recovery, not field-name/type validation.
+Non-recursive `*struct` values generally allocate even without input. Recursive pointers differ: allocation requires a reachable leaf source, and back-edges on the active binding branch remain nil. A lone self-describing struct can bind by field names alone, without bypassing field-name/type validation; the CLI still generates parameter-name metadata.
 
 Automatic text binding has a 64-level pointer/struct-branch limit and a shared 4096-node construction budget. Startup also bounds pointer-tree expansion and anonymous-field candidates. Empty forms cannot construct unbounded recursive models.
 
@@ -226,7 +238,7 @@ Custom JSON decoding on structs such as `time.Time` does not become form text de
 Query and urlencoded forms split on `&` and use normal percent decoding. `+` means space; `%2B` means a literal plus.
 
 - Unescaped `;` is not a valid separator. Use `%3B` for a literal semicolon.
-- Invalid percent escapes such as `%` or `%zz` cause parse errors, even for unselected keys or keys shadowed by path.
+- On binding paths that actually parse query/forms, invalid percent escapes such as `%` or `%zz` cause parse errors even for unselected or path-shadowed keys. JSON does not parse unused query input.
 - Empty `&` segments are skipped. The parameter-segment limit is 10000, counting empty segments during the count check. Query count is checked before route dispatch; urlencoded bodies also have a parameter-count limit.
 - Routes without automatic parameter parsing do not necessarily validate every query pair. The count boundary still applies, while `c.Query()` uses tolerant skipping.
 

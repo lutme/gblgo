@@ -1,8 +1,10 @@
 # JSON Binding
 
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
 POST, PUT and PATCH enable automatic JSON binding for `application/json` and `application/*+json`, such as `application/problem+json`. Valid media-type parameters, including `charset=utf-8`, are accepted. Automatic binding on GET, HEAD, DELETE and OPTIONS uses only path/query, even when the request declares JSON.
 
-See [Handlers & Parameter Binding](/docs/handlers) for signature and identity requirements. JSON mode **does not fill missing business values from query**. See [Form & Query Binding](/docs/form-binding) for the other mode.
+See [Handlers & Parameter Binding](/docs/handlers) for signature and identity requirements. JSON mode **neither fills missing business values from query nor strictly parses an unused malformed query**. The global query parameter-count limit can still reject a request; `Query`/`QueryValues` remain tolerant accessors. See [Form & Query Binding](/docs/form-binding) for the other mode.
 
 ## One business parameter consumes the whole body
 
@@ -23,25 +25,37 @@ type User struct {
 }
 
 func main() {
-    gbl.Post("/users", func(c *gbl.Context, input User) User {
-        return input
-    })
-    gbl.Post("/sum", func(nums []int) int {
-        total := 0
-        for _, n := range nums {
-            total += n
-        }
-        return total
-    })
-    gbl.Post("/twice", func(n int) int { return n * 2 })
-    gbl.Post("/label", func(label string) string { return label })
-    gbl.Post("/preferences", func(values map[string]int) map[string]int {
-        return values
-    })
-    gbl.Post("/publish", func(input User, publish bool) string {
-        return fmt.Sprintf("%d:%s publish=%v", input.Id, input.Name, publish)
-    })
     gbl.Run()
+}
+
+// @Post("/users")
+func users(c *gbl.Context, input User) User {
+    return input
+}
+
+// @Post("/sum")
+func sum(nums []int) int {
+    total := 0
+    for _, n := range nums {
+        total += n
+    }
+    return total
+}
+
+// @Post("/twice")
+func twice(n int) int { return n * 2 }
+
+// @Post("/label")
+func label(label string) string { return label }
+
+// @Post("/preferences")
+func preferences(values map[string]int) map[string]int {
+    return values
+}
+
+// @Post("/publish")
+func publish(input User, publish bool) string {
+    return fmt.Sprintf("%d:%s publish=%v", input.Id, input.Name, publish)
 }
 ```
 
@@ -60,7 +74,7 @@ curl -H 'Content-Type: application/json' -d '{"dark":1}' http://localhost:9801/p
 
 Sending `{"input":{"id":7}}` to `/users` does not unwrap `input`; it is unknown to `User`, which stays zero-valued. String input must be a JSON string, not bare text such as `Ada`.
 
-Non-self-describing parameters such as scalars, slices and maps still need recoverable parameter names even when consuming the whole body. Only a sole business struct/struct pointer chain avoids name recovery. See [Bind Names and Build Metadata](/docs/handlers).
+The CLI compiles parameter names into generated route metadata; binding never reads source or recovers names at runtime. Non-self-describing scalars, slices and maps still need valid names. A sole business struct/struct pointer chain can bind by field names alone. `-trimpath` and `-ldflags="-s -w"` are supported without DWARF. See [Bind Names and Build Metadata](/docs/handlers).
 
 ## Multiple business parameters select exact top-level members
 
@@ -130,10 +144,12 @@ type Input struct {
 }
 
 func main() {
-    gbl.Post("/exact", func(input Input) string {
-        return fmt.Sprintf("%d:%s:%s:%d", input.Id, input.Name, input.Details.City, len(input.Rows))
-    })
     gbl.Run()
+}
+
+// @Post("/exact")
+func exact(input Input) string {
+    return fmt.Sprintf("%d:%s:%s:%d", input.Id, input.Name, input.Details.City, len(input.Rows))
 }
 ```
 
@@ -198,9 +214,11 @@ func (v *Flexible) UnmarshalJSON(data []byte) error {
 }
 
 func main() {
-    gbl.Post("/flexible", func(v Flexible) string { return v.Name })
     gbl.Run()
 }
+
+// @Post("/flexible")
+func flexible(v Flexible) string { return v.Name }
 ```
 
 ```sh
@@ -264,19 +282,23 @@ Normal empty HTTP requests use a non-nil empty body reader and get the empty-JSO
 
 ## Path overlays JSON
 
-Non-struct parameters check a same-named path first. Structs decode JSON first and then overlay matching field names. Path values are not assembled from JSON/query.
+Non-struct scalar parameters retain same-named path-first lookup. Structs must complete JSON decoding and field-type checks before overlaying matching fields. Path cannot hide a JSON field-type error and is not assembled from JSON/query. This fragment omits existing imports/main; add its package-level declarations to the first program.
 
 ```go
-// Extend the first example, before gbl.Run() in main.
-gbl.Post("/users/:id", func(input User) User { return input })
-gbl.Post("/publish/:id", func(id int, input User) string {
+// @Post("/users/:id")
+func userByID(input User) User { return input }
+
+// @Post("/publish/:id")
+func publishByID(id int, input User) string {
     return fmt.Sprintf("%d/%d:%s", id, input.Id, input.Name)
-})
+}
 ```
 
 ```sh
 curl -H 'Content-Type: application/json' -d '{"id":99,"name":"Ada"}' http://localhost:9801/users/7
 # 200: {"Id":7,"Name":"Ada"}
+curl -H 'Content-Type: application/json' -d '{"id":"bad","name":"Ada"}' http://localhost:9801/users/7
+# 400: Bad Request; path does not hide a JSON field-type error
 curl -H 'Content-Type: application/json' \
   -d '{"id":99,"input":{"id":88,"name":"Ada"}}' http://localhost:9801/publish/7
 # 200: 7/7:Ada

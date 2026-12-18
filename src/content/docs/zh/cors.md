@@ -1,5 +1,7 @@
 # 跨域 CORS
 
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
 CORS 是浏览器读取跨域响应的许可策略，**不是身份认证、授权或 CSRF 防护**。不允许的普通跨域请求仍可能执行 handler 和产生副作用；保护业务必须使用自己的认证、授权与防伪策略。
 
 ## 配置一次，作用于整个引擎
@@ -10,7 +12,7 @@ API 签名：
 func SetCorsConfig(cc *CorsConfig)
 ```
 
-不调用时 CORS 关闭。首次传 `nil` 也表示关闭，但仍消耗一次性名额，不能随后再开启。非 nil 配置安装后由 `Run` 包裹整个路由引擎，不是 `HandlerFunc`，不能传给 `Use` / `GroupUse`，也没有分组策略或叠加策略。
+不调用时 CORS 关闭。首次传 `nil` 也表示关闭，但仍消耗一次性名额，不能随后再开启。非 nil 配置安装后由 `Run` 包裹整个路由引擎，不是 `HandlerFunc`，不能传给 `Use`，也没有分组策略或叠加策略。
 
 - 必须在 `Run` 首次被调用前设置，最多一次。
 - 非法第一次先占用名额再校验；重复、非法或冻结后的设置记录错误并 panic。
@@ -52,7 +54,7 @@ func SetCorsConfig(cc *CorsConfig)
 
 ## 完整示例：带凭据的前后端分离
 
-保存为 `main.go`，在已有 GBL 依赖的模块中运行 `go run .`。此示例只演示 CORS，不实现认证。
+保存为 `main.go`，在已有 GBL 依赖的模块中运行 `go run github.com/gblgo/gbl/cmd/gbl run`。此示例只演示 CORS，不实现认证。
 
 ```go
 package main
@@ -73,11 +75,13 @@ func main() {
         AllowCredentials: true,
         MaxAge:           time.Hour,
     })
-    gbl.Get("/health", func(w http.ResponseWriter) string {
-        w.Header().Set("X-Request-Id", "demo")
-        return "ok"
-    })
     gbl.Run()
+}
+
+// @Get("/health")
+func health(w http.ResponseWriter) string {
+    w.Header().Set("X-Request-Id", "demo")
+    return "ok"
 }
 ```
 

@@ -1,8 +1,10 @@
 # 文件上传
 
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
 自动上传绑定只在 POST、PUT、PATCH 的 `multipart/form-data` 请求中读取文件。文件 part 的**表单字段名**与 handler 形参名精确匹配；它与文本 form/query 的查找独立，path、query 或普通字符串都不能生成文件。
 
-函数身份与参数名恢复要求见 [Handler](/docs/handlers)，文本字段见 [Form 与 Query 绑定](/docs/form-binding)。`*http.Request` 不是允许的 handler 注入参数；通过 Context 和 FileHeader 处理请求。
+函数声明与 CLI 生成的参数名元数据要求见 [Handler](/docs/handlers)，文本字段见 [Form 与 Query 绑定](/docs/form-binding)。`*http.Request` 不是允许的 handler 注入参数；通过 Context 和 FileHeader 处理请求。
 
 ## 四种文件参数
 
@@ -74,7 +76,11 @@ min(SetMaxFileSize 的配置值, SetMaxUploadFileSize 的配置值)
 
 默认是 `min(2 MiB, 1 MiB) = 1 MiB`，不是 2 MiB。多个小文件合计也可能触发磁盘溢写；超过阈值的文件可能整体存盘，不应理解为精确切出某文件的“剩余字节”。
 
-这不是进程的总内存限额：GBL 会先把受总 body 上限保护的**完整 multipart body 缓冲**，然后解析；非文件字段、MIME 元数据和解析器自身还占用内存。因此降低文件内存阈值不等于自动获得零拷贝或流式上传。
+这只是文件内容的合计内存预算，**不是总请求或进程内存限额**；非文件字段、MIME 元数据、body 缓冲与解析器自身还会占用内存。
+
+已知 `ContentLength >= 64 KiB`，且总 body 上限同时不大于单文件上限和有效文件内存预算时，框架才直接流式 `ReadForm`，并在关闭边界后排空尾部，以继续检查受限流。其他请求仍使用受总 body 上限保护的完整 body 缓冲；必要时先扫描单文件大小、阻止超大文件，再允许标准解析器溢写临时文件。默认总上限 5 MiB 大于单文件 1 MiB，因此默认走 buffered 路径。
+
+降低 `SetMaxFileSize` 不保证流式上传或零拷贝，也不能把某条解析路径概括为所有请求单次解析或完整峰值内存保证。
 
 ### 每个 setter 只能调用一次
 
@@ -169,27 +175,31 @@ func main() {
     gbl.SetMaxFileSize(gbl.ByteSize(4 << 20))
     gbl.SetMaxUploadFileSize(gbl.ByteSize(maxSavedFileBytes))
 
-    gbl.Post("/inspect", func(file *multipart.FileHeader) string {
-        if file == nil {
-            return "no file"
-        }
-        return fmt.Sprintf("bytes=%d", file.Size)
-    })
-    gbl.Post("/upload", func(c *gbl.Context, w http.ResponseWriter, file *multipart.FileHeader) StoredUpload {
-        if file == nil {
-            c.AbortWithStatusString(http.StatusBadRequest, "file is required")
-            return StoredUpload{}
-        }
-        saved, err := saveUpload(file)
-        if err != nil {
-            log.Printf("save upload failed: %v", err)
-            c.AbortWithStatusString(http.StatusInternalServerError, "cannot save upload")
-            return StoredUpload{}
-        }
-        w.WriteHeader(http.StatusCreated)
-        return saved
-    })
     gbl.Run()
+}
+
+// @Post("/inspect")
+func inspect(file *multipart.FileHeader) string {
+    if file == nil {
+        return "no file"
+    }
+    return fmt.Sprintf("bytes=%d", file.Size)
+}
+
+// @Post("/upload")
+func upload(c *gbl.Context, w http.ResponseWriter, file *multipart.FileHeader) StoredUpload {
+    if file == nil {
+        c.AbortWithStatusString(http.StatusBadRequest, "file is required")
+        return StoredUpload{}
+    }
+    saved, err := saveUpload(file)
+    if err != nil {
+        log.Printf("save upload failed: %v", err)
+        c.AbortWithStatusString(http.StatusInternalServerError, "cannot save upload")
+        return StoredUpload{}
+    }
+    w.WriteHeader(http.StatusCreated)
+    return saved
 }
 ```
 
@@ -211,23 +221,22 @@ curl -F 'file=@a.txt' http://localhost:9801/upload
 
 ## 多文件与文本字段一起使用
 
-下面是可加入上述程序的独立注册函数；在 Run 前调用它。文件集合长度与每个指针都由应用显式检查，`title` 使用文本 body-key 优先规则。
+下面的包级函数可加入上述程序，无需在 main 中调用；省略已有的 imports/main，仍由 CLI 启动。文件集合长度与每个指针都由应用显式检查，`title` 使用文本 body-key 优先规则。
 
 ```go
-func registerGallery() {
-    gbl.Post("/gallery", func(c *gbl.Context, title string, photos []*multipart.FileHeader) string {
-        if len(photos) == 0 || len(photos) > 4 {
-            c.AbortWithStatusString(http.StatusBadRequest, "upload 1 to 4 photos")
+// @Post("/gallery")
+func gallery(c *gbl.Context, title string, photos []*multipart.FileHeader) string {
+    if len(photos) == 0 || len(photos) > 4 {
+        c.AbortWithStatusString(http.StatusBadRequest, "upload 1 to 4 photos")
+        return ""
+    }
+    for _, photo := range photos {
+        if photo == nil || photo.Size == 0 {
+            c.AbortWithStatusString(http.StatusBadRequest, "empty photo")
             return ""
         }
-        for _, photo := range photos {
-            if photo == nil || photo.Size == 0 {
-                c.AbortWithStatusString(http.StatusBadRequest, "empty photo")
-                return ""
-            }
-        }
-        return fmt.Sprintf("%s: %d photos", title, len(photos))
-    })
+    }
+    return fmt.Sprintf("%s: %d photos", title, len(photos))
 }
 ```
 

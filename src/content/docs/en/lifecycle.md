@@ -1,6 +1,8 @@
 # Lifecycle
 
-GBL exposes one package-level engine. Assemble configuration, routes, and middleware serially, then call `gbl.Run()`, which blocks until the server stops. An engine serves only once: it cannot restart after shutdown, and there is no public `New` / `Reset` multi-instance API.
+Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+
+GBL exposes one package-level engine. Annotations on ordinary package functions declare routes; the CLI generates their table and parameter names at build time. In main, assemble configuration, global middleware and the panic processor serially, then call `gbl.Run()`, which blocks until the server stops. An engine serves only once: it cannot restart after shutdown, and there is no public `New` / `Reset` multi-instance API.
 
 ## The single-use Run sequence
 
@@ -9,8 +11,8 @@ Run atomically claims its slot before doing startup work. Concurrent or subseque
 | Order | Work |
 |---|---|
 | 1 | Claim Run; all assembly APIs become frozen |
-| 2 | Read defaults or the complete SetConfig snapshot; load TLS certificate/key if enabled |
-| 3 | Validate handlers, recover required parameter names, build binding plans/routing trees, fix middleware chains |
+| 2 | Require the CLI-generated route table; read defaults or the complete SetConfig snapshot and load TLS certificate/key if enabled |
+| 3 | Validate the CLI-generated table and parameter names, build binding plans/routing trees, fix global middleware chains |
 | 4 | Listen on `":" + Port`; construct http.Server with configured timeouts and the outer CORS wrapper if enabled |
 | 5 | Install signal handling; publish server/listener and release Shutdown calls waiting during startup |
 | 6 | Logger.Print banner, custom Logger Warn/Error probes, then readiness Info |
@@ -24,12 +26,21 @@ It does not wait for Serve to begin or Run to return.
 
 | Assembly input | Rule |
 |---|---|
-| `Get` / `Post` and other verbs, `Group`, group routes | Before the first Run claim |
-| `Use` / `GroupUse` | May be added before or after routes, but before Run |
+| Annotated routes and package `@Group` prefixes | The CLI generates the route table at build time; Run requires it even when empty |
+| `Use` | Append global route middleware in main before Run; it does not parse annotations |
 | `SetConfig` / `SetLogger` / `SetCorsConfig` / `SetCompress` | Each at most once, before Run |
 | Three size setters, `RegisterPanicProcessor` | Before Run; each size setter at most once |
 
-`GroupUse` applies to **all routes registered through that same group object**, including routes registered before the middleware. Chains freeze at Run, rather than affecting only subsequent registrations. Global middleware executes before group middleware.
+`Use` accepts global middleware injected through ordinary code, not annotations. Inject the panic processor with `RegisterPanicProcessor` in main too. There is no group middleware or `@GroupUse`. Put a package prefix before the package declaration in one active non-test file; it does not inherit into subpackages:
+
+```go
+// @Group("/v1")
+package main
+```
+
+For example, `@Get("/health")` then serves `/v1/health`. Place annotations directly above ordinary, non-generic package functions, not methods, main or init, and not inside functions or on initialization declarations. Paths and prefixes need a nonempty segment; `/` alone is unsupported.
+
+The CLI compiles routes and parameter names into the generated table, without runtime source fallback or parameter-name recovery. Production builds support `-trimpath` and `-ldflags="-s -w"`; the binary needs no source, CLI or DWARF at runtime.
 
 Assembly-order violations log `assembly rejected` and panic. Startup/configuration/registration failures normally log `startup aborted` and panic. A custom Logger panic instead attempts independent diagnostics and exits; recover and pending defers cannot be relied on. See [Logging](/docs/logging).
 
@@ -84,10 +95,13 @@ import (
 )
 
 func main() {
-    gbl.Get("/health", func() string { return "ok" })
+    defer scheduleShutdown(30 * time.Second)()
+    gbl.Run()
+}
+
+func scheduleShutdown(after time.Duration) func() {
     finished := make(chan struct{})
-    timer := time.NewTimer(30 * time.Second)
-    defer timer.Stop()
+    timer := time.NewTimer(after)
     go func() {
         select {
         case <-finished:
@@ -100,12 +114,17 @@ func main() {
             gbl.Warn("shutdown did not finish", "error", err)
         }
     }()
-    gbl.Run()
-    close(finished)
+    return func() {
+        timer.Stop()
+        close(finished)
+    }
 }
+
+// @Get("/health")
+func health() string { return "ok" }
 ```
 
-Start with `go run .` and verify from another terminal with `curl http://localhost:9801/health`, or `curl.exe` in Windows PowerShell. Applications that retry after timeout need additional main-goroutine coordination; this demonstration does not guarantee all requests finish.
+Start with `go run github.com/gblgo/gbl/cmd/gbl run` and verify from another terminal with `curl http://localhost:9801/health`, or `curl.exe` in Windows PowerShell. Applications that retry after timeout need additional main-goroutine coordination; this demonstration does not guarantee all requests finish.
 
 ## Signals and Windows
 
@@ -118,12 +137,19 @@ Run watches `SIGINT` / `SIGTERM` with a fixed **5-second** graceful window. On f
 
 Windows typically delivers SIGINT from Ctrl+C, not equivalent SIGTERM delivery. Windows services should invoke Shutdown from their service-control handler rather than assuming Unix signal behavior.
 
-In containers, run the **built application binary** as the directly signal-controlled main process, using exec-form startup. Give the orchestrator more than five seconds plus application cleanup margin. Do not treat development `go run` wrappers as a production signal-forwarding guarantee.
+In containers, run the **built application binary** as the directly signal-controlled main process, using exec-form startup. Give the orchestrator more than five seconds plus application cleanup margin. Do not treat development GBL CLI wrappers as a production signal-forwarding guarantee.
 
 ## Startup failures and testing boundaries
 
-Busy ports, invalid TLS material, duplicate routes, invalid CORS/compression policies, and unavailable required handler metadata abort startup. Failure also releases Shutdown calls waiting for publication. Without a published server to drain, Shutdown returns `http.ErrServerClosed`.
+Busy ports, invalid TLS material, duplicate routes, invalid CORS/compression policies, and missing or invalid generated route/parameter metadata abort startup. Failure also releases Shutdown calls waiting for publication. Without a published server to drain, Shutdown returns `http.ErrServerClosed`.
 
-There is no exported engine object to pass directly to `httptest.NewServer`. Unit-test ordinary business functions in isolation; run application-level HTTP tests against a separate server process. Use the [CLI](/docs/cli) test path for annotated registrations: plain go test does not scan annotations.
+There is no exported engine object to pass directly to `httptest.NewServer`. Unit-test ordinary business functions in isolation; run application-level HTTP tests against a separate server process. Use the [CLI](/docs/cli) for tests and builds to regenerate the annotated route table; plain Go commands do not scan annotations:
+
+```sh
+go run github.com/gblgo/gbl/cmd/gbl test ./...
+go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
+```
+
+After init, the shortcuts are `gbl test ./...` and `gbl build -trimpath -ldflags="-s -w" -o app .`. Build/test package targets such as `.` or `./...`, not file targets such as `main.go`. Deploy the generated binary, using `-o app.exe` on Windows.
 
 Related: [Configuration](/docs/configuration), [Logging](/docs/logging), [SSE](/docs/sse), [ResponseWriter](/docs/response-writer), and [Deployment](/docs/deployment).

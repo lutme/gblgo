@@ -1,6 +1,8 @@
 # 服务生命周期
 
-GBL 对外只有一个包级引擎。先串行装配配置、路由与中间件，再调用 `gbl.Run()`；它阻塞到服务结束。同一引擎只能运行一次，不能停机后重启，也没有公开的 `New` / `Reset` 多实例入口。
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
+GBL 对外只有一个包级引擎。路由由普通包函数上的注解声明，CLI 在构建时生成含参数名的路由表；main 串行装配配置、全局中间件和异常处理器，再调用 `gbl.Run()`，它阻塞到服务结束。同一引擎只能运行一次，不能停机后重启，也没有公开的 `New` / `Reset` 多实例入口。
 
 ## Run 的单次启动顺序
 
@@ -9,8 +11,8 @@ GBL 对外只有一个包级引擎。先串行装配配置、路由与中间件�
 | 顺序 | 工作 |
 |---|---|
 | 1 | 占用运行名额，所有装配 API 从此冻结 |
-| 2 | 读取默认配置或 `SetConfig` 安装的完整快照；如启用 TLS，加载证书与私钥 |
-| 3 | 校验 handler、恢复必要的参数名、生成装配计划与路由树、固定中间件链 |
+| 2 | 确认 CLI 已提供生成的路由表；读取默认配置或 `SetConfig` 安装的完整快照，如启用 TLS，加载证书与私钥 |
+| 3 | 校验 CLI 生成的路由表和其中的参数名、构建装配计划与路由树、固定全局中间件链 |
 | 4 | 监听 `":" + Port`，创建带配置超时的 `http.Server`；有 CORS 时加最外层包装 |
 | 5 | 安装信号监听，发布 server 与监听器，唤醒启动期间等待的 Shutdown |
 | 6 | 经 Logger.Print 输出横幅，探测自定义 Logger 的 Warn / Error，再输出就绪 Info |
@@ -24,12 +26,21 @@ GBL 对外只有一个包级引擎。先串行装配配置、路由与中间件�
 
 | 装配输入 | 规则 |
 |---|---|
-| `Get` / `Post` 等、`Group` 和分组路由 | 必须早于首次 Run |
-| `Use` / `GroupUse` | 可以在路由之前或之后添加，但必须早于 Run |
+| 注解路由与包级 `@Group` 前缀 | 由 CLI 在构建时生成路由表；Run 要求该表，即使为空 |
+| `Use` | 在 main 中追加全局路由链，必须早于 Run；不解析注解 |
 | `SetConfig` / `SetLogger` / `SetCorsConfig` / `SetCompress` | 各自最多一次，并早于 Run |
 | 三个大小 setter、`RegisterPanicProcessor` | 早于 Run；大小 setter 各自最多一次 |
 
-`GroupUse` 对**通过同一个组对象注册的所有路由**生效，包括添加中间件之前注册的路由；组链在 Run 时固定。它不是只影响后续路由的即时快照。全局中间件先于分组中间件执行。
+`Use` 只接收普通代码注入的全局中间件，不读取注解；异常处理器也在 main 中通过 `RegisterPanicProcessor` 注入。没有分组中间件或 `@GroupUse`。包级前缀只放在一个 active 非测试文件的 package 声明前，不继承到子包：
+
+```go
+// @Group("/v1")
+package main
+```
+
+例如 `@Get("/health")` 的最终路径是 `/v1/health`。注解紧贴普通、非泛型包函数，不用于方法、main 或 init，也不放在函数内部或初始化声明上。路径和前缀必须包含非空段，`/` 单独不受支持。
+
+CLI 把路由与参数名编译进生成表，无运行期源码 fallback 或形参名恢复。生产构建支持 `-trimpath` 和 `-ldflags="-s -w"`，运行二进制不需要源码、CLI 或 DWARF。
 
 装配顺序违规会通过 Logger 记录 `assembly rejected` 并 panic。启动、配置和注册失败通常记录 `startup aborted` 再 panic。自定义 Logger 自身 panic 会走独立诊断并退出进程，不能依赖 recover 或 defer 收尾，详见 [日志](/docs/logging)。
 
@@ -84,10 +95,13 @@ import (
 )
 
 func main() {
-    gbl.Get("/health", func() string { return "ok" })
+    defer scheduleShutdown(30 * time.Second)()
+    gbl.Run()
+}
+
+func scheduleShutdown(after time.Duration) func() {
     finished := make(chan struct{})
-    timer := time.NewTimer(30 * time.Second)
-    defer timer.Stop()
+    timer := time.NewTimer(after)
     go func() {
         select {
         case <-finished:
@@ -100,12 +114,17 @@ func main() {
             gbl.Warn("shutdown did not finish", "error", err)
         }
     }()
-    gbl.Run()
-    close(finished)
+    return func() {
+        timer.Stop()
+        close(finished)
+    }
 }
+
+// @Get("/health")
+func health() string { return "ok" }
 ```
 
-用 `go run .` 启动后，可在另一个终端用 `curl http://localhost:9801/health` 检查，Windows PowerShell 用 `curl.exe`。若应用需要超时后重试，必须额外协调主 goroutine 等待这套重试策略，不能照搬本演示就宣称保证所有请求完成。
+用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动后，可在另一个终端用 `curl http://localhost:9801/health` 检查，Windows PowerShell 用 `curl.exe`。若应用需要超时后重试，必须额外协调主 goroutine 等待这套重试策略，不能照搬本演示就宣称保证所有请求完成。
 
 ## 信号停机与 Windows
 
@@ -118,12 +137,19 @@ Run 监听 `SIGINT` / `SIGTERM`，信号触发固定 **5 秒**优雅窗口。窗
 
 Windows 通常只从 Ctrl+C 收到 SIGINT，不提供同样的 SIGTERM 交付。Windows 服务应从自己的服务控制处理器调用 Shutdown，不要假设 Unix 信号流程可直接移植。
 
-容器中应让**构建后的应用二进制**成为直接受信号控制的主进程，使用 exec 形式启动，并给编排器大于 5 秒且包含业务清理余量的终止窗口。不要把开发用 `go run` 包装层的信号转发当作生产保证。
+容器中应让**构建后的应用二进制**成为直接受信号控制的主进程，使用 exec 形式启动，并给编排器大于 5 秒且包含业务清理余量的终止窗口。不要把开发用 GBL CLI 包装层的信号转发当作生产保证。
 
 ## 启动失败与测试边界
 
-端口占用、TLS 加载失败、路由冲突、非法 CORS / 压缩配置、不可恢复的 handler 参数元数据都会中止启动。启动失败也会唤醒正在等发布的 Shutdown；无可停机 server 时返回 `http.ErrServerClosed`。
+端口占用、TLS 加载失败、路由冲突、非法 CORS / 压缩配置、缺失或无效的生成路由/参数元数据都会中止启动。启动失败也会唤醒正在等发布的 Shutdown；无可停机 server 时返回 `http.ErrServerClosed`。
 
-对外没有可直接传给 `httptest.NewServer` 的公开引擎对象。业务函数可独立单元测试；服务级测试可在独立进程启动应用并通过真实 HTTP 请求验证。测试注解路由时使用 [CLI](/docs/cli) 的 test 路径，普通 go test 不会扫描注解。
+对外没有可直接传给 `httptest.NewServer` 的公开引擎对象。业务函数可独立单元测试；服务级测试可在独立进程启动应用并通过真实 HTTP 请求验证。测试与构建都使用 [CLI](/docs/cli)，它会重新生成注解路由表；普通 Go 命令不会扫描注解：
+
+```sh
+go run github.com/gblgo/gbl/cmd/gbl test ./...
+go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
+```
+
+已 init 的快捷方式对应 `gbl test ./...` 与 `gbl build -trimpath -ldflags="-s -w" -o app .`。构建/测试使用 `.` 或 `./...` 等包目标，不使用 `main.go` 文件目标；部署运行生成的二进制（Windows 用 `-o app.exe`）。
 
 相关文档：[配置](/docs/configuration)、[日志](/docs/logging)、[SSE](/docs/sse)、[ResponseWriter](/docs/response-writer)、[部署](/docs/deployment)。

@@ -1,5 +1,7 @@
 # Context 详解
 
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
 `*gbl.Context` 是匹配路由后创建的请求级句柄：它贯穿[中间件](/docs/middleware)，也可以声明为 handler 参数，由框架注入。请求数据通过 accessor 读取，业务输入优先使用[自动参数绑定](/docs/handlers)，业务响应通常由返回值自动写回。
 
 ## 请求与响应的访问边界
@@ -7,14 +9,15 @@
 Context **没有导出的 `Request` 或响应 writer 字段**。不要使用 `c.Request`、`c.Writer`、`c.JSON` 等不存在的 API。原始 `*http.Request` 也不是可注入参数：直接声明它会在启动时被拒绝。
 
 ```go
-gbl.Get("/inspect", func(c *gbl.Context) map[string]string {
+// @Get("/inspect")
+func inspect(c *gbl.Context) map[string]string {
     return map[string]string{
         "method": c.Method(),
         "path":   c.Path(),
         "host":   c.Host(),
         "trace":  c.Header("X-Request-ID"),
     }
-})
+}
 ```
 
 需要控制响应头、状态或 body 时，在 **handler** 中声明 `http.ResponseWriter`，见[ResponseWriter 进阶](/docs/response-writer)。中间件签名固定为 `func(*gbl.Context)`，不能声明额外的注入参数。
@@ -51,22 +54,23 @@ gbl.Get("/inspect", func(c *gbl.Context) map[string]string {
 
 **Query accessor 的容错读取与自动绑定的严格解析是两条路径：**
 
-- accessor 首次使用时解析并缓存完整 query；它没有错误返回值，跳过包含分号或无效百分号转义的键值对，保留其他合法对；`+` 解码为空格；
+- accessor 首次使用时解析并缓存完整 query；它没有错误返回值，跳过包含分号或无效百分号转义的键值对，保留其他合法对；`+` 解码为空格，访问本身不因这些语法片段返回 400；
 - 自动绑定在需要解析 query 的路由上拒绝分号和无效百分号转义，即使错误来自不参与绑定的字段，也可能返回 400；
 - 所有请求还受 URL query 的 10,000 参数上限约束；超过上限在进入路由链之前失败。容错读取不能绕过该上限。
 
 ```go
-// GET /search?q=go&q=web&bad=%zz
-// 这个 handler 没有业务绑定参数，Query 可以保留合法 q。
-gbl.Get("/search", func(c *gbl.Context) []string {
-    return c.QueryValues("q") // ["go", "web"]
-})
+// @Get("/search")
+func search(c *gbl.Context) []string {
+    return c.QueryValues("q")
+}
 
-// 同样的 query 在需要解析的自动绑定路由上会被拒绝。
-gbl.Get("/strict-search", func(q string) string {
+// @Get("/strict-search")
+func strictSearch(q string) string {
     return q
-})
+}
 ```
+
+`/search?q=go&q=web&bad=%zz` 保留合法值 `go`、`web`；同一 query 用于 `/strict-search` 则因严格绑定解析返回 400。JSON 绑定不解析未使用的 malformed query，仍受全局参数数量上限保护。
 
 ### FormValue 与 PostFormValue
 
@@ -82,7 +86,8 @@ type FormInput struct {
     Name string
 }
 
-gbl.Post("/form", func(c *gbl.Context, input FormInput) map[string]string {
+// @Post("/form")
+func form(c *gbl.Context, input FormInput) map[string]string {
     // 自动绑定已经完成；URL-encoded/multipart body 可从 accessor 读取。
     return map[string]string{
         "bound": input.Name,
@@ -90,7 +95,7 @@ gbl.Post("/form", func(c *gbl.Context, input FormInput) map[string]string {
         "post":  c.PostFormValue("name"),
         "query": c.Query("name"),
     }
-})
+}
 ```
 
 ### Body：有限流与绑定重放
@@ -136,7 +141,8 @@ c.AbortWithStatusJSON(http.StatusForbidden, map[string]string{"error": "forbidde
 Context 和注入的 writer 都会复位归池，**只能在本请求存活期间使用**。Context 原则上只由请求 goroutine 使用；不要把它存到全局、缓存、后台任务或 SSE 终态回调中。
 
 ```go
-gbl.Get("/audit", func(c *gbl.Context) string {
+// @Get("/audit")
+func audit(c *gbl.Context) string {
     path := c.Path()
     requestID := c.Header("X-Request-ID")
     // 只传自己的值，不在 goroutine 中捕获 c。
@@ -144,7 +150,7 @@ gbl.Get("/audit", func(c *gbl.Context) string {
         gbl.Info("audit", "path", path, "request_id", requestID)
     }(path, requestID)
     return "accepted"
-})
+}
 ```
 
 取出指针、map、切片或结构体不等于深拷贝。若异步任务还会与请求代码共享可变数据，请自行复制或同步；需要可靠投递和停机等待时，使用由应用管理的任务队列，而不是无限启动 goroutine。

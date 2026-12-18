@@ -1,5 +1,7 @@
 # 配置
 
+示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+
 GBL 内核不读取 YAML、环境变量或配置中心。未调用 `SetConfig` 时使用框架默认值；需要调整时，在代码中构造完整的 `Config`，在 `Run` 前安装一次。业务配置由应用解析，再把服务运行参数交给 GBL。
 
 ## SetConfig：完整替换，不是合并
@@ -46,7 +48,7 @@ SSE 不把 `WriteTimeout` 当作整条流的总寿命：每一帧写入前都会
 
 ## 完整示例：改端口并显式保留默认超时
 
-保存为 `main.go`，已有 Go 模块并引入 `github.com/gblgo/gbl` 后可用 `go run .` 启动。
+保存为 `main.go`，已有 Go 模块并引入 `github.com/gblgo/gbl` 后可用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动。
 
 ```go
 package main
@@ -65,9 +67,11 @@ func main() {
         WriteTimeout:      10 * time.Second,
         IdleTimeout:       time.Minute,
     })
-    gbl.Get("/health", func() string { return "ok" })
     gbl.Run()
 }
+
+// @Get("/health")
+func health() string { return "ok" }
 ```
 
 验证：
@@ -101,9 +105,11 @@ func main() {
         WriteTimeout:      10 * time.Second,
         IdleTimeout:       time.Minute,
     })
-    gbl.Get("/health", func() string { return "ok" })
     gbl.Run()
 }
+
+// @Get("/health")
+func health() string { return "ok" }
 ```
 
 TLS 开关由两个路径推导，没有公开的 `useTLS` 字段可设置。`SetConfig` 检查路径是否成对；`Run` 会加载证书，文件不存在、格式错误或密钥不匹配会导致启动失败。
@@ -128,7 +134,7 @@ gbl.SetMaxFileSize(4 << 20)
 gbl.SetMaxUploadFileSize(8 << 20)
 ```
 
-三个 setter 均拒绝零和负数；非法第一次也消耗各自的一次性名额。总请求体的缓冲、非文件字段等还会使用额外内存，不能把 `SetMaxFileSize` 当作进程内存预算。更多见 [文件上传](/docs/uploads)。
+三个 setter 均拒绝零和负数；非法第一次也消耗各自的一次性名额。`SetMaxFileSize` 的有效文件内容预算是 `min(配置预算, 单文件上限)`，不是整个请求或进程的内存预算。已知长度至少 64 KiB 且总 body 上限同时不大于单文件上限和有效预算时才流式 ReadForm 并排空尾部；其他请求保持 buffered，必要时先扫描文件大小再允许溢写。body 缓冲、非文件字段等还占额外内存。更多见 [文件上传](/docs/uploads)。
 
 ## 装配期配置清单
 
