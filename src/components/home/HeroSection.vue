@@ -92,7 +92,7 @@ onMounted(() => {
             <dd>{{ t('hero.stats.deps') }}</dd>
           </div>
           <div class="stat">
-            <dt>2</dt>
+            <dt>CLI</dt>
             <dd>{{ t('hero.stats.registration') }}</dd>
           </div>
           <div class="stat">

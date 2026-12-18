@@ -36,12 +36,10 @@ onMounted(() => {
           </defs>
 
           <circle cx="210" cy="220" r="186" class="ring ring-outer" />
-          <circle cx="210" cy="220" r="130" class="ring ring-mid" />
           <circle cx="210" cy="220" r="74" class="ring ring-core" />
           <circle cx="210" cy="220" r="74" fill="url(#core-glow)" />
 
           <text x="210" y="52" class="ring-label">{{ t('onion.engineMw') }}</text>
-          <text x="210" y="108" class="ring-label mid">{{ t('onion.groupMw') }}</text>
           <text x="210" y="225" class="ring-label core">{{ t('onion.handlerNode') }}</text>
 
           <text x="210" y="18" class="phase-label req">{{ t('onion.requestPhase') }} ↓</text>
@@ -101,10 +99,6 @@ onMounted(() => {
   stroke: rgba(61, 139, 255, 0.55);
   stroke-dasharray: 5 7;
 }
-.ring-mid {
-  stroke: rgba(124, 108, 255, 0.6);
-  stroke-dasharray: 5 7;
-}
 .ring-core {
   stroke: rgba(70, 230, 224, 0.75);
 }
@@ -115,9 +109,6 @@ onMounted(() => {
   font-weight: 600;
   text-anchor: middle;
   letter-spacing: 0.06em;
-}
-.ring-label.mid {
-  fill: var(--aurora-violet);
 }
 .ring-label.core {
   fill: var(--glow-cyan);

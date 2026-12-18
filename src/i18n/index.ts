@@ -26,7 +26,12 @@ export function setLocale(locale: Locale) {
   i18n.global.locale.value = locale
   localStorage.setItem(STORAGE_KEY, locale)
   document.documentElement.lang = locale
-  document.title = i18n.global.t('meta.title')
+  const title = i18n.global.t('meta.title')
+  const description = i18n.global.t('meta.description')
+  document.title = title
+  document.querySelector<HTMLMetaElement>('meta[property="og:title"]')!.content = title
+  document.querySelector<HTMLMetaElement>('meta[name="description"]')!.content = description
+  document.querySelector<HTMLMetaElement>('meta[property="og:description"]')!.content = description
 }
 
 export function currentLocale(): Locale {

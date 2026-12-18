@@ -2,43 +2,26 @@ export const helloCode = `package main
 
 import "github.com/gblgo/gbl"
 
-func hello(name string) string {
-    return "Hello, " + name + "!"
-}
-
 func main() {
-    gbl.Get("/hello", hello)
     gbl.Run()
-}`
-
-export const annotatedHelloCode = `package main
-
-import "github.com/gblgo/gbl"
+}
 
 // @Get("/hello")
 func hello(name string) string {
     return "Hello, " + name + "!"
-}
-
-func main() {
-    gbl.Run()
 }`
 
 export const installCode = `# Skip go mod init if the application already has go.mod.
 go mod init example.com/hello
 go get github.com/gblgo/gbl`
 
-export const runCode = `go run .
+export const runCode = `go run github.com/gblgo/gbl/cmd/gbl run
 
 # In another terminal:
 curl "http://localhost:9801/hello?name=Go"
 # Hello, Go!`
 
-export const annotatedRunCode = `go run github.com/gblgo/gbl/cmd/gbl run -ldflags="-s=false -w=false"
-
-# In another terminal:
-curl "http://localhost:9801/hello?name=Go"
-# Hello, Go!`
+export const exampleRunCode = `go run github.com/gblgo/gbl/cmd/gbl run`
 
 export const configureCode = `gbl.SetConfig(&gbl.Config{
     Port:              "8080",
@@ -48,7 +31,8 @@ export const configureCode = `gbl.SetConfig(&gbl.Config{
     IdleTimeout:       time.Minute,
 })`
 
-export const crudCode = `package main
+export const crudCode = `// @Group("/api")
+package main
 
 import (
     "net/http"
@@ -70,48 +54,56 @@ var (
 )
 
 func main() {
-    api := gbl.Group("/api")
-    api.Get("/items", func() []Item {
-        mu.Lock()
-        defer mu.Unlock()
-        list := make([]Item, 0, len(items))
-        for _, item := range items {
-            list = append(list, item)
-        }
-        sort.Slice(list, func(i, j int) bool { return list[i].Id < list[j].Id })
-        return list
-    })
-    api.Get("/items/:id", func(c *gbl.Context, id int) Item {
-        mu.Lock()
-        defer mu.Unlock()
-        item, ok := items[id]
-        if !ok {
-            c.AbortWithStatusString(http.StatusNotFound, "item not found")
-        }
-        return item
-    })
-    api.Post("/items", func(w http.ResponseWriter, item Item) Item {
-        mu.Lock()
-        defer mu.Unlock()
-        item.Id = nextID
-        nextID++
-        items[item.Id] = item
-        w.WriteHeader(http.StatusCreated)
-        return item
-    })
-    api.Delete("/items/:id", func(c *gbl.Context, w http.ResponseWriter, id int) {
-        mu.Lock()
-        defer mu.Unlock()
-        if _, ok := items[id]; !ok {
-            c.AbortWithStatusString(http.StatusNotFound, "item not found")
-        }
-        delete(items, id)
-        w.WriteHeader(http.StatusNoContent)
-    })
     gbl.Run()
+}
+
+// @Get("/items")
+func listItems() []Item {
+    mu.Lock()
+    defer mu.Unlock()
+    list := make([]Item, 0, len(items))
+    for _, item := range items {
+        list = append(list, item)
+    }
+    sort.Slice(list, func(i, j int) bool { return list[i].Id < list[j].Id })
+    return list
+}
+
+// @Get("/items/:id")
+func getItem(c *gbl.Context, id int) Item {
+    mu.Lock()
+    defer mu.Unlock()
+    item, ok := items[id]
+    if !ok {
+        c.AbortWithStatusString(http.StatusNotFound, "item not found")
+    }
+    return item
+}
+
+// @Post("/items")
+func createItem(w http.ResponseWriter, item Item) Item {
+    mu.Lock()
+    defer mu.Unlock()
+    item.Id = nextID
+    nextID++
+    items[item.Id] = item
+    w.WriteHeader(http.StatusCreated)
+    return item
+}
+
+// @Delete("/items/:id")
+func deleteItem(c *gbl.Context, w http.ResponseWriter, id int) {
+    mu.Lock()
+    defer mu.Unlock()
+    if _, ok := items[id]; !ok {
+        c.AbortWithStatusString(http.StatusNotFound, "item not found")
+    }
+    delete(items, id)
+    w.WriteHeader(http.StatusNoContent)
 }`
 
-export const authCode = `package main
+export const authCode = `// @Group("/api")
+package main
 
 import (
     "net/http"
@@ -125,21 +117,24 @@ type Order struct {
 }
 
 func main() {
-    api := gbl.Group("/api")
-    api.GroupUse(func(c *gbl.Context) {
-        // Demonstration only; real applications must validate credentials.
-        if c.Header("Authorization") != "Bearer demo-token" {
-            c.AbortWithStatusJSON(http.StatusUnauthorized,
-                map[string]string{"error": "unauthorized"})
-        }
-        c.Set("uid", int64(42))
-        c.Next()
-    })
-    api.Get("/orders", func(c *gbl.Context) []Order {
-        uid := c.Value[int64]("uid")
-        return []Order{{Id: 1, UserId: uid}}
-    })
+    gbl.Use(authenticate)
     gbl.Run()
+}
+
+func authenticate(c *gbl.Context) {
+    // Demonstration only; real applications must validate credentials.
+    if c.Header("Authorization") != "Bearer demo-token" {
+        c.AbortWithStatusJSON(http.StatusUnauthorized,
+            map[string]string{"error": "unauthorized"})
+    }
+    c.Set("uid", int64(42))
+    c.Next()
+}
+
+// @Get("/orders")
+func orders(c *gbl.Context) []Order {
+    uid := c.Value[int64]("uid")
+    return []Order{{Id: 1, UserId: uid}}
 }`
 
 export const uploadCode = `package main
@@ -155,16 +150,20 @@ import (
 func main() {
     gbl.SetMaxBodySize(gbl.ByteSize(16 << 20))
     gbl.SetMaxUploadFileSize(gbl.ByteSize(5 << 20))
-    gbl.Post("/upload", func(c *gbl.Context, avatar *multipart.FileHeader) string {
-        if avatar == nil {
-            c.AbortWithStatusString(http.StatusBadRequest, "avatar required")
-        }
-        return fmt.Sprintf("%s (%d bytes)", avatar.Filename, avatar.Size)
-    })
-    gbl.Post("/gallery", func(photos []*multipart.FileHeader) string {
-        return fmt.Sprintf("%d files uploaded", len(photos))
-    })
     gbl.Run()
+}
+
+// @Post("/upload")
+func upload(c *gbl.Context, avatar *multipart.FileHeader) string {
+    if avatar == nil {
+        c.AbortWithStatusString(http.StatusBadRequest, "avatar required")
+    }
+    return fmt.Sprintf("%s (%d bytes)", avatar.Filename, avatar.Size)
+}
+
+// @Post("/gallery")
+func gallery(photos []*multipart.FileHeader) string {
+    return fmt.Sprintf("%d files uploaded", len(photos))
 }`
 
 export const envelopeCode = `package main
@@ -184,17 +183,20 @@ func main() {
             "message": "internal error",
         }, gbl.HTTPStatus(http.StatusInternalServerError)
     })
-    gbl.Get("/boom", func() string {
-        panic(errors.New("internal failure"))
-    })
-    gbl.Get("/admin", func(c *gbl.Context) string {
-        if c.Header("Authorization") != "Bearer demo-token" {
-            // Explicit rejection commits its own response, bypassing the processor.
-            c.AbortWithStatusString(http.StatusForbidden, "forbidden")
-        }
-        return "admin"
-    })
     gbl.Run()
+}
+
+// @Get("/boom")
+func boom() string {
+    panic(errors.New("internal failure"))
+}
+
+// @Get("/admin")
+func admin(c *gbl.Context) string {
+    if c.Header("Authorization") != "Bearer demo-token" {
+        c.AbortWithStatusString(http.StatusForbidden, "forbidden")
+    }
+    return "admin"
 }`
 
 export const sseCode = `package main
@@ -206,21 +208,23 @@ import (
 )
 
 func main() {
-    gbl.Get("/events", func(s gbl.SSEWriter) {
-        ticker := time.NewTicker(time.Second)
-        defer ticker.Stop()
-        for index := 1; index <= 3; index++ {
-            select {
-            case <-s.Done():
+    gbl.Run()
+}
+
+// @Get("/events")
+func events(s gbl.SSEWriter) {
+    ticker := time.NewTicker(time.Second)
+    defer ticker.Stop()
+    for index := 1; index <= 3; index++ {
+        select {
+        case <-s.Done():
+            return
+        case <-ticker.C:
+            if err := s.Send(map[string]int{"index": index}); err != nil {
                 return
-            case <-ticker.C:
-                if err := s.Send(map[string]int{"index": index}); err != nil {
-                    return
-                }
             }
         }
-    })
-    gbl.Run()
+    }
 }`
 
 export const exampleRequests = {
@@ -258,9 +262,10 @@ export const scenarios: Scenario[] = [
   {
     id: 'path',
     doc: '/docs/routing',
-    code: `gbl.Get("/user/:id", func(id string) string {
+    code: `// @Get("/user/:id")
+func user(id string) string {
     return "user " + id
-})`,
+}`,
     request: `GET /user/42 HTTP/1.1
 Host: localhost:9801`,
     response: `HTTP/1.1 200 OK
@@ -276,10 +281,11 @@ user 42`,
     Name string
 }
 
-gbl.Post("/user", func(u User) User {
+// @Post("/user")
+func updateUser(u User) User {
     u.Name = strings.ToUpper(u.Name)
     return u
-})`,
+}`,
     request: `POST /user HTTP/1.1
 Host: localhost:9801
 Content-Type: application/json
@@ -293,9 +299,10 @@ Content-Type: application/json; charset=utf-8
   {
     id: 'query',
     doc: '/docs/form-binding',
-    code: `gbl.Get("/search", func(keyword string, limit int) string {
+    code: `// @Get("/search")
+func search(keyword string, limit int) string {
     return fmt.Sprintf("%s:%d", keyword, limit)
-})`,
+}`,
     request: `GET /search?keyword=gbl&limit=5 HTTP/1.1
 Host: localhost:9801`,
     response: `HTTP/1.1 200 OK
@@ -306,9 +313,10 @@ gbl:5`,
   {
     id: 'form',
     doc: '/docs/form-binding',
-    code: `gbl.Post("/profile", func(name string, tags []string) string {
+    code: `// @Post("/profile")
+func profile(name string, tags []string) string {
     return fmt.Sprintf("%s: %v", name, tags)
-})`,
+}`,
     request: `POST /profile?name=Query&tags=ignored HTTP/1.1
 Host: localhost:9801
 Content-Type: application/x-www-form-urlencoded
@@ -322,12 +330,13 @@ Ada: [go web]`,
   {
     id: 'upload',
     doc: '/docs/uploads',
-    code: `gbl.Post("/upload", func(c *gbl.Context, avatar *multipart.FileHeader) string {
+    code: `// @Post("/upload")
+func upload(c *gbl.Context, avatar *multipart.FileHeader) string {
     if avatar == nil {
         c.AbortWithStatusString(http.StatusBadRequest, "avatar required")
     }
     return fmt.Sprintf("%s (%d bytes)", avatar.Filename, avatar.Size)
-})`,
+}`,
     request: `POST /upload HTTP/1.1
 Host: localhost:9801
 Content-Type: multipart/form-data; boundary=X
@@ -346,9 +355,10 @@ photo.png (24576 bytes)`,
   {
     id: 'returns',
     doc: '/docs/response-writer',
-    code: `gbl.Get("/stats", func() map[string]int {
+    code: `// @Get("/stats")
+func stats() map[string]int {
     return map[string]int{"routes": 7}
-})`,
+}`,
     request: `GET /stats HTTP/1.1
 Host: localhost:9801`,
     response: `HTTP/1.1 200 OK

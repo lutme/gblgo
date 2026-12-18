@@ -1,34 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import CodeBlock from '@/components/CodeBlock.vue'
-import { installCode, helloCode, annotatedHelloCode, runCode, annotatedRunCode, configureCode } from '@/content/samples'
+import { installCode, helloCode, runCode, configureCode } from '@/content/samples'
 import { revealOnScroll } from '@/lib/motion'
 
 const { t } = useI18n()
 const root = ref<HTMLElement | null>(null)
-const modes = ['manual', 'annotated'] as const
-const mode = ref<(typeof modes)[number]>('manual')
 
-const steps = computed(() => [
+const steps = [
   { n: '01', titleKey: 'quickstart.step1', descKey: 'quickstart.step1Desc', code: installCode, lang: 'bash', icon: 'lucide:download' },
-  { n: '02', titleKey: 'quickstart.step2', descKey: 'quickstart.step2Desc', code: mode.value === 'manual' ? helloCode : annotatedHelloCode, lang: 'go', icon: 'lucide:code-2' },
-  { n: '03', titleKey: 'quickstart.step3', descKey: mode.value === 'manual' ? 'quickstart.manualRunDesc' : 'quickstart.annotatedRunDesc', code: mode.value === 'manual' ? runCode : annotatedRunCode, lang: 'bash', icon: 'lucide:play' },
-])
-
-function onModeKeydown(e: KeyboardEvent, index: number) {
-  let next: number
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (index + 1) % modes.length
-  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (index + modes.length - 1) % modes.length
-  else if (e.key === 'Home') next = 0
-  else if (e.key === 'End') next = modes.length - 1
-  else return
-  e.preventDefault()
-  mode.value = modes[next]!
-  const button = e.currentTarget as HTMLButtonElement
-  button.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
-}
+  { n: '02', titleKey: 'quickstart.step2', descKey: 'quickstart.step2Desc', code: helloCode, lang: 'go', icon: 'lucide:code-2' },
+  { n: '03', titleKey: 'quickstart.step3', descKey: 'quickstart.runDesc', code: runCode, lang: 'bash', icon: 'lucide:play' },
+]
 
 onMounted(() => {
   if (root.value) revealOnScroll(root.value)
@@ -44,26 +29,9 @@ onMounted(() => {
         <p class="section-sub">{{ t('quickstart.sub') }}</p>
       </div>
 
-      <div class="workflow-bar reveal">
-        <div class="mode-tabs" role="tablist" :aria-label="t('quickstart.modeLabel')">
-          <button
-            v-for="(m, i) in modes"
-            :id="`quickstart-tab-${m}`"
-            :key="m"
-            class="mode-btn"
-            :class="{ active: mode === m }"
-            role="tab"
-            :aria-selected="mode === m"
-            aria-controls="quickstart-panel"
-            :tabindex="mode === m ? 0 : -1"
-            @click="mode = m"
-            @keydown="onModeKeydown($event, i)"
-          >{{ t(`quickstart.${m}`) }}</button>
-        </div>
-        <p class="workflow-note">{{ t(`quickstart.${mode}Note`) }}</p>
-      </div>
+      <p class="workflow-note reveal">{{ t('quickstart.note') }}</p>
 
-      <div id="quickstart-panel" class="steps-grid" role="tabpanel" :aria-labelledby="`quickstart-tab-${mode}`" tabindex="0">
+      <div class="steps-grid">
         <article v-for="s in steps" :key="s.n" class="step-card glass-card reveal">
           <header class="step-head">
             <span class="step-n">{{ s.n }}</span>
@@ -77,8 +45,8 @@ onMounted(() => {
 
       <div class="quickstart-help reveal">
         <p>{{ t('quickstart.shellNote') }}</p>
-        <router-link :to="mode === 'manual' ? '/docs/getting-started' : '/docs/annotations'">
-          {{ t(mode === 'manual' ? 'quickstart.docsCta' : 'quickstart.annotatedDocsCta') }}
+        <router-link to="/docs/getting-started">
+          {{ t('quickstart.docsCta') }}
           <Icon icon="lucide:arrow-right" width="15" />
         </router-link>
       </div>
@@ -103,31 +71,8 @@ onMounted(() => {
 .section-head {
   max-width: 720px;
 }
-.workflow-bar {
-  margin-top: calc(40px * var(--site-space, 1));
-}
-.mode-tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.mode-btn {
-  padding: 11px 18px;
-  border: 1px solid var(--site-border);
-  border-radius: var(--radius-sm);
-  background: rgba(8, 18, 38, 0.6);
-  color: var(--text-muted);
-  font-size: 14px;
-  transition: border-color var(--dur-fast) ease, color var(--dur-fast) ease;
-}
-.mode-btn:hover,
-.mode-btn.active {
-  border-color: var(--blue-electric);
-  color: var(--blue-ice);
-  background: rgba(30, 86, 176, 0.25);
-}
 .workflow-note {
-  margin-top: 14px;
+  margin-top: calc(40px * var(--site-space, 1));
   color: var(--text-muted);
   font-size: 14px;
   line-height: 1.75;

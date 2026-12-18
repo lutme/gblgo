@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import CodeBlock from '@/components/CodeBlock.vue'
-import { crudCode, authCode, uploadCode, envelopeCode, sseCode, exampleRequests } from '@/content/samples'
+import { crudCode, authCode, uploadCode, envelopeCode, sseCode, exampleRunCode, exampleRequests } from '@/content/samples'
 import { revealOnScroll } from '@/lib/motion'
 
 const { t } = useI18n()
@@ -75,6 +75,8 @@ onMounted(() => {
             <div class="example-layout">
               <CodeBlock class="example-source" :code="current.code" lang="go" :title="current.title" />
               <div class="example-verify">
+                <h3>{{ t('examples.runTitle') }}</h3>
+                <CodeBlock :code="exampleRunCode" lang="bash" title="terminal" />
                 <h3>{{ t('examples.tryTitle') }}</h3>
                 <CodeBlock :code="exampleRequests[active]" lang="bash" title="terminal" />
                 <div class="example-outcome">
