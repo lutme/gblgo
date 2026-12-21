@@ -1,6 +1,6 @@
 # CLI 与 IDE 使用
 
-GBL CLI 为注解路由准备构建输入，再执行普通 Go 工具。无需安装也能 run / test / build；`init` 只是可选的一次性用户 shortcut 与 IDE 配置安装，不是每次新增接口都要执行的步骤。
+GBL CLI 为注解路由准备构建输入，再调用 Go 工具。直接使用 `go run` 就能运行、测试和构建应用。启动器和编辑器配置可按需单独设置。
 
 需要 Go **1.27+**、PATH 中可用的 `go`，以及应用模块选用的 GBL 版本包含 `cmd/gbl`。先阅读 [注解路由](/docs/annotations) 的可运行应用示例。
 
@@ -30,16 +30,16 @@ func main() {
 }
 ```
 
-文件保存后整理依赖，再选择编辑器初始化：
+文件保存后整理依赖。如需全局 `gbl` 命令，执行第二行。
 
 ```bash
 go mod tidy
 go run github.com/gblgo/gbl/cmd/gbl init
 ```
 
-上面是 GoLand 设置；VS Code 改用 `go run github.com/gblgo/gbl/cmd/gbl init --vscode`。如果应用入口在 `cmd/server`，先把源码放在该目录，再进入该目录执行 `init`，不要在没有 Go 文件的模块根目录初始化。
+`init` 只安装或更新启动器。要生成 GoLand 配置，单独执行 `go run github.com/gblgo/gbl/cmd/gbl init --goland`。如果入口在 `cmd/server`，请在该目录执行初始化命令。
 
-## 无需安装的命令
+## 直接使用项目 CLI
 
 所有命令从**应用 main 包目录**执行，而不是随便从模块根目录执行；若 main 在 `cmd/server`，先进入那个目录。
 
@@ -51,8 +51,9 @@ go run github.com/gblgo/gbl/cmd/gbl init
 | 覆盖率构建 | `go run github.com/gblgo/gbl/cmd/gbl build -cover -o app .` |
 | 构建 | `go run github.com/gblgo/gbl/cmd/gbl build -o app .` |
 | 帮助 | `go run github.com/gblgo/gbl/cmd/gbl help` |
-| GoLand 一次性设置 | `go run github.com/gblgo/gbl/cmd/gbl init` |
-| VS Code 一次性设置 | `go run github.com/gblgo/gbl/cmd/gbl init --vscode` |
+| 安装或更新启动器 | `go run github.com/gblgo/gbl/cmd/gbl init` |
+| 只配置 GoLand | `go run github.com/gblgo/gbl/cmd/gbl init --goland` |
+| 配置 VS Code（未使用 GBL 插件） | `go run github.com/gblgo/gbl/cmd/gbl init --vscode` |
 
 run / test / build / help 均不需要 init，不安装 shortcut、不改 PATH、不写 IDE 配置。普通 Go 工具仍会使用其正常依赖下载和构建缓存；CLI 会为生成输入使用项目外临时目录。
 
@@ -174,15 +175,18 @@ go tool cover -func=coverage.out
 
 优先使用 `-name=value`，或为已知有值 flag 提供完整值。不要把应用 flags 放在构建 flags 区间。CLI 不是任意 Go 子命令代理。
 
-## 可选 init：用户自己决定执行
+## 分别设置启动器和编辑器
 
-**下面的命令会安装工具、写编辑器配置，并可能修改用户 PATH；不是只读预览。** 只在自己的应用与所选编辑器上执行一次即可。
+三条命令可独立使用。只有 `init` 和 `init --vscode` 会在需要时更新用户 PATH。`init --goland` 只写入项目的 `.run/`，GoLand 通过 `go run` 调用项目 CLI，无需全局启动器。使用 GBL 的 VS Code 插件时，插件会在需要时检查并安装启动器，可以跳过 `init --vscode`。
 
 ```bash
-# GoLand
+# 只安装或更新当前用户的 gbl 启动器
 go run github.com/gblgo/gbl/cmd/gbl init
 
-# VS Code，作为独立选择
+# 只生成当前项目的 GoLand 配置
+go run github.com/gblgo/gbl/cmd/gbl init --goland
+
+# 使用配置文件接入 VS Code，安装启动器和调试、测试适配器
 go run github.com/gblgo/gbl/cmd/gbl init --vscode
 ```
 
@@ -199,11 +203,11 @@ PATH 更新后打开新终端，必要时重启承载终端的 IDE。Unix 自动
 
 现有 launcher 会检查嵌入构建信息；不覆盖无关同名 gbl、非普通文件或不兼容协议的 launcher。现有兼容 launcher 可复用，不按每个项目反复替换。shortcut 每次执行都会通过 `go run github.com/gblgo/gbl/cmd/gbl` 解析**当前项目模块版本与 replace**，不是把全部项目锁定到一个全局 GBL 版本。
 
-安装后可使用 `gbl run` / `test` / `build` / `help`；另一项目只需 `gbl init` 或 `gbl init --vscode` 创建该项目编辑器配置。新增/删除注解或改变 Scan 后重新运行，无需再次 init。旧版生成配置的受支持升级可再次 init，但不会覆盖自定义内容。
+**旧脚本迁移**　如果原来用 `gbl init` 同时安装启动器和配置 GoLand，现在分两步执行 `gbl init` 和 `gbl init --goland`。如果只需要项目配置，直接执行带 `--goland` 的命令即可。每次只能指定一个编辑器。修改路由后重新运行应用即可。
 
 ## GoLand：GBL 与 GBL Test
 
-1. 在 main 包目录执行一次 init，并把该应用目录作为运行配置的项目目录。
+1. 在 main 包目录执行一次 `go run github.com/gblgo/gbl/cmd/gbl init --goland`，已安装启动器时可用 `gbl init --goland`。在 GoLand 中将该目录作为项目目录。
 2. 选择 **GBL** 做 Run / Debug，选择 **GBL Test** 做测试。
 3. 启动前任务通过项目版本的 CLI 刷新 overlay，IDE 随后直接构建/启动应用，不是调试 CLI 生成器。
 4. Run 与 Test 使用不同 manifest，配置要求各自单实例启动，避免固定 manifest 相互覆盖。
@@ -220,11 +224,11 @@ PATH 更新后打开新终端，必要时重启承载终端的 IDE。Unix 自动
 
 这些规则只在 `.run` 目录生效：忽略该文件自身，以及本次生成的两份运行/测试配置；**不会忽略整个项目，也不影响 GoLand 的运行和调试**。规则不会取消 Git 对已经跟踪文件的跟踪。
 
-默认保持原样即可，每个开发者在自己的应用目录执行 `init`。生成配置里的 overlay 缓存路径与本机项目路径相关，不应未经检查直接当作跨机器通用配置共享。若确实需要提交给团队，先检查配置的可移植性，再移除相应忽略规则；根目录或全局 Git 忽略规则仍可能生效。
+默认保持原样即可，每个开发者在自己的应用目录执行 `init --goland`。生成配置里的 overlay 缓存路径与本机项目路径相关，不应未经检查直接当作跨机器通用配置共享。若确实需要提交给团队，先检查配置的可移植性，再移除相应忽略规则；根目录或全局 Git 忽略规则仍可能生效。
 
 CLI 不会覆盖已有 `.gitignore`，也不会为了升级配置去隐藏初始化前已经存在的配置文件。
 
-现有自定义 `.run` 配置不会被覆盖；只有完全匹配受支持旧版生成内容的配置才升级。若已自定义而 init 报冲突，保留自定义文件并人工迁移，不要期待自动合并。
+现有自定义 `.run` 配置不会被覆盖；只有完全匹配受支持旧版生成内容的配置才升级。若已自定义而 `init --goland` 报冲突，保留自定义文件并人工迁移，不要期待自动合并。
 
 启动前 prepare 使用其继承的构建环境；如果在 IDE 的 Go tool arguments 里新增影响源码选择的 flags，应确保发现阶段使用同样设置，不能假设 IDE 独有参数会自动传给无参数 prepare。
 
@@ -256,7 +260,7 @@ CLI run / test / build 的生成文件与 manifest 使用独立的 checkout 外�
 
 持久缓存**没有自动 GC**：原生 Go/IDE/debug 读者不会登记生命周期，旧 manifest 的源码仍可能被使用。手工删除前必须先停止**这个 checkout 的全部 Go 构建、IDE 启动与 debug 会话**，然后只删除本 checkout-hash 目录；不要清别的 checkout，也不要在任何读者运行中删除。
 
-下一次 `prepare` / `prepare-test`、debug 准备（含 IDE pre-launch）或已初始化的 IDE launch 会重建需要的输入。`init` 可恢复生成的 IDE 集成，**但本身不填充路由缓存**。manifest 路径可在 GoLand 生成配置或 `gbl debug-flags` 输出中找到。
+下一次 `prepare` / `prepare-test`、debug 准备（含 IDE pre-launch）或已初始化的 IDE launch 会重建需要的输入。`init --goland` 或 `init --vscode` 可恢复生成的 IDE 集成，**但本身不填充路由缓存**。manifest 路径可在 GoLand 生成配置或 `gbl debug-flags` 输出中找到。
 
 ## 常见排查
 

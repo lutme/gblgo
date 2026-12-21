@@ -1,6 +1,6 @@
 # CLI & IDE Usage
 
-The GBL CLI prepares build inputs for annotated routes, then invokes the ordinary Go tool. Run / test / build need no installation. `init` is optional one-time user-shortcut and editor setup, not a step required for every new endpoint.
+The GBL CLI prepares annotated routes and runs the Go tool. You can run, test and build an application with `go run` alone. Set up the optional launcher and editor integrations separately.
 
 Use Go **1.27+**, a working `go` on PATH, and an application GBL module version containing `cmd/gbl`. Start with the runnable application in [Annotations](/docs/annotations).
 
@@ -30,16 +30,16 @@ func main() {
 }
 ```
 
-After saving the file, tidy dependencies and choose editor setup:
+After saving the file, tidy dependencies. Run the second line if you want the global `gbl` command.
 
 ```bash
 go mod tidy
 go run github.com/gblgo/gbl/cmd/gbl init
 ```
 
-This sets up GoLand; for VS Code, use `go run github.com/gblgo/gbl/cmd/gbl init --vscode` instead. If the entry point lives in cmd/server, create the source there and enter that directory before init. Do not initialize from a module root with no Go files.
+Plain `init` installs or updates only the launcher. Run `go run github.com/gblgo/gbl/cmd/gbl init --goland` separately for GoLand. If the entry point is in `cmd/server`, run setup from that directory.
 
-## Commands without installation
+## Calling the project CLI directly
 
 Run from the **application's main package directory**, not arbitrarily from the module root. If main is in cmd/server, enter that directory first.
 
@@ -51,8 +51,9 @@ Run from the **application's main package directory**, not arbitrarily from the 
 | Instrumented build | `go run github.com/gblgo/gbl/cmd/gbl build -cover -o app .` |
 | Build | `go run github.com/gblgo/gbl/cmd/gbl build -o app .` |
 | Help | `go run github.com/gblgo/gbl/cmd/gbl help` |
-| One-time GoLand setup | `go run github.com/gblgo/gbl/cmd/gbl init` |
-| One-time VS Code setup | `go run github.com/gblgo/gbl/cmd/gbl init --vscode` |
+| Install or update the launcher | `go run github.com/gblgo/gbl/cmd/gbl init` |
+| Configure GoLand only | `go run github.com/gblgo/gbl/cmd/gbl init --goland` |
+| Configure VS Code without the GBL extension | `go run github.com/gblgo/gbl/cmd/gbl init --vscode` |
 
 run / test / build / help need no init, install no shortcut, do not change PATH, and write no IDE configuration. The Go tool still uses its normal dependency downloads/build cache; generated CLI inputs use external temporary directories.
 
@@ -174,15 +175,18 @@ go tool cover -func=coverage.out
 
 Prefer `-name=value`, or provide complete values for known value-taking flags. Do not place application flags in the build-flag region. The CLI is not a proxy for arbitrary Go subcommands.
 
-## Optional init: execute only if you choose setup
+## Launcher and editor setup
 
-**These commands install tools, write editor files, and may change your user PATH. They are not read-only previews.** Run once for your application and chosen editor.
+Choose the setup you need. Only `init` and `init --vscode` may update the user PATH. `init --goland` writes only to `.run/`. GoLand calls the project CLI through `go run`, so the global launcher is optional. The GBL VS Code extension manages the launcher on demand and needs no `init --vscode` step.
 
 ```bash
-# GoLand
+# Install or update only the per-user launcher
 go run github.com/gblgo/gbl/cmd/gbl init
 
-# VS Code, an independent choice
+# Generate only the GoLand project configurations
+go run github.com/gblgo/gbl/cmd/gbl init --goland
+
+# Set up VS Code with the launcher and debug/test adapters
 go run github.com/gblgo/gbl/cmd/gbl init --vscode
 ```
 
@@ -199,11 +203,11 @@ After a PATH change, open a new terminal and restart an IDE hosting it if needed
 
 Existing launchers are checked through embedded build information. Unrelated same-name commands, non-regular files, and incompatible launcher protocols are not overwritten. Compatible launchers are reused rather than replaced per project. Every shortcut invocation resolves **the current project's GBL module version and replace directives** through go run, rather than locking all projects to one global release.
 
-After setup, use gbl run / test / build / help. Another project needs only gbl init or gbl init --vscode to create its local editor configuration. New/deleted annotations and Scan changes require a new run, not repeat init. Supported old generated configurations can be upgraded by re-running init; customized content is not overwritten.
+**Migrating scripts**　If your previous `gbl init` set up both the launcher and GoLand, run `gbl init` followed by `gbl init --goland`. Use only the latter for project configuration alone. Choose one editor per invocation. Route changes require only a new run.
 
 ## GoLand: GBL and GBL Test
 
-1. Run init once from the main package directory, using that application directory as the run configuration's project directory.
+1. Run `go run github.com/gblgo/gbl/cmd/gbl init --goland` from the main package directory, or `gbl init --goland` if the launcher is installed. Open that directory as the GoLand project.
 2. Select **GBL** for Run / Debug and **GBL Test** for testing.
 3. A before-launch task refreshes the overlay using the project's CLI version. The IDE then builds/launches the application directly, not the CLI generator.
 4. Run and Test use separate manifests and request one active launch per configuration to avoid fixed-manifest overlap.
@@ -220,11 +224,11 @@ The CLI deliberately generates this Git ignore file; it is not an initialization
 
 These rules apply only inside .run, ignoring the file itself and the two generated run/test configurations. **They do not ignore the whole project or affect GoLand Run and Debug.** Ignore rules do not untrack files already tracked by Git.
 
-Keeping the defaults is fine: each developer runs init in their own application directory. Generated overlay cache paths depend on the local project path, so do not assume the configuration is portable across machines. If you want to commit it for the team, review portability and remove the relevant ignore rules; root or global Git ignore rules may still apply.
+Keeping the defaults is fine: each developer runs `init --goland` in their own application directory. Generated overlay cache paths depend on the local project path, so do not assume the configuration is portable across machines. If you want to commit it for the team, review portability and remove the relevant ignore rules; root or global Git ignore rules may still apply.
 
 The CLI does not overwrite an existing .gitignore or hide configurations that predate initialization during an upgrade.
 
-Customized .run files are preserved. Only exact supported previous generated content is upgraded. If init reports a custom-file conflict, retain the file and migrate manually instead of expecting automatic merging.
+Customized .run files are preserved. Only exact supported previous generated content is upgraded. If `init --goland` reports a custom-file conflict, retain the file and migrate manually instead of expecting automatic merging.
 
 The prepare task uses its inherited build environment. If IDE Go tool arguments add source-selection flags, ensure discovery uses the same settings; IDE-only arguments are not automatically forwarded to the no-argument prepare task.
 
@@ -256,7 +260,7 @@ Virtual filenames are typically `zz_gbl_routes.go` and `zz_gbl_routes_test.go`. 
 
 Persistent caches have **no automatic GC**: native Go/IDE/debug readers do not register their lifetime, so an older manifest's source may still be in use. Before manual deletion, stop **all Go builds, IDE launches, and debug sessions for this checkout**, then remove only its checkout-hash directory. Do not clear another checkout or delete while any reader is active.
 
-The next `prepare` / `prepare-test`, debug preparation (including IDE pre-launch), or initialized IDE launch recreates needed inputs. `init` can restore generated IDE integration, but **does not itself populate the route cache**. Find the manifest path in GoLand generated configurations or `gbl debug-flags` output.
+The next `prepare` / `prepare-test`, debug preparation (including IDE pre-launch), or initialized IDE launch recreates needed inputs. `init --goland` or `init --vscode` can restore generated IDE integration, but **does not itself populate the route cache**. Find the manifest path in GoLand generated configurations or `gbl debug-flags` output.
 
 ## Troubleshooting
 

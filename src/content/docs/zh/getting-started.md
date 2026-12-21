@@ -189,7 +189,24 @@ go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
 
 以上是两个独立操作。构建后直接运行 `./app`；Windows 使用 `-o app.exe` 和 `./app.exe`。二进制无需源码、CLI 或 DWARF。测试覆盖率、子包扫描与 `@Scan` 见[注解路由与扫描](/docs/annotations)和[CLI 与 IDE 集成](/docs/cli)。
 
-若选择 IDE 初始化，**必须先有 `go.mod`，并保存包含 `package main` 和 `func main()` 的可构建 main 包**，再在该目录执行 `go run github.com/gblgo/gbl/cmd/gbl init`（GoLand）或追加 `--vscode`。`init` 不是脚手架，不生成 Go 源码；它安装启动器、可能更新用户 PATH 并写本地编辑器配置，不覆盖已有自定义配置。空目录会报 `no Go files in ...`。GoLand 的 `.run/.gitignore` 只是本地 Git ignore，不妨碍 Run/Debug。初始化后可选用 `gbl run/test/build` 快捷命令；路由变化无需再次 init。
+### 可选的启动器和编辑器设置
+
+先创建 `go.mod`，保存包含 `func main()` 的可构建 `main` 包，再进入该包所在目录。
+
+```bash
+# 只安装或更新当前用户的 gbl 启动器
+go run github.com/gblgo/gbl/cmd/gbl init
+
+# 只生成当前项目的 GoLand 配置
+go run github.com/gblgo/gbl/cmd/gbl init --goland
+
+# 使用配置文件接入 VS Code，安装启动器和调试、测试适配器
+go run github.com/gblgo/gbl/cmd/gbl init --vscode
+```
+
+三条命令可独立使用。只有 `init` 和 `init --vscode` 会在需要时更新用户 PATH。`init --goland` 只写入项目的 `.run/`，GoLand 通过 `go run` 调用项目 CLI，无需全局启动器。使用 GBL 的 VS Code 插件时，插件会在需要时检查并安装启动器，可以跳过 `init --vscode`。
+
+安装后可用 `gbl run`、`gbl test` 和 `gbl build`。更改路由后重新运行即可。
 
 ## 启动、停机与构建
 

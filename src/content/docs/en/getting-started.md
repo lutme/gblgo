@@ -189,7 +189,24 @@ go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
 
 These are independent operations. Run `./app` after building; Windows uses `-o app.exe` and `./app.exe`. The binary needs no source, CLI, or DWARF. See [Annotated Routes & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli) for coverage, subpackage discovery, and `@Scan`.
 
-For optional IDE setup, **first have `go.mod` and save a buildable main package with `package main` and `func main()`**, then run `go run github.com/gblgo/gbl/cmd/gbl init` there for GoLand, or add `--vscode`. `init` is not a scaffolder and generates no Go source. It installs launchers, may update user PATH, and writes local editor settings without overwriting custom configurations. An empty directory reports `no Go files in ...`. GoLand's `.run/.gitignore` is only a local Git ignore and does not prevent Run/Debug. After initialization, the optional `gbl run/test/build` shortcuts work; route changes need no repeat init.
+### Optional launcher and editor setup
+
+Create `go.mod`, save a buildable `main` package with `func main()`, and enter that package directory.
+
+```bash
+# Install or update only the per-user launcher
+go run github.com/gblgo/gbl/cmd/gbl init
+
+# Generate only the GoLand project configurations
+go run github.com/gblgo/gbl/cmd/gbl init --goland
+
+# Set up VS Code with the launcher and debug/test adapters
+go run github.com/gblgo/gbl/cmd/gbl init --vscode
+```
+
+Choose the setup you need. Only `init` and `init --vscode` may update the user PATH. `init --goland` writes only to `.run/`. GoLand calls the project CLI through `go run`, so the global launcher is optional. The GBL VS Code extension manages the launcher on demand and needs no `init --vscode` step.
+
+Once the launcher is installed, use `gbl run`, `gbl test` and `gbl build`. Rerun the application after route changes.
 
 ## Startup, shutdown, and builds
 
