@@ -30,7 +30,7 @@ func main() {
 func status() string { return "ok" }
 ```
 
-Save as `main.go` and run `go run github.com/gblgo/gbl/cmd/gbl run` from main's directory. `Run()` needs a CLI-generated table even without routes. Plain `go run .` lacks it and fails at startup; plain `go build` / `go test` do not scan annotations. Handlers are ordinary non-generic package functions, exported outside main; do not annotate main/init/methods. See [Handlers & Binding](/docs/handlers).
+Save as `main.go` and run `gbl run` from main's directory. `Run()` needs a CLI-generated table even without routes. Plain `go run .` lacks it and fails at startup; plain `go build` / `go test` do not scan annotations. Handlers are ordinary non-generic package functions, exported outside main; do not annotate main/init/methods. See [Handlers & Binding](/docs/handlers).
 
 ## Path syntax
 
@@ -120,7 +120,7 @@ These fail startup for the same verb:
 - Structurally identical dynamic paths, such as `/users/:id` and `/users/{name}`.
 - Registering the same route twice, even with the same handler.
 
-Literal and variable routes may overlap; static-first matching resolves them. Different verbs may use the same path. The CLI detects annotation duplicates by method and normalized path structure including package prefixes, reporting both source locations. Separate packages cannot bypass global conflicts.
+Literal and variable routes may overlap, with literal matches taking priority. Different methods can share a path. At startup `gbl.Run()` rejects duplicates and equivalent dynamic routes for the same method across all packages.
 
 ## HEAD fallback
 

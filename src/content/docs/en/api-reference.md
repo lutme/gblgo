@@ -235,6 +235,6 @@ A custom Logger panic enters emergency diagnostics and exits the process, rather
 
 ## CLI entry point
 
-The CLI at `github.com/gblgo/gbl/cmd/gbl` starts applications with `go run github.com/gblgo/gbl/cmd/gbl run`; replace the final subcommand with `test` / `build` for those tasks, without installation. Optional init enables the gbl shortcut. `init` requires existing go.mod and a buildable main/func main(); it is not a scaffolder and generates no Go source. It may update user PATH and local IDE settings without replacing custom content. `.run/.gitignore` is local ignore only and does not prevent Run/Debug.
+Install the standalone CLI with `go install github.com/gblgo/cli/cmd/gbl@latest`. Use `gbl run`, `gbl test` and `gbl build` from the main package. Optional editor setup uses `gbl init --vscode` or `gbl init --goland`. See [CLI & IDE](/docs/cli).
 
 Test `_test.go` registration stays outside production profiles; instrumented build/run uses covertool to exclude generated registration and retain original `-toolexec`. Immutable IDE caches live at `~/.gbl/overlays/<checkout-hash>/`, with no automatic GC. Stop all Go/IDE/debug readers for this checkout before manually deleting only its hash. prepare/prepare-test, debug preparation, or IDE launch recreates inputs; init restores integration but does not fill caches. See [Annotations & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli) for details.

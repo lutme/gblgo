@@ -1,6 +1,6 @@
 # Context 详解
 
-示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+[安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
 `*gbl.Context` 是匹配路由后创建的请求级句柄：它贯穿[中间件](/docs/middleware)，也可以声明为 handler 参数，由框架注入。请求数据通过 accessor 读取，业务输入优先使用[自动参数绑定](/docs/handlers)，业务响应通常由返回值自动写回。
 

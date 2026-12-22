@@ -1,6 +1,6 @@
 # Server-Sent Events
 
-Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+[Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
 GBL includes Server-Sent Events. Declaring `gbl.SSEWriter` on a GET handler makes the framework manage headers, flushing, automatic heartbeats, per-frame write deadlines and cancellation notifications. Business code generates events, checks Send errors and exits promptly. SSE is a one-way server-to-client text stream, not WebSocket.
 

@@ -4,7 +4,16 @@
 
 ## 完整示例：main 加 controller 包
 
-在自己的应用目录执行；已有模块时跳过 `go mod init`。需要 Go **1.27+**。
+手动开发先安装独立 CLI，使用 Go **1.27+**。使用 GBL 的 VS Code 插件时可跳过手动安装。
+
+```bash
+go install github.com/gblgo/cli/cmd/gbl@latest
+gbl help
+```
+
+如果找不到 `gbl`，请参照 [CLI 与 IDE](/docs/cli) 配置 PATH。应用的 `go.mod` 只需引入框架。
+
+在应用目录执行下列命令。已有模块时跳过 `go mod init`。
 
 ```bash
 go mod init example.com/hello
@@ -39,10 +48,10 @@ func Hello(name string) string {
 }
 ```
 
-从 **main 包所在目录**运行，无需安装：
+在 **main 包所在目录**启动应用。
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl run
+gbl run
 ```
 
 另一个终端验证（Windows PowerShell 使用 `curl.exe`）：
@@ -83,7 +92,7 @@ func ping() string { return "pong" }
 - 使用 `// @Get(...)` 行注释，使它属于函数自己的 doc comment；分隔空行可能使注释脱离声明，不被识别。
 - 名字严格区分大小写：`@GET`、`@post`、`@scan` 等已知指令的错误大小写会报告源码位置与正确拼写。
 - 未知注解属于其他工具，会被忽略；`@Summary` 不会生成 Swagger。
-- 路由路径和包前缀必须是单个双引号字符串，有前导 `/` 和非空段；空值、`/`、仅斜线及 CR、LF、NUL 不合法。即使有包前缀，也不能用 `@Get("/")` 表示前缀本身。
+- 路由路径和包前缀必须是单个双引号字符串，有前导 `/` 和非空段；空值、`/`、仅斜线及 CR、LF、NUL 等控制字符不合法。即使有包前缀，也不能用 `@Get("/")` 表示前缀本身。
 - 动态参数必须占完整段，使用合法非空 Go 标识符，不是 `_` 或关键字；同一路径不能重复参数名。
 - 多余斜线会折叠；换参数名不能改变路由结构。
 
@@ -100,7 +109,7 @@ func ping() string { return "pong" }
 | 函数字面量、函数变量、方法值/表达式 | 不是可标注的普通函数声明；没有手动注册后备流程 |
 | `_test.go` 内的路由注解 | 不声明应用路由，即使运行 CLI test |
 
-CLI 校验声明与路径；内核在 `Run()` 组装时校验参数、返回值和绑定计划。注解不能放宽签名限制。
+CLI 检查注解格式、声明位置、函数可见性和路径基本格式，并拒绝多返回值或可变参数的处理器。`gbl.Run()` 在监听端口前校验完整路径、动态参数、路由冲突、处理器类型及参数绑定。只构建程序或运行未调用 `Run()` 的测试，都可能无法发现路由冲突。
 
 ## 默认扫描范围
 
@@ -179,7 +188,7 @@ package controller
 
 ## 重复路由
 
-CLI 按 **method + 含包前缀的规范化路径结构**检查重复，并报告两处源码位置。GET `/users/{id}` 与 GET `/users/:name` 冲突；GET 与 POST 同路径不冲突；不同包也不能绕过冲突。
+框架在启动时按 HTTP 方法和拼接后的完整路径检查冲突。例如 GET `/users/{id}` 与 GET `/users/:name` 冲突，GET 与 POST 可以使用相同路径。分属不同包的路由也遵循这套规则。
 
 ## 生成文件与刷新时机
 

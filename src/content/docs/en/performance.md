@@ -61,7 +61,7 @@ GBL clears references and returns resources after the request. Applications must
 Use the CLI test entry point from the application's main package directory so annotation registration participates in the build:
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl test -run='^$' -bench=. -benchmem -count=5 ./...
+gbl test -run='^$' -bench=. -benchmem -count=5 ./...
 ```
 
 ### Make comparisons meaningful

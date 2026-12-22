@@ -41,7 +41,7 @@ func ping() string {
 }
 ```
 
-使用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动。GET `/api/ping` 的正常顺序为 A before、B before、handler、B after、A after。正常返回值在链完整回溯后自动提交；直接 Write、Flush、Hijack 与 [SSE](/docs/sse) 有不同的提交时机。
+使用 `gbl run` 启动。GET `/api/ping` 的正常顺序为 A before、B before、handler、B after、A after。正常返回值在链完整回溯后自动提交；直接 Write、Flush、Hijack 与 [SSE](/docs/sse) 有不同的提交时机。
 
 ### 不调用 Next 不会拦住下游
 

@@ -1,6 +1,6 @@
 # 日志
 
-示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+[安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
 框架事件和业务的 `gbl.Info` / `gbl.Warn` / `gbl.Error` / `gbl.Print` 共用一个 Logger。默认实现是开发用的 stderr 控制台输出；生产日志格式、文件、轮转和告警由应用适配器负责。自定义 Logger 自身 panic 的紧急诊断不经过这个 sink。
 

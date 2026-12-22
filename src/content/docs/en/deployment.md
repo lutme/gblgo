@@ -4,13 +4,13 @@ All application routes are registered at build time through annotations and the 
 
 ## Build through the CLI
 
-Use Go **1.27+**, an existing `go.mod`, a buildable main package, and a dependency on `github.com/gblgo/gbl`. Run from the application's main package directory with package target `.`:
+[Install the standalone CLI](/docs/cli) in the build environment. Use Go **1.27+**, an existing `go.mod`, a buildable main package, and a dependency on `github.com/gblgo/gbl`. Run from the application's main package directory with package target `.`:
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
+gbl build -trimpath -ldflags="-s -w" -o app .
 ```
 
-Run `./app` on Unix. On Windows, build with `-o app.exe` and use `./app.exe` or PowerShell's `.\app.exe`. Optional init also enables the `gbl build` shortcut.
+Run `./app` on Unix. On Windows, build with `-o app.exe` and use `./app.exe` or PowerShell's `.\app.exe`.
 
 Do not use named-file targets such as `main.go`; the diagnostic is:
 
@@ -62,7 +62,7 @@ Build with the CLI command above, then request `/search?keyword=gbl&limit=5`. On
 ## Test and binary coverage
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl test -coverprofile=coverage.out ./...
+gbl test -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out
 ```
 
@@ -71,7 +71,7 @@ Test registration is injected through `_test.go`, outside production profiles. I
 Binary coverage workflow in Bash; the coverage directory must exist:
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl build -cover -o app .
+gbl build -cover -o app .
 mkdir -p coverage-data
 GOCOVERDIR="$PWD/coverage-data" ./app
 ```
@@ -113,7 +113,8 @@ For an application with main at the module root that can disable cgo, first decl
 FROM golang:1.27 AS build
 WORKDIR /src
 COPY . .
-RUN CGO_ENABLED=0 go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o /out/app .
+RUN go install github.com/gblgo/cli/cmd/gbl@latest
+RUN CGO_ENABLED=0 /go/bin/gbl build -trimpath -ldflags="-s -w" -o /out/app .
 
 FROM scratch
 COPY --from=build /out/app /app

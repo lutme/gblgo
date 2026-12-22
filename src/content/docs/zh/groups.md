@@ -110,7 +110,7 @@ func health() string { return "ok" }
 鉴权函数是**全局中间件内的显式应用策略**，不是分组中间件；它按路径判断，使 `/health` 仍可公开访问。演示 token 与路径判断不是完整生产鉴权方案。
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl run
+gbl run
 ```
 
 另一个终端验证：

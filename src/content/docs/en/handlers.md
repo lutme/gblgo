@@ -6,7 +6,7 @@ This chapter defines the overall contract. See [JSON Binding](/docs/json-binding
 
 ## Which functions may declare routes
 
-Routes are declared only through annotations on ordinary package functions. The CLI validates declarations and paths at build time and generates the table with parameter names. `Run()` validates signatures and binding plans; invalid configuration fails startup.
+The CLI checks annotation syntax, placement, handler visibility and basic path format. It rejects multiple return values and variadic handlers. Before listening, `gbl.Run()` checks complete paths, dynamic parameters, route conflicts, handler types and binding. Building or running tests that never call `Run()` can miss a route conflict.
 
 | Function shape | Result and conditions |
 |---|---|
@@ -44,7 +44,7 @@ func greeting(name string) string {
 ```
 
 ```sh
-go run github.com/gblgo/gbl/cmd/gbl run
+gbl run
 ```
 
 Verify in another terminal:

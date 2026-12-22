@@ -1,6 +1,6 @@
 # Configuration
 
-Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+[Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
 The GBL kernel reads no YAML, environment variables, or configuration centers. Without `SetConfig`, it uses framework defaults. To change them, construct a complete `Config` and install it once before `Run`. Resolve business configuration in your application, then pass server settings to GBL.
 
@@ -48,7 +48,7 @@ SSE does not treat `WriteTimeout` as the total stream lifetime: it renews the de
 
 ## Complete example: change the port, explicitly retain default timeouts
 
-Save as `main.go` in a Go module depending on `github.com/gblgo/gbl`, then start with `go run github.com/gblgo/gbl/cmd/gbl run`.
+Save as `main.go` in a Go module depending on `github.com/gblgo/gbl`, then start with `gbl run`.
 
 ```go
 package main

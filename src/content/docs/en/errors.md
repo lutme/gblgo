@@ -1,6 +1,6 @@
 # Errors & Panics
 
-Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+[Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
 GBL distinguishes application-written abort responses, fixed/client-safe framework errors and unexpected panics. The outer request boundary protects only the request goroutine; committed or hijacked responses cannot be replaced. A custom `PanicProcessor` handles only panics that actually reach that boundary while still renderable, not every error exit.
 

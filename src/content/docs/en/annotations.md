@@ -4,7 +4,16 @@ Route annotations are the **only user-facing route registration interface**, pla
 
 ## Complete example: main and a controller package
 
-Run in your application directory; skip `go mod init` for an existing module. Use Go **1.27+**.
+For terminal use, install the standalone CLI with Go **1.27+**. The GBL VS Code extension can install it for you.
+
+```bash
+go install github.com/gblgo/cli/cmd/gbl@latest
+gbl help
+```
+
+If your terminal cannot find `gbl`, see [CLI & IDE](/docs/cli) for PATH setup. Only the framework belongs in the application module.
+
+Run these commands in the application directory. Skip `go mod init` for an existing module.
 
 ```bash
 go mod init example.com/hello
@@ -39,10 +48,10 @@ func Hello(name string) string {
 }
 ```
 
-Run from the **main package directory**, without installation:
+Start the application from the **main package directory**.
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl run
+gbl run
 ```
 
 Verify in another terminal, using `curl.exe` in Windows PowerShell:
@@ -83,7 +92,7 @@ Annotations add no separate input-model system. `{id}` and `:id` share dynamic-s
 - Use `// @Get(...)` line comments attached to the function's own doc comment. A separating blank line can detach them and prevent discovery.
 - Names are strictly case-sensitive. Wrong-case known directives such as `@GET`, `@post`, and `@scan` report source locations and correct spelling.
 - Unknown annotations belong to other tools and are ignored. `@Summary` does not generate Swagger.
-- Route paths and package prefixes must be one double-quoted string with a leading `/` and a nonempty segment. Empty values, `/`, slash-only paths, CR, LF, and NUL are invalid. Even with a package prefix, `@Get("/")` cannot select the prefix itself.
+- Route paths and package prefixes must be one double-quoted string with a leading `/` and a nonempty segment. Empty values, `/`, slash-only paths, and control characters such as CR, LF and NUL are invalid. Even with a package prefix, `@Get("/")` cannot select the prefix itself.
 - Dynamic parameters occupy a complete segment and use valid nonempty Go identifiers, not `_` or keywords. Names cannot repeat within a path.
 - Excess slashes collapse. Renaming a parameter does not change route structure.
 
@@ -100,7 +109,7 @@ Annotations add no separate input-model system. `{id}` and `:id` share dynamic-s
 | Function literal, variable, method value/expression | Not an annotatable ordinary function declaration; no manual fallback workflow |
 | Route annotations in `_test.go` | Not application routes, even under CLI test |
 
-The CLI validates declarations and paths. The kernel validates inputs, outputs, and binding plans during `Run()` assembly. Annotations do not relax signature restrictions.
+The CLI checks annotation syntax, placement, handler visibility and basic path format. It rejects multiple return values and variadic handlers. Before listening, `gbl.Run()` checks complete paths, dynamic parameters, route conflicts, handler types and binding. Building or running tests that never call `Run()` can miss a route conflict.
 
 ## Default discovery scope
 
@@ -179,7 +188,7 @@ It is only a path prefix: no group handle, group middleware, or `@GroupUse`. Inj
 
 ## Duplicate routes
 
-The CLI checks **method plus normalized path structure including package prefixes**, reporting both source locations. GET `/users/{id}` conflicts with GET `/users/:name`; GET and POST on one path do not conflict. Separate packages cannot bypass conflicts.
+At startup GBL checks the HTTP method and the full path after prefix expansion across all packages. GET `/users/{id}` conflicts with GET `/users/:name`. GET and POST can share a path.
 
 ## Generated files and refresh timing
 

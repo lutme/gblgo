@@ -30,7 +30,7 @@ func main() {
 func status() string { return "ok" }
 ```
 
-保存为 `main.go`，从 main 包目录运行 `go run github.com/gblgo/gbl/cmd/gbl run`。`Run()` 即使没有路由也必须有 CLI 生成表；普通 `go run .` 缺少表会启动失败，普通 `go build` / `go test` 不扫描注解。handler 必须为非泛型普通包函数，外包需导出，不能标注 main/init/方法，见[Handler 与参数装配](/docs/handlers)。
+保存为 `main.go`，从 main 包目录运行 `gbl run`。`Run()` 即使没有路由也必须有 CLI 生成表；普通 `go run .` 缺少表会启动失败，普通 `go build` / `go test` 不扫描注解。handler 必须为非泛型普通包函数，外包需导出，不能标注 main/init/方法，见[Handler 与参数装配](/docs/handlers)。
 
 ## 路径语法
 
@@ -120,7 +120,7 @@ func other(y string) string { return "other=" + y }
 - 结构相同的动态路径，例如 `/users/:id` 与 `/users/{name}`。
 - 同一条路由重复注册，即使 handler 相同。
 
-静态路径和动态路径可以重叠，依靠静态优先决定；不同动词可以使用相同路径。CLI 会按 method 和包含包前缀的规范化路径结构检查注解重复，报告两处源码位置；不同包也不能绕过全局冲突检查。
+静态路径和动态路径可以重叠，匹配时静态路径优先。不同 HTTP 方法可以使用相同路径。框架在 `gbl.Run()` 中检查所有包的完整路径，拒绝相同方法下的重复路由和等价动态路由。
 
 ## HEAD 兜底
 

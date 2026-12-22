@@ -4,13 +4,13 @@
 
 ## 使用 CLI 构建
 
-需要 Go **1.27+**、已有 `go.mod` 与可构建的 main 包，并依赖 `github.com/gblgo/gbl`。从应用 main 包目录执行，使用包目标 `.`：
+在构建环境中[安装独立 CLI](/docs/cli)。需要 Go **1.27+**、已有 `go.mod` 与可构建的 main 包，并依赖 `github.com/gblgo/gbl`。从应用 main 包目录执行，使用包目标 `.`：
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
+gbl build -trimpath -ldflags="-s -w" -o app .
 ```
 
-Unix 运行 `./app`；Windows 构建时改成 `-o app.exe`，用 `./app.exe` 或 PowerShell 的 `.\app.exe` 启动。可选 init 后也可使用 `gbl build` 快捷命令。
+Unix 运行 `./app`；Windows 构建时改成 `-o app.exe`，用 `./app.exe` 或 PowerShell 的 `.\app.exe` 启动。
 
 不要用 `main.go` 等命名文件目标，诊断为：
 
@@ -62,7 +62,7 @@ func search(q SearchQuery) string {
 ## 测试与二进制覆盖率
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl test -coverprofile=coverage.out ./...
+gbl test -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out
 ```
 
@@ -71,7 +71,7 @@ test 注册通过 `_test.go` 注入，不进入生产 profile。instrumented bui
 二进制覆盖率流程（Bash；覆盖率目录必须存在）：
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl build -cover -o app .
+gbl build -cover -o app .
 mkdir -p coverage-data
 GOCOVERDIR="$PWD/coverage-data" ./app
 ```
@@ -113,7 +113,8 @@ gbl.SetConfig(&gbl.Config{
 FROM golang:1.27 AS build
 WORKDIR /src
 COPY . .
-RUN CGO_ENABLED=0 go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o /out/app .
+RUN go install github.com/gblgo/cli/cmd/gbl@latest
+RUN CGO_ENABLED=0 /go/bin/gbl build -trimpath -ldflags="-s -w" -o /out/app .
 
 FROM scratch
 COPY --from=build /out/app /app

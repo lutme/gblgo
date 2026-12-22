@@ -2,6 +2,15 @@
 
 Start with a runnable annotated-route application, then add query, path, JSON, and middleware handling. Every complete program uses current APIs and requires Go 1.27+.
 
+For terminal use, install the standalone CLI with Go **1.27+**. The GBL VS Code extension can install it for you.
+
+```bash
+go install github.com/gblgo/cli/cmd/gbl@latest
+gbl help
+```
+
+If your terminal cannot find `gbl`, see [CLI & IDE](/docs/cli) for PATH setup. Only the framework belongs in the application module.
+
 ## 1. Create an application module
 
 In a new application directory, run:
@@ -35,7 +44,7 @@ func hello(name string) string {
 Run it, then verify in another terminal:
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl run
+gbl run
 ```
 
 ```bash
@@ -88,7 +97,7 @@ func createUser(u User) User {
 }
 ```
 
-Stop the old process, restart with `go run github.com/gblgo/gbl/cmd/gbl run`, and verify:
+Stop the old process, restart with `gbl run`, and verify:
 
 ```bash
 curl "http://localhost:9801/users/42"
@@ -183,30 +192,24 @@ Do not use the old `Use(Compress(...))` pattern. CORS, logging, size limits, and
 The CLI generates `RegisterRoutes([]Route{...})` including parameter names and injects it through a build overlay; generated source stays outside the checkout. This is a generated protocol, not a recommended handwritten API. `Run()` needs the table even without routes. Plain `go run .` lacks it and fails at startup; plain `go build` / `go test` do not scan annotations either.
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl test ./...
-go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
+gbl test ./...
+gbl build -trimpath -ldflags="-s -w" -o app .
 ```
 
 These are independent operations. Run `./app` after building; Windows uses `-o app.exe` and `./app.exe`. The binary needs no source, CLI, or DWARF. See [Annotated Routes & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli) for coverage, subpackage discovery, and `@Scan`.
 
-### Optional launcher and editor setup
+### Optional editor setup
 
-Create `go.mod`, save a buildable `main` package with `func main()`, and enter that package directory.
+The GBL VS Code extension locates the CLI in trusted GBL workspaces and installs it when missing. You can skip `gbl init`.
+
+Without a plugin, choose one command in the application directory containing `func main()`.
 
 ```bash
-# Install or update only the per-user launcher
-go run github.com/gblgo/gbl/cmd/gbl init
-
-# Generate only the GoLand project configurations
-go run github.com/gblgo/gbl/cmd/gbl init --goland
-
-# Set up VS Code with the launcher and debug/test adapters
-go run github.com/gblgo/gbl/cmd/gbl init --vscode
+gbl init --vscode
+gbl init --goland
 ```
 
-Choose the setup you need. Only `init` and `init --vscode` may update the user PATH. `init --goland` writes only to `.run/`. GoLand calls the project CLI through `go run`, so the global launcher is optional. The GBL VS Code extension manages the launcher on demand and needs no `init --vscode` step.
-
-Once the launcher is installed, use `gbl run`, `gbl test` and `gbl build`. Rerun the application after route changes.
+Plain `gbl init` prints usage. Rerun the application after route changes.
 
 ## Startup, shutdown, and builds
 

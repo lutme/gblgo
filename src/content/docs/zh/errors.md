@@ -1,6 +1,6 @@
 # 错误与 panic
 
-示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+[安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
 GBL 区分三类出口：应用显式写出的中止响应、框架的固定/安全请求错误、非预期 panic。最外层请求边界只保护当前请求 goroutine；已提交或已 Hijack 的响应不能再替换。自定义 `PanicProcessor` 只接管真正到达该边界且仍可渲染的 panic，不是所有错误的统一过滤器。
 

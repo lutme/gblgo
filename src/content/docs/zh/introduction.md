@@ -26,7 +26,7 @@ func hello(name string) string {
 把程序保存为 `main.go`，从 main 包目录执行：
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl run
+gbl run
 ```
 
 CLI 生成包含 method、path、handler 和参数名的 `RegisterRoutes([]Route{...})`，通过构建 overlay 注入，生成源码留在 checkout 外。这是生成协议，不是手动注册 API。`Run()` 即使没有路由也要求生成表；普通 `go run .` 缺少该表会启动失败，普通 `go build` / `go test` 也不发现注解。

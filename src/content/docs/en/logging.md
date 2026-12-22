@@ -1,6 +1,6 @@
 # Logging
 
-Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+[Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
 Framework events and business calls to `gbl.Info` / `gbl.Warn` / `gbl.Error` / `gbl.Print` share one Logger. The default is a development-oriented stderr console sink. Production formats, files, rotation, and alerting belong to your adapter. Emergency diagnostics for a custom Logger panic bypass that sink.
 

@@ -1,6 +1,6 @@
 # ResponseWriter Control
 
-Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+[Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
 Declare `http.ResponseWriter` on a handler to control the response. GBL injects an unexported, capability-selected public view over a pooled writer that tracks status and size. You do not construct a framework writer or retrieve one through Context fields. Read requests with [Context accessors](/docs/context).
 

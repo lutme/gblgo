@@ -110,7 +110,7 @@ func health() string { return "ok" }
 Authentication here is an **explicit application policy inside global middleware**, not group middleware. Its path check keeps `/health` public. The demo token and path checks are not a complete production authentication scheme.
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl run
+gbl run
 ```
 
 Verify in another terminal:

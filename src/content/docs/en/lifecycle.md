@@ -1,6 +1,6 @@
 # Lifecycle
 
-Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+[Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
 GBL exposes one package-level engine. Annotations on ordinary package functions declare routes; the CLI generates their table and parameter names at build time. In main, assemble configuration, global middleware and the panic processor serially, then call `gbl.Run()`, which blocks until the server stops. An engine serves only once: it cannot restart after shutdown, and there is no public `New` / `Reset` multi-instance API.
 
@@ -124,7 +124,7 @@ func scheduleShutdown(after time.Duration) func() {
 func health() string { return "ok" }
 ```
 
-Start with `go run github.com/gblgo/gbl/cmd/gbl run` and verify from another terminal with `curl http://localhost:9801/health`, or `curl.exe` in Windows PowerShell. Applications that retry after timeout need additional main-goroutine coordination; this demonstration does not guarantee all requests finish.
+Start with `gbl run` and verify from another terminal with `curl http://localhost:9801/health`, or `curl.exe` in Windows PowerShell. Applications that retry after timeout need additional main-goroutine coordination; this demonstration does not guarantee all requests finish.
 
 ## Signals and Windows
 
@@ -146,10 +146,10 @@ Busy ports, invalid TLS material, duplicate routes, invalid CORS/compression pol
 There is no exported engine object to pass directly to `httptest.NewServer`. Unit-test ordinary business functions in isolation; run application-level HTTP tests against a separate server process. Use the [CLI](/docs/cli) for tests and builds to regenerate the annotated route table; plain Go commands do not scan annotations:
 
 ```sh
-go run github.com/gblgo/gbl/cmd/gbl test ./...
-go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
+gbl test ./...
+gbl build -trimpath -ldflags="-s -w" -o app .
 ```
 
-After init, the shortcuts are `gbl test ./...` and `gbl build -trimpath -ldflags="-s -w" -o app .`. Build/test package targets such as `.` or `./...`, not file targets such as `main.go`. Deploy the generated binary, using `-o app.exe` on Windows.
+Use package targets such as `.` or `./...` for builds and tests. Deploy the generated binary. On Windows, specify `-o app.exe`.
 
 Related: [Configuration](/docs/configuration), [Logging](/docs/logging), [SSE](/docs/sse), [ResponseWriter](/docs/response-writer), and [Deployment](/docs/deployment).

@@ -1,6 +1,6 @@
 # JSON 参数绑定
 
-示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+[安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
 在 POST、PUT、PATCH 上，`application/json` 和 `application/*+json`（例如 `application/problem+json`）启用自动 JSON 绑定。媒体类型可带合法参数，例如 `charset=utf-8`。GET、HEAD、DELETE、OPTIONS 的自动绑定只使用 path/query，即使声明 JSON 也不读取 body。
 

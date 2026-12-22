@@ -26,7 +26,7 @@ Request `http://localhost:9801/hello?name=Ada` to receive `Hello, Ada!`. The `na
 Save the program as `main.go`, then run from the main package directory:
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl run
+gbl run
 ```
 
 The CLI generates `RegisterRoutes([]Route{...})` with method, path, handler, and parameter names through a build overlay; generated source stays outside the checkout. This is a generated protocol, not a manual registration API. `Run()` requires the table even without routes. Plain `go run .` lacks it and fails at startup; plain `go build` / `go test` do not discover annotations either.

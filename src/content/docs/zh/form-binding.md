@@ -1,6 +1,6 @@
 # Form 与 Query 绑定
 
-示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+[安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
 path、query、urlencoded 表单和 multipart 文本字段都是文本来源。GBL 按参数名或结构体字段绑定名精确查找，再按 Go 目标类型转换。本章不涵盖 JSON 内部解码与文件内容；分别见 [JSON 参数绑定](/docs/json-binding)和[文件上传](/docs/uploads)。
 

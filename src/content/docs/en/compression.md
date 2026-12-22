@@ -1,6 +1,6 @@
 # Compression
 
-Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+[Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
 Configure one engine-wide gzip policy with `SetCompress(level int)`. Internally it joins the global route middleware chain and checks/replaces the staged body while unwinding `c.Next()` after the handler returns. It is not a standalone compression middleware to pass to `Use`; there is no group-scoped or stacked policy API.
 
@@ -79,7 +79,7 @@ Successful replacement:
 
 ## Complete runnable example
 
-Save as `main.go` in a module depending on GBL, then run `go run github.com/gblgo/gbl/cmd/gbl run`.
+Save as `main.go` in a module depending on GBL, then run `gbl run`.
 
 ```go
 package main

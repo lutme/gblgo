@@ -1,14 +1,34 @@
 # CLI & IDE Usage
 
-The GBL CLI prepares annotated routes and runs the Go tool. You can run, test and build an application with `go run` alone. Set up the optional launcher and editor integrations separately.
+The standalone GBL CLI scans active source files and supplies a generated route table to Go with a build overlay. The application module needs only `github.com/gblgo/gbl`. Deployed binaries run without the CLI.
 
-Use Go **1.27+**, a working `go` on PATH, and an application GBL module version containing `cmd/gbl`. Start with the runnable application in [Annotations](/docs/annotations).
+## Install the CLI
 
-## Before init: prepare dependencies and the main package
+Use Go **1.27+** with `go` on PATH. For terminal use, install once and check the command.
 
-`init` **does not create a project, go.mod, main.go, or a main function**. Before running it, create the application module, add GBL, and write a runnable `package main` with `func main()`.
+```bash
+go install github.com/gblgo/cli/cmd/gbl@latest
+gbl help
+```
 
-Run in a new application directory; skip the first command if go.mod already exists:
+In trusted GBL workspaces the GBL VS Code extension locates the CLI and runs the install command above if needed. It uses the absolute executable path even when the terminal cannot find `gbl`.
+
+### If your terminal cannot find gbl
+
+Run `go env GOBIN GOPATH`. Use `GOBIN` if the first line has a value. Otherwise use the `bin` directory under the first `GOPATH` entry. The CLI does not edit PATH, the registry or shell profiles.
+
+- **Windows** — Add the actual directory (typically `%USERPROFILE%\go\bin`) to your user Path under Environment Variables. Open a new terminal and run `where.exe gbl`.
+- **Linux / macOS** — For the default directory, add `export PATH="$PATH:$HOME/go/bin"` to `~/.bashrc` or `~/.zshrc`. Substitute your actual directory if customized. Start a new shell and run `type -a gbl`.
+
+If you had an older launcher, check that the new CLI directory comes first. To leave PATH unchanged, run this from the application's main package.
+
+```bash
+go run github.com/gblgo/cli/cmd/gbl@latest run
+```
+
+## Prepare the application
+
+Run these commands in a new application directory. Skip the first one if you already have `go.mod`.
 
 ```bash
 go mod init example.com/hello
@@ -30,32 +50,26 @@ func main() {
 }
 ```
 
-After saving the file, tidy dependencies. Run the second line if you want the global `gbl` command.
+Run `go mod tidy` after saving. Use `gbl init` only for editor setup. It does not create application source.
 
-```bash
-go mod tidy
-go run github.com/gblgo/gbl/cmd/gbl init
-```
-
-Plain `init` installs or updates only the launcher. Run `go run github.com/gblgo/gbl/cmd/gbl init --goland` separately for GoLand. If the entry point is in `cmd/server`, run setup from that directory.
-
-## Calling the project CLI directly
+## Run, test and build
 
 Run from the **application's main package directory**, not arbitrarily from the module root. If main is in cmd/server, enter that directory first.
 
 | Task | Command for the user to execute |
 |---|---|
-| Start | `go run github.com/gblgo/gbl/cmd/gbl run` |
-| Test | `go run github.com/gblgo/gbl/cmd/gbl test ./...` |
-| Test coverage | `go run github.com/gblgo/gbl/cmd/gbl test -coverprofile=coverage.out ./...` |
-| Instrumented build | `go run github.com/gblgo/gbl/cmd/gbl build -cover -o app .` |
-| Build | `go run github.com/gblgo/gbl/cmd/gbl build -o app .` |
-| Help | `go run github.com/gblgo/gbl/cmd/gbl help` |
-| Install or update the launcher | `go run github.com/gblgo/gbl/cmd/gbl init` |
-| Configure GoLand only | `go run github.com/gblgo/gbl/cmd/gbl init --goland` |
-| Configure VS Code without the GBL extension | `go run github.com/gblgo/gbl/cmd/gbl init --vscode` |
+| Start | `gbl run` |
+| Test | `gbl test ./...` |
+| Test coverage | `gbl test -coverprofile=coverage.out ./...` |
+| Instrumented build | `gbl build -cover -o app .` |
+| Build | `gbl build -o app .` |
+| Help | `gbl help` |
+| Show the installed CLI version and platform | `gbl -v` |
+| Show editor setup options | `gbl init` |
+| Configure GoLand only | `gbl init --goland` |
+| Configure VS Code without the GBL extension | `gbl init --vscode` |
 
-run / test / build / help need no init, install no shortcut, do not change PATH, and write no IDE configuration. The Go tool still uses its normal dependency downloads/build cache; generated CLI inputs use external temporary directories.
+The CLI checks annotation syntax, placement, handler visibility and basic path format. It rejects multiple return values and variadic handlers. Before listening, `gbl.Run()` checks complete paths, dynamic parameters, route conflicts, handler types and binding. Building or running tests that never call `Run()` can miss a route conflict.
 
 No arguments, `help`, `-h`, and `--help` show usage. There is no gbl debug, hot-reload, Swagger-generation, or automatic-watch command.
 
@@ -64,7 +78,7 @@ No arguments, `help`, `-h`, and `--help` show usage. There is no gbl debug, hot-
 The CLI generates `RegisterRoutes([]Route{...})` with method, path, handler, and parameter names. Source outside the checkout participates through an overlay. This is only a generated protocol, not a manual API workflow. `Run()` needs the table even without routes. Plain `go run .` lacks it and fails at startup; plain `go build` / `go test` do not scan annotations.
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
+gbl build -trimpath -ldflags="-s -w" -o app .
 ```
 
 Trimpath and symbol/DWARF stripping are supported. The binary needs no source, CLI, or DWARF, with no runtime source fallback or PC checks. Run `./app`, or use `app.exe` on Windows. Debuggers may need debug information for their own operation, not framework binding. See [Deployment](/docs/deployment).
@@ -74,8 +88,8 @@ Trimpath and symbol/DWARF stripping are supported. The binary needs no source, C
 run always builds and runs the current main package. Leading flags go to Go's build. The first positional argument begins application arguments; `.` or `--` can separate them. **Everything after `gbl run .` is an application argument, not a package target.**
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl run -tags=demo -ldflags="-s -w" . -port 8080
-go run github.com/gblgo/gbl/cmd/gbl run . -port 8080
+gbl run -tags=demo -ldflags="-s -w" . -port 8080
+gbl run . -port 8080
 ```
 
 `-port` is a flag **your application must define**, not an automatic CLI/GBL port option. Without a separator it may be interpreted as a Go flag. PowerShell can consume `--`; prefer `.` across platforms.
@@ -117,8 +131,6 @@ run positional arguments are not arbitrary Go package targets. `gbl run ./other`
 
 ## test / build: use package targets
 
-These examples use the optional shortcut. Without setup, replace gbl with `go run github.com/gblgo/gbl/cmd/gbl`.
-
 ```bash
 gbl test -run "^TestHealth$" -count=1 .
 gbl test -race -tags=demo ./...
@@ -142,12 +154,12 @@ named Go file "main.go" would omit generated routes; use a package target such a
 
 ### Coverage
 
-Generate a test profile with `gbl test -coverprofile=coverage.out ./...`, then use `go tool cover -func=coverage.out`. The shortcut needs optional init; the full CLI command also works directly.
+Run `gbl test -coverprofile=coverage.out ./...` and inspect the profile with `go tool cover -func=coverage.out`.
 
 Binary coverage in Bash; create the directory first:
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl build -cover -o app .
+gbl build -cover -o app .
 mkdir -p coverage-data
 GOCOVERDIR="$PWD/coverage-data" ./app
 ```
@@ -175,41 +187,33 @@ go tool cover -func=coverage.out
 
 Prefer `-name=value`, or provide complete values for known value-taking flags. Do not place application flags in the build-flag region. The CLI is not a proxy for arbitrary Go subcommands.
 
-## Launcher and editor setup
+## Optional editor setup
 
-Choose the setup you need. Only `init` and `init --vscode` may update the user PATH. `init --goland` writes only to `.run/`. GoLand calls the project CLI through `go run`, so the global launcher is optional. The GBL VS Code extension manages the launcher on demand and needs no `init --vscode` step.
+The GBL VS Code extension locates the CLI in trusted GBL workspaces and installs it when missing. You can skip `gbl init`.
+
+Without a plugin, choose one command in the application directory containing `func main()`.
 
 ```bash
-# Install or update only the per-user launcher
-go run github.com/gblgo/gbl/cmd/gbl init
-
-# Generate only the GoLand project configurations
-go run github.com/gblgo/gbl/cmd/gbl init --goland
-
-# Set up VS Code with the launcher and debug/test adapters
-go run github.com/gblgo/gbl/cmd/gbl init --vscode
+gbl init --vscode
+gbl init --goland
 ```
+
+Plain `gbl init` prints usage. Rerun the application after route changes.
 
 | Side effect | Scope and protection |
 |---|---|
-| gbl shortcut | Shared per-user launcher; prefers a suitable Go bin already on PATH, otherwise home .gbl/bin |
-| PATH, if needed | Windows changes only HKCU user Path, preserving variable references; no machine PATH writes. Unix appends guarded entries to supported shell configuration |
 | GoLand files | Application .run/GBL.run.xml and .run/GBL_Test.run.xml; new configurations also get local ignore rules if the directory has no .gitignore |
 | VS Code files | Application .vscode/settings.json / launch.json, or a separate GBL.code-workspace |
 | VS Code adapters | gbl-go / gbl-dlv under home .gbl/vscode/bin, with .exe on Windows; they do not impersonate system go / dlv |
 | Generated inputs | External temporary directories or home .gbl/overlays cache, without application Go-file edits |
 
-After a PATH change, open a new terminal and restart an IDE hosting it if needed. Automatic Unix PATH setup supports bash / zsh / fish / common sh variants and errors on unknown shells rather than modifying arbitrary profiles. Keep using no-install commands if persistent setup is unwanted.
-
-Existing launchers are checked through embedded build information. Unrelated same-name commands, non-regular files, and incompatible launcher protocols are not overwritten. Compatible launchers are reused rather than replaced per project. Every shortcut invocation resolves **the current project's GBL module version and replace directives** through go run, rather than locking all projects to one global release.
-
-**Migrating scripts**　If your previous `gbl init` set up both the launcher and GoLand, run `gbl init` followed by `gbl init --goland`. Use only the latter for project configuration alone. Choose one editor per invocation. Route changes require only a new run.
+After a CLI upgrade, rerun `gbl init --vscode` to refresh the adapter copies. Custom configurations are preserved.
 
 ## GoLand: GBL and GBL Test
 
-1. Run `go run github.com/gblgo/gbl/cmd/gbl init --goland` from the main package directory, or `gbl init --goland` if the launcher is installed. Open that directory as the GoLand project.
+1. Run `gbl init --goland` from the main package directory. Open that directory as the GoLand project.
 2. Select **GBL** for Run / Debug and **GBL Test** for testing.
-3. A before-launch task refreshes the overlay using the project's CLI version. The IDE then builds/launches the application directly, not the CLI generator.
+3. The Go before-launch task invokes `go run github.com/gblgo/cli/cmd/gbl@latest` with `prepare` or `prepare-test` to refresh the overlay. Resolving `@latest` needs access to a module source. The IDE then builds and debugs the application.
 4. Run and Test use separate manifests and request one active launch per configuration to avoid fixed-manifest overlap.
 
 ### Why is there a .gitignore inside .run?
@@ -268,12 +272,12 @@ The next `prepare` / `prepare-test`, debug preparation (including IDE pre-launch
 |---|---|
 | `no Go files in ...` | Create a Go file containing package main and func main(), then run init from that directory; init does not generate application source |
 | `run init in the application's main package` | The current directory is a library package; enter the application entry directory |
-| `cannot find module providing package .../cmd/gbl` with `-mod=readonly` | Check that the selected GBL version contains cmd/gbl and review dependencies and replacements; do not blindly disable readonly |
+| CLI installation fails | Check `go version`, module proxy access and permissions on the installation directory |
 | .run files absent from git status | Check .run/.gitignore; generated configurations are ignored by default without affecting IDE use |
 | Missing generated table or unselected route | Plain go run . fails without the table; use CLI and check main directory, Scan, and build tags |
 | Directory/annotation case error | Exact spelling, even on Windows |
 | Internal-package error | Main must be allowed to import it under Go rules; Scan cannot bypass this |
-| gbl not found | Reopen terminal/IDE after PATH setup, or use no-install commands |
+| Terminal cannot find gbl | Check `go env GOBIN GOPATH` and PATH, or use the `go run` command above |
 | IDE uses old configuration | Select GBL; open the generated VS Code workspace on conflict; custom files are not automatically replaced |
 | Delve missing | Install through the extension or set GBL_DLV to its real absolute path |
 | Parameter names unavailable | Name required business/file arguments instead of `_`; regenerate with CLI or IDE preparation |

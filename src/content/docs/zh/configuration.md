@@ -1,6 +1,6 @@
 # 配置
 
-示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+[安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
 GBL 内核不读取 YAML、环境变量或配置中心。未调用 `SetConfig` 时使用框架默认值；需要调整时，在代码中构造完整的 `Config`，在 `Run` 前安装一次。业务配置由应用解析，再把服务运行参数交给 GBL。
 
@@ -48,7 +48,7 @@ SSE 不把 `WriteTimeout` 当作整条流的总寿命：每一帧写入前都会
 
 ## 完整示例：改端口并显式保留默认超时
 
-保存为 `main.go`，已有 Go 模块并引入 `github.com/gblgo/gbl` 后可用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动。
+保存为 `main.go`，已有 Go 模块并引入 `github.com/gblgo/gbl` 后可用 `gbl run` 启动。
 
 ```go
 package main

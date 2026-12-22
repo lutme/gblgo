@@ -1,6 +1,6 @@
 # Request-scoped Values
 
-Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+[Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
 Middleware can store computed user, tenant or request IDs with `c.Set`; later middleware and handlers read them with `c.Get[T]` / `c.Value[T]`. The bag belongs to the request. It is not a path/query/body binding source, and its entries are not automatically injected by handler parameter name.
 

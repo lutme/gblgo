@@ -1,6 +1,6 @@
 # File Uploads
 
-Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+[Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
 Automatic upload binding reads files only from `multipart/form-data` on POST, PUT and PATCH. The file part's **form field name** must exactly match the handler parameter name. File lookup is independent of text form/query lookup; path, query and ordinary strings cannot create a file.
 

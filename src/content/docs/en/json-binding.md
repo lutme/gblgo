@@ -1,6 +1,6 @@
 # JSON Binding
 
-Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+[Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
 POST, PUT and PATCH enable automatic JSON binding for `application/json` and `application/*+json`, such as `application/problem+json`. Valid media-type parameters, including `charset=utf-8`, are accepted. Automatic binding on GET, HEAD, DELETE and OPTIONS uses only path/query, even when the request declares JSON.
 

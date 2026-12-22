@@ -1,6 +1,6 @@
 # CORS
 
-Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+[Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
 CORS grants browsers permission to read cross-origin responses. It is **not authentication, authorization, or CSRF protection**. A disallowed ordinary cross-origin request can still execute a handler and cause side effects. Protect business operations with your own authentication, authorization, and anti-forgery policy.
 
@@ -54,7 +54,7 @@ Even without credentials, `AllowedHeaders: []string{"*"}` does **not automatical
 
 ## Complete example: a credentialed frontend
 
-Save as `main.go` in a module depending on GBL and run `go run github.com/gblgo/gbl/cmd/gbl run`. This demonstrates CORS only, not authentication.
+Save as `main.go` in a module depending on GBL and run `gbl run`. This demonstrates CORS only, not authentication.
 
 ```go
 package main

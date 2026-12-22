@@ -61,7 +61,7 @@ Context、writer、参数切片、路径捕获值、表单/JSON 存储、body �
 从应用 main 包目录使用 CLI 测试入口，让注解注册也参与构建：
 
 ```bash
-go run github.com/gblgo/gbl/cmd/gbl test -run='^$' -bench=. -benchmem -count=5 ./...
+gbl test -run='^$' -bench=. -benchmem -count=5 ./...
 ```
 
 ### 保证可比较

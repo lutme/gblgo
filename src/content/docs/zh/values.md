@@ -1,6 +1,6 @@
 # 请求级取值
 
-示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+[安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
 中间件可用 `c.Set` 保存已经计算好的用户、租户或请求 ID，后续中间件与 handler 用 `c.Get[T]` / `c.Value[T]` 读取。这个键值袋属于本请求；它不是 path/query/body 的绑定来源，框架也不会按 handler 参数名自动注入袋子里的值。
 

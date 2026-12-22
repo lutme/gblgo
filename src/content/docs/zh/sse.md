@@ -1,6 +1,6 @@
 # SSE 实时流
 
-示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+[安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
 GBL 内置 Server-Sent Events。GET handler 声明 `gbl.SSEWriter` 后，框架负责响应头、Flush、自动心跳、每帧写 deadline 和取消通知；业务负责生成事件、检查 Send 错误和及时退出。SSE 是服务端到客户端的单向文本流，不是 WebSocket。
 

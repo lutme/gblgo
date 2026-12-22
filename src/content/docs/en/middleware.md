@@ -41,7 +41,7 @@ func ping() string {
 }
 ```
 
-Start with `go run github.com/gblgo/gbl/cmd/gbl run`. A normal GET `/api/ping` logs A before, B before, handler, B after, A after. Normal return values are committed after full chain unwinding. Direct Write, Flush, Hijack and [SSE](/docs/sse) have different commit timing.
+Start with `gbl run`. A normal GET `/api/ping` logs A before, B before, handler, B after, A after. Normal return values are committed after full chain unwinding. Direct Write, Flush, Hijack and [SSE](/docs/sse) have different commit timing.
 
 ### Omitting Next does not stop downstream
 

@@ -1,6 +1,6 @@
 # Context
 
-Start examples with `go run github.com/gblgo/gbl/cmd/gbl run` (`gbl run` after init). Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
+[Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
 `*gbl.Context` is the request-scoped handle created after a route matches. It flows through [middleware](/docs/middleware) and can be declared as an injected handler parameter. Read request metadata through accessors, prefer [automatic binding](/docs/handlers) for business inputs, and normally let the framework write the handler's return value.
 

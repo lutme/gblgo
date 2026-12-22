@@ -1,6 +1,6 @@
 # 响应压缩
 
-示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+[安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
 GBL 用 `SetCompress(level int)` 配置一次引擎级 gzip 策略。它内部加入全局路由中间件链，在 handler 产生返回值、`c.Next()` 回溯时检查并替换暂存 body。它不是供用户传给 `Use` 的独立压缩中间件，也没有分组压缩或叠加策略。
 
@@ -79,7 +79,7 @@ identity 默认可接受；显式 `identity;q=0`（或非法 identity 权重）�
 
 ## 完整可运行示例
 
-保存为 `main.go`，在已有 GBL 依赖的模块内用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动。
+保存为 `main.go`，在已有 GBL 依赖的模块内用 `gbl run` 启动。
 
 ```go
 package main

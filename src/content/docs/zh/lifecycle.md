@@ -1,6 +1,6 @@
 # 服务生命周期
 
-示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+[安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
 GBL 对外只有一个包级引擎。路由由普通包函数上的注解声明，CLI 在构建时生成含参数名的路由表；main 串行装配配置、全局中间件和异常处理器，再调用 `gbl.Run()`，它阻塞到服务结束。同一引擎只能运行一次，不能停机后重启，也没有公开的 `New` / `Reset` 多实例入口。
 
@@ -124,7 +124,7 @@ func scheduleShutdown(after time.Duration) func() {
 func health() string { return "ok" }
 ```
 
-用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动后，可在另一个终端用 `curl http://localhost:9801/health` 检查，Windows PowerShell 用 `curl.exe`。若应用需要超时后重试，必须额外协调主 goroutine 等待这套重试策略，不能照搬本演示就宣称保证所有请求完成。
+用 `gbl run` 启动后，可在另一个终端用 `curl http://localhost:9801/health` 检查，Windows PowerShell 用 `curl.exe`。若应用需要超时后重试，必须额外协调主 goroutine 等待这套重试策略，不能照搬本演示就宣称保证所有请求完成。
 
 ## 信号停机与 Windows
 
@@ -146,10 +146,10 @@ Windows 通常只从 Ctrl+C 收到 SIGINT，不提供同样的 SIGTERM 交付。
 对外没有可直接传给 `httptest.NewServer` 的公开引擎对象。业务函数可独立单元测试；服务级测试可在独立进程启动应用并通过真实 HTTP 请求验证。测试与构建都使用 [CLI](/docs/cli)，它会重新生成注解路由表；普通 Go 命令不会扫描注解：
 
 ```sh
-go run github.com/gblgo/gbl/cmd/gbl test ./...
-go run github.com/gblgo/gbl/cmd/gbl build -trimpath -ldflags="-s -w" -o app .
+gbl test ./...
+gbl build -trimpath -ldflags="-s -w" -o app .
 ```
 
-已 init 的快捷方式对应 `gbl test ./...` 与 `gbl build -trimpath -ldflags="-s -w" -o app .`。构建/测试使用 `.` 或 `./...` 等包目标，不使用 `main.go` 文件目标；部署运行生成的二进制（Windows 用 `-o app.exe`）。
+构建和测试使用 `.` 或 `./...` 等包目标，避免指定单个 Go 文件。部署时运行生成的二进制。Windows 可用 `-o app.exe` 指定文件名。
 
 相关文档：[配置](/docs/configuration)、[日志](/docs/logging)、[SSE](/docs/sse)、[ResponseWriter](/docs/response-writer)、[部署](/docs/deployment)。

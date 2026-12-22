@@ -1,6 +1,6 @@
 # 跨域 CORS
 
-示例用 `go run github.com/gblgo/gbl/cmd/gbl run` 启动（已 init 可用 `gbl run`）。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
+[安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
 CORS 是浏览器读取跨域响应的许可策略，**不是身份认证、授权或 CSRF 防护**。不允许的普通跨域请求仍可能执行 handler 和产生副作用；保护业务必须使用自己的认证、授权与防伪策略。
 
@@ -54,7 +54,7 @@ func SetCorsConfig(cc *CorsConfig)
 
 ## 完整示例：带凭据的前后端分离
 
-保存为 `main.go`，在已有 GBL 依赖的模块中运行 `go run github.com/gblgo/gbl/cmd/gbl run`。此示例只演示 CORS，不实现认证。
+保存为 `main.go`，在已有 GBL 依赖的模块中运行 `gbl run`。此示例只演示 CORS，不实现认证。
 
 ```go
 package main
