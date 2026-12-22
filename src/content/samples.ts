@@ -53,7 +53,7 @@ type Item struct {
 var (
     mu     sync.Mutex
     items  = map[int]Item{}
-    nextID = 1
+    nextId = 1
 )
 
 func main() {
@@ -87,8 +87,8 @@ func getItem(c *gbl.Context, id int) Item {
 func createItem(w http.ResponseWriter, item Item) Item {
     mu.Lock()
     defer mu.Unlock()
-    item.Id = nextID
-    nextID++
+    item.Id = nextId
+    nextId++
     items[item.Id] = item
     w.WriteHeader(http.StatusCreated)
     return item

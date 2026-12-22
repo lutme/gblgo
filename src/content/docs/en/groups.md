@@ -18,7 +18,7 @@ Every selected route in the package shares `/v1`, including routes in other file
 | `/v1` | `@Get("/users")` | `/v1/users` |
 | `/v1/` | `@Post("/users/")` | `/v1/users` |
 | No declaration | `@Get("/users")` | `/users` |
-| `/teams/:teamID` | `@Get("/users/:id")` | `/teams/:teamID/users/:id` |
+| `/teams/:teamId` | `@Get("/users/:id")` | `/teams/:teamId/users/:id` |
 
 Both prefix and route need a leading `/` and at least one nonempty segment. Empty values, `/`, and slash-only paths are invalid. **Even with a prefix, `@Get("/")` cannot select the prefix itself**. Excess slashes collapse under the shared grammar. Dynamic prefix values bind by handler parameter or field name; the combined path cannot repeat names or bypass global conflicts. See [Routing](/docs/routing).
 

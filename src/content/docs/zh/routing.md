@@ -87,7 +87,7 @@ func article(slug string) string { return slug }
 
 ```go
 // @Get("/users/:id")
-func userByID(id string) string { return "id=" + id }
+func userById(id string) string { return "id=" + id }
 
 // @Get("/users/new")
 func newUser() string { return "new user" }

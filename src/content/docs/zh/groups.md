@@ -18,7 +18,7 @@ package controller
 | `/v1` | `@Get("/users")` | `/v1/users` |
 | `/v1/` | `@Post("/users/")` | `/v1/users` |
 | 未声明 | `@Get("/users")` | `/users` |
-| `/teams/:teamID` | `@Get("/users/:id")` | `/teams/:teamID/users/:id` |
+| `/teams/:teamId` | `@Get("/users/:id")` | `/teams/:teamId/users/:id` |
 
 前缀和路由路径都必须有前导 `/` 与至少一个非空段；空值、`/` 或仅斜线不合法。**有前缀也不能写 `@Get("/")` 来访问前缀本身**。多余斜线按统一语法折叠。动态前缀参数可按 handler 参数名或字段绑定名绑定；拼接后不能重复变量名，也不能绕过全局路径冲突检查，见[路由](/docs/routing)。
 

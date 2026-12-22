@@ -144,11 +144,11 @@ Context 和注入的 writer 都会复位归池，**只能在本请求存活期�
 // @Get("/audit")
 func audit(c *gbl.Context) string {
     path := c.Path()
-    requestID := c.Header("X-Request-ID")
+    requestId := c.Header("X-Request-ID")
     // 只传自己的值，不在 goroutine 中捕获 c。
-    go func(path, requestID string) {
-        gbl.Info("audit", "path", path, "request_id", requestID)
-    }(path, requestID)
+    go func(path, requestId string) {
+        gbl.Info("audit", "path", path, "request_id", requestId)
+    }(path, requestId)
     return "accepted"
 }
 ```

@@ -25,11 +25,11 @@ import (
     "github.com/gblgo/gbl"
 )
 
-const userIDKey = "app.user_id"
+const userIdKey = "app.user_id"
 
 func main() {
     gbl.Use(func(c *gbl.Context) {
-        c.Set(userIDKey, int64(7))
+        c.Set(userIdKey, int64(7))
         c.Next()
     })
 
@@ -38,7 +38,7 @@ func main() {
 
 // @Get("/me")
 func me(c *gbl.Context) string {
-    id, ok := c.Get[int64](userIDKey)
+    id, ok := c.Get[int64](userIdKey)
     if !ok {
         return "anonymous"
     }
@@ -113,7 +113,7 @@ Define keys centrally as constants, with an application prefix to prevent accide
 ```go
 // @Get("/account")
 func account(c *gbl.Context) map[string]int64 {
-    id, ok := c.Get[int64](userIDKey)
+    id, ok := c.Get[int64](userIdKey)
     if !ok {
         c.AbortWithStatusString(http.StatusUnauthorized, "unauthorized")
     }
@@ -121,7 +121,7 @@ func account(c *gbl.Context) map[string]int64 {
 }
 ```
 
-This fragment also requires `net/http`. Aborting unwinds the chain and skips ordinary post-Next code, so put logging and cleanup in defers; see [Middleware](/docs/middleware). Declaring an ordinary `id int64` parameter still binds request input, not `userIDKey`. Do not confuse client-controlled input with authenticated identity.
+This fragment also requires `net/http`. Aborting unwinds the chain and skips ordinary post-Next code, so put logging and cleanup in defers; see [Middleware](/docs/middleware). Declaring an ordinary `id int64` parameter still binds request input, not `userIdKey`. Do not confuse client-controlled input with authenticated identity.
 
 ## Ownership, concurrency and pooling
 

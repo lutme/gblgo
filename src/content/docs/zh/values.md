@@ -25,11 +25,11 @@ import (
     "github.com/gblgo/gbl"
 )
 
-const userIDKey = "app.user_id"
+const userIdKey = "app.user_id"
 
 func main() {
     gbl.Use(func(c *gbl.Context) {
-        c.Set(userIDKey, int64(7))
+        c.Set(userIdKey, int64(7))
         c.Next()
     })
 
@@ -38,7 +38,7 @@ func main() {
 
 // @Get("/me")
 func me(c *gbl.Context) string {
-    id, ok := c.Get[int64](userIDKey)
+    id, ok := c.Get[int64](userIdKey)
     if !ok {
         return "anonymous"
     }
@@ -113,7 +113,7 @@ _ = boxed
 ```go
 // @Get("/account")
 func account(c *gbl.Context) map[string]int64 {
-    id, ok := c.Get[int64](userIDKey)
+    id, ok := c.Get[int64](userIdKey)
     if !ok {
         c.AbortWithStatusString(http.StatusUnauthorized, "unauthorized")
     }
@@ -121,7 +121,7 @@ func account(c *gbl.Context) map[string]int64 {
 }
 ```
 
-这里需要导入 `net/http`。中止会展开整条链，不执行普通 post-Next 代码；日志和清理应放在 defer，见[中间件](/docs/middleware)。声明普通 `id int64` 参数仍绑定请求输入，不会读取 `userIDKey`，不要把客户端可控输入和已认证身份混为一谈。
+这里需要导入 `net/http`。中止会展开整条链，不执行普通 post-Next 代码；日志和清理应放在 defer，见[中间件](/docs/middleware)。声明普通 `id int64` 参数仍绑定请求输入，不会读取 `userIdKey`，不要把客户端可控输入和已认证身份混为一谈。
 
 ## 所有权、并发与池化
 

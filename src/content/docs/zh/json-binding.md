@@ -286,10 +286,10 @@ curl -H 'Content-Type: application/json' \
 
 ```go
 // @Post("/users/:id")
-func userByID(input User) User { return input }
+func userById(input User) User { return input }
 
 // @Post("/publish/:id")
-func publishByID(id int, input User) string {
+func publishById(id int, input User) string {
     return fmt.Sprintf("%d/%d:%s", id, input.Id, input.Name)
 }
 ```

@@ -144,11 +144,11 @@ Context and injected writers are reset and returned to pools; **use them only du
 // @Get("/audit")
 func audit(c *gbl.Context) string {
     path := c.Path()
-    requestID := c.Header("X-Request-ID")
+    requestId := c.Header("X-Request-ID")
     // Pass application-owned values, not c, into the goroutine.
-    go func(path, requestID string) {
-        gbl.Info("audit", "path", path, "request_id", requestID)
-    }(path, requestID)
+    go func(path, requestId string) {
+        gbl.Info("audit", "path", path, "request_id", requestId)
+    }(path, requestId)
     return "accepted"
 }
 ```
