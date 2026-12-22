@@ -11,17 +11,20 @@ func hello(name string) string {
     return "Hello, " + name + "!"
 }`
 
-export const installCode = `# Skip go mod init if the application already has go.mod.
+export const installCode = `go install github.com/gblgo/cli/cmd/gbl@latest
+gbl help
+
+# Skip go mod init if the application already has go.mod.
 go mod init example.com/hello
 go get github.com/gblgo/gbl`
 
-export const runCode = `go run github.com/gblgo/gbl/cmd/gbl run
+export const runCode = `gbl run
 
 # In another terminal:
 curl "http://localhost:9801/hello?name=Go"
 # Hello, Go!`
 
-export const exampleRunCode = `go run github.com/gblgo/gbl/cmd/gbl run`
+export const exampleRunCode = `gbl run`
 
 export const configureCode = `gbl.SetConfig(&gbl.Config{
     Port:              "8080",
