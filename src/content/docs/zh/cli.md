@@ -209,10 +209,10 @@ gbl init --goland
 
 CLI 更新后，再运行一次 `gbl init --vscode` 可刷新适配器副本。已有自定义配置会受到保护。
 
-## GoLand：GBL 与 GBL Test
+## GoLand 运行和测试配置
 
 1. 在 main 包目录执行 `gbl init --goland`，在 GoLand 中打开该目录。
-2. 选择 **GBL** 做 Run / Debug，选择 **GBL Test** 做测试。
+2. 以 `goDemo` 为例，选择 **gbl Run goDemo** 运行或调试，选择 **gbl Test goDemo** 运行测试。旧版 CLI 生成的配置可能显示为 **GBL** 和 **GBL Test**。
 3. 启动前的 Go 任务通过 `go run github.com/gblgo/cli/cmd/gbl@latest` 执行 `prepare` 或 `prepare-test`，刷新 overlay。解析 `@latest` 需要能访问模块源。IDE 随后构建并调试业务应用。
 4. Run 与 Test 使用不同 manifest，配置要求各自单实例启动，避免固定 manifest 相互覆盖。
 
@@ -240,7 +240,7 @@ CLI 不会覆盖已有 `.gitignore`，也不会为了升级配置去隐藏初始
 
 1. 在 main 包目录执行一次 `init --vscode`，并安装/启用 Go 扩展。
 2. 新配置可直接打开应用目录；若已有 settings/launch，工具保持原文件，生成 `.vscode/GBL.code-workspace`，**打开该 workspace** 才启用新配置。
-3. F5 选择 **GBL** 或 **GBL Test**。Go 扩展的 **Run Test** / **Debug Test** 也使用 adapter，保留测试选择器和 JSON 输出。
+3. 以 `goDemo` 为例，在运行和调试菜单中选择 **gbl Run goDemo**、**gbl Debug goDemo** 或 **gbl Test goDemo**。Go 扩展的 **Run Test** 和 **Debug Test** 也使用 adapter，保留测试选择器和 JSON 输出。
 4. 调试需要真实 Delve，init 不安装 Delve；可由 Go 扩展安装，或用户自己执行 `go install github.com/go-delve/delve/cmd/dlv@latest`。
 
 | adapter | 工作方式 |

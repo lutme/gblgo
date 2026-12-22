@@ -209,10 +209,10 @@ Plain `gbl init` prints usage. Rerun the application after route changes.
 
 After a CLI upgrade, rerun `gbl init --vscode` to refresh the adapter copies. Custom configurations are preserved.
 
-## GoLand: GBL and GBL Test
+## GoLand run and test configurations
 
 1. Run `gbl init --goland` from the main package directory. Open that directory as the GoLand project.
-2. Select **GBL** for Run / Debug and **GBL Test** for testing.
+2. For a project named `goDemo`, select **gbl Run goDemo** to run or debug and **gbl Test goDemo** to test. Older CLI versions use **GBL** and **GBL Test**.
 3. The Go before-launch task invokes `go run github.com/gblgo/cli/cmd/gbl@latest` with `prepare` or `prepare-test` to refresh the overlay. Resolving `@latest` needs access to a module source. The IDE then builds and debugs the application.
 4. Run and Test use separate manifests and request one active launch per configuration to avoid fixed-manifest overlap.
 
@@ -240,7 +240,7 @@ The prepare task uses its inherited build environment. If IDE Go tool arguments 
 
 1. Run init --vscode once from the main package directory and install/enable the Go extension.
 2. With new configuration, open the application folder. Existing settings/launch are preserved through a separate `.vscode/GBL.code-workspace`: **open that workspace** to enable its configuration.
-3. F5 selects **GBL** or **GBL Test**. The Go extension's **Run Test** / **Debug Test** actions also use adapters, preserving selectors and JSON output.
+3. For a project named `goDemo`, select **gbl Run goDemo**, **gbl Debug goDemo** or **gbl Test goDemo** in Run and Debug. The Go extension’s **Run Test** and **Debug Test** actions also use adapters, preserving selectors and JSON output.
 4. Debugging needs real Delve. init does not install it: use the extension's tool installer, or execute `go install github.com/go-delve/delve/cmd/dlv@latest` yourself.
 
 | Adapter | Behavior |
