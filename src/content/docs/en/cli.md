@@ -4,18 +4,31 @@ The standalone GBL CLI scans active source files and supplies a generated route 
 
 ## Install the CLI
 
-Use Go **1.27+** with `go` on PATH. For terminal use, install once and check the command.
+Use Go **1.27+** with `go` on PATH.
+
+### Install through a plugin
+
+When you open a trusted GBL project, the GoLand and VS Code plugins reuse an existing CLI or run `go install` if it is missing. The first time a plugin verifies either an existing or a newly installed CLI, it automatically adds the directory containing `gbl` to your user PATH if needed.
+
+- **Windows** — The plugin updates only your user Path and preserves existing entries and variable references.
+- **Linux / macOS** — The plugin updates your Bash, Zsh or Fish configuration, or the login profile for a sh-compatible shell.
+
+Restart your terminal and run `gbl -v`. For integrated terminals, restart the IDE.
+
+GoLand keeps a manually pinned executable local to the project and leaves PATH unchanged for that override.
+
+### Install manually
+
+Run the following commands. Manual installation and `gbl init` leave PATH unchanged.
 
 ```bash
 go install github.com/gblgo/cli/cmd/gbl@latest
-gbl help
+gbl -v
 ```
-
-In trusted GBL workspaces the GBL VS Code extension locates the CLI and runs the install command above if needed. It uses the absolute executable path even when the terminal cannot find `gbl`.
 
 ### If your terminal cannot find gbl
 
-Run `go env GOBIN GOPATH`. Use `GOBIN` if the first line has a value. Otherwise use the `bin` directory under the first `GOPATH` entry. The CLI does not edit PATH, the registry or shell profiles.
+If a plugin cannot update PATH, it reports the problem and keeps using the CLI by absolute path. Run `go env GOBIN GOPATH` to locate the installation. Use `GOBIN` if the first line has a value. Otherwise use the `bin` directory under the first `GOPATH` entry.
 
 - **Windows** — Add the actual directory (typically `%USERPROFILE%\go\bin`) to your user Path under Environment Variables. Open a new terminal and run `where.exe gbl`.
 - **Linux / macOS** — For the default directory, add `export PATH="$PATH:$HOME/go/bin"` to `~/.bashrc` or `~/.zshrc`. Substitute your actual directory if customized. Start a new shell and run `type -a gbl`.
@@ -189,7 +202,7 @@ Prefer `-name=value`, or provide complete values for known value-taking flags. D
 
 ## Optional editor setup
 
-The GBL VS Code extension locates the CLI in trusted GBL workspaces and installs it when missing. You can skip `gbl init`.
+The GBL plugins for GoLand and VS Code work without `gbl init`. Restart your terminal or IDE if the plugin updates PATH.
 
 Without a plugin, choose one command in the application directory containing `func main()`.
 
@@ -277,7 +290,7 @@ The next `prepare` / `prepare-test`, debug preparation (including IDE pre-launch
 | Missing generated table or unselected route | Plain go run . fails without the table; use CLI and check main directory, Scan, and build tags |
 | Directory/annotation case error | Exact spelling, even on Windows |
 | Internal-package error | Main must be allowed to import it under Go rules; Scan cannot bypass this |
-| Terminal cannot find gbl | Check `go env GOBIN GOPATH` and PATH, or use the `go run` command above |
+| Terminal cannot find gbl | Open a trusted GBL project and wait for the automatic check. Restart the terminal or IDE after a PATH update. If needed, check `go env GOBIN GOPATH` and PATH |
 | IDE uses old configuration | Select GBL; open the generated VS Code workspace on conflict; custom files are not automatically replaced |
 | Delve missing | Install through the extension or set GBL_DLV to its real absolute path |
 | Parameter names unavailable | Name required business/file arguments instead of `_`; regenerate with CLI or IDE preparation |

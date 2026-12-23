@@ -2,7 +2,7 @@
 
 Start with a runnable annotated-route application, then add query, path, JSON, and middleware handling. Every complete program uses current APIs and requires Go 1.27+.
 
-For terminal use, install the standalone CLI with Go **1.27+**. The GBL VS Code extension can install it for you.
+Use Go **1.27+**. The GBL plugins for GoLand and VS Code can install the CLI and set up your user PATH. For manual installation, run the following commands.
 
 ```bash
 go install github.com/gblgo/cli/cmd/gbl@latest
@@ -200,7 +200,7 @@ These are independent operations. Run `./app` after building; Windows uses `-o a
 
 ### Optional editor setup
 
-The GBL VS Code extension locates the CLI in trusted GBL workspaces and installs it when missing. You can skip `gbl init`.
+The GBL plugins for GoLand and VS Code work without `gbl init`. They check PATH on first use for both existing and new installations. Restart your terminal or IDE if PATH changes.
 
 Without a plugin, choose one command in the application directory containing `func main()`.
 

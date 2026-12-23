@@ -4,7 +4,7 @@ Route annotations are the **only user-facing route registration interface**, pla
 
 ## Complete example: main and a controller package
 
-For terminal use, install the standalone CLI with Go **1.27+**. The GBL VS Code extension can install it for you.
+Use Go **1.27+**. The GBL plugins for GoLand and VS Code can install the CLI and set up your user PATH. For manual installation, run the following commands.
 
 ```bash
 go install github.com/gblgo/cli/cmd/gbl@latest

@@ -127,7 +127,7 @@ export default {
     eyebrow: 'QUICK START',
     title: 'Run your first service with annotations and CLI',
     sub: 'Install the standalone CLI, add GBL to your application module and start the service with gbl run.',
-    note: 'If gbl is missing from PATH, see CLI & IDE for setup. The VS Code extension can install and locate the CLI automatically. Running the app needs no gbl init.',
+    note: 'The GoLand and VS Code plugins find or install the CLI and check your PATH on first use. After a PATH update, restart your terminal or IDE and run gbl -v.',
     step1: 'Install the CLI and create a module',
     step1Desc: 'Use Go 1.27+. Install the CLI once. Skip go mod init if your module already exists.',
     step2: 'Write main.go',

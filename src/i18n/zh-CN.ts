@@ -127,7 +127,7 @@ export default {
     eyebrow: 'QUICK START',
     title: '用注解与 CLI，跑起第一个服务',
     sub: '安装独立 CLI，在应用中引入 GBL 框架，再用 gbl run 启动服务。',
-    note: '终端找不到 gbl 时，按 CLI 与 IDE 文档配置 PATH。VS Code 插件可自动安装和定位 CLI。日常运行无需 gbl init。',
+    note: 'GoLand 和 VS Code 插件会自动查找或安装 CLI，首次验证后会补全用户 PATH。更新后请重启终端或 IDE，运行 gbl -v 验证。',
     step1: '安装 CLI 并建立模块',
     step1Desc: '使用 Go 1.27+。CLI 只需安装一次，已有 go.mod 时跳过 go mod init。',
     step2: '编写 main.go',

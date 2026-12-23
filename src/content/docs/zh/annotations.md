@@ -4,7 +4,7 @@
 
 ## 完整示例：main 加 controller 包
 
-手动开发先安装独立 CLI，使用 Go **1.27+**。使用 GBL 的 VS Code 插件时可跳过手动安装。
+使用 Go **1.27+**。GoLand 和 VS Code 的 GBL 插件可以自动安装 CLI 并配置用户 PATH。手动安装时执行以下命令。
 
 ```bash
 go install github.com/gblgo/cli/cmd/gbl@latest

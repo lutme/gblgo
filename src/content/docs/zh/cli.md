@@ -4,18 +4,31 @@ GBL CLI 是独立的开发工具。它扫描活动源码中的注解，生成路
 
 ## 安装独立 CLI
 
-安装 Go **1.27+**，确认终端可用 `go`。手动开发时执行一次安装命令，再用帮助命令验证。
+安装 Go **1.27+**，确认终端可用 `go`。
+
+### 通过插件安装
+
+打开受信任的 GBL 项目时，GoLand 和 VS Code 插件会优先复用已有 CLI，缺失时执行 `go install`。无论是已有还是新装的 CLI，插件首次验证通过后都会检查 PATH。如果缺少实际安装目录，插件会自动追加到当前用户的 PATH，无需手动执行命令。
+
+- **Windows**　插件只更新当前用户的 Path，保留已有条目和环境变量引用。
+- **Linux / macOS**　插件根据当前 Shell 更新 Bash、Zsh、Fish 的用户配置或 sh 系列的登录配置。
+
+重启终端后运行 `gbl -v` 验证。使用 IDE 内置终端时，请重启 IDE。
+
+在 GoLand 中为项目单独指定的可执行文件只供该项目使用，插件不会将其目录写入用户 PATH。
+
+### 手动安装
+
+直接执行以下命令。手动安装和 `gbl init` 都不会修改 PATH。
 
 ```bash
 go install github.com/gblgo/cli/cmd/gbl@latest
-gbl help
+gbl -v
 ```
-
-使用 GBL 的 VS Code 插件时，插件会在受信任的 GBL 项目中自动查找 CLI，缺失时运行上述安装命令。插件通过绝对路径调用已安装的程序，即使终端找不到 `gbl` 也能使用。
 
 ### 终端找不到 gbl
 
-执行 `go env GOBIN GOPATH`。第一行有值时使用 `GOBIN`，否则使用 `GOPATH` 中第一个目录下的 `bin`。CLI 不会修改 PATH、注册表或 Shell 配置。
+如果插件无法写入用户配置，它会提示你手动设置 PATH，仍可通过绝对路径运行 CLI。执行 `go env GOBIN GOPATH` 查看安装目录。第一行有值时使用 `GOBIN`，否则使用 `GOPATH` 中第一个目录下的 `bin`。
 
 - **Windows**　在环境变量设置中，将实际安装目录添加到用户 Path，默认通常是 `%USERPROFILE%\go\bin`。重新打开终端后执行 `where.exe gbl`。
 - **Linux / macOS**　使用默认目录时，在 `~/.bashrc` 或 `~/.zshrc` 中加入 `export PATH="$PATH:$HOME/go/bin"`，重新打开终端后执行 `type -a gbl`。自定义目录时替换成实际路径。
@@ -189,7 +202,7 @@ go tool cover -func=coverage.out
 
 ## 可选的 IDE 配置
 
-使用 GBL 的 VS Code 插件时，插件会在受信任的 GBL 项目中查找 CLI，缺失时自动安装。无需运行 `gbl init`。
+使用 GoLand 或 VS Code 的 GBL 插件时，无需运行 `gbl init`。如果插件更新了 PATH，请重启终端或 IDE。
 
 如果不使用插件，在包含 `func main()` 的应用目录选择一条命令。
 
@@ -277,7 +290,7 @@ CLI run / test / build 的生成文件与 manifest 使用独立的 checkout 外�
 | 缺少生成表或路由未选中 | 普通 go run . 会因缺表启动失败；改用 CLI，并检查 main 目录、Scan 与 build tags |
 | 目录或注解大小写错误 | 使用精确名称，Windows 也不放宽 Scan 拼写 |
 | internal 包错误 | main 必须按 Go 规则可导入该包，Scan 不绕过权限 |
-| 终端找不到 gbl | 检查 `go env GOBIN GOPATH` 和 PATH，或用本页开头的 `go run` 命令 |
+| 终端找不到 gbl | 打开受信任的 GBL 项目，等插件完成检查。更新 PATH 后重启终端或 IDE，仍有问题时检查 `go env GOBIN GOPATH` 和 PATH |
 | IDE 仍使用旧配置 | 使用 GBL 配置，VS Code 冲突时打开生成 workspace；自定义文件不会自动覆盖 |
 | Debug 找不到 Delve | 用 Go 扩展安装，或配置 GBL_DLV 的真实绝对路径 |
 | 参数名不可用 | 给需要名字的业务/文件参数命名，不使用 `_`；用 CLI 或 IDE 准备流程重建表 |

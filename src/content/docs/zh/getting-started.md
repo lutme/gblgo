@@ -2,7 +2,7 @@
 
 本节先建立一个可运行的注解路由应用，再演示 query、路径、JSON 和中间件。所有完整程序都使用当前 API，要求 Go 1.27+。
 
-手动开发先安装独立 CLI，使用 Go **1.27+**。使用 GBL 的 VS Code 插件时可跳过手动安装。
+使用 Go **1.27+**。GoLand 和 VS Code 的 GBL 插件可以自动安装 CLI 并配置用户 PATH。手动安装时执行以下命令。
 
 ```bash
 go install github.com/gblgo/cli/cmd/gbl@latest
@@ -200,7 +200,7 @@ gbl build -trimpath -ldflags="-s -w" -o app .
 
 ### 可选的 IDE 配置
 
-使用 GBL 的 VS Code 插件时，插件会在受信任的 GBL 项目中查找 CLI，缺失时自动安装。无需运行 `gbl init`。
+使用 GoLand 或 VS Code 的 GBL 插件时，无需运行 `gbl init`。插件首次验证已有或新装的 CLI 时会自动检查 PATH，更新后请重启终端或 IDE。
 
 如果不使用插件，在包含 `func main()` 的应用目录选择一条命令。
 
