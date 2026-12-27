@@ -186,6 +186,10 @@ package controller
 
 它只是路径前缀，没有分组句柄、分组中间件或 `@GroupUse`。全局策略在 main 中通过 `gbl.Use` 和 `gbl.RegisterPanicProcessor` 代码注入。完整例子见 [路由分组](/docs/groups)。
 
+## @Consumer 消息消费
+
+在引入 RocketMQ 适配器的项目中，为普通函数添加 `@Consumer("Orders")`。支持 `func(T) error` 或 `func(context.Context, T) error`，每个主题只注册一次。CLI 在构建时生成订阅注册。子包处理函数需要导出，不能与 HTTP 路由注解叠加。
+
 ## 重复路由
 
 框架在启动时按 HTTP 方法和拼接后的完整路径检查冲突。例如 GET `/users/{id}` 与 GET `/users/:name` 冲突，GET 与 POST 可以使用相同路径。分属不同包的路由也遵循这套规则。

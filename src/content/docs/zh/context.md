@@ -30,6 +30,7 @@ func inspect(c *gbl.Context) map[string]string {
 |---|---|
 | `Method() string` | 用于路由匹配的方法；HTTP 方法大小写敏感，HEAD 借用 GET 时仍返回 `HEAD` |
 | `Path() string` | 规范化后的请求路径，不含 query |
+| `RoutePattern() string` | 已匹配的注册模板，例如 `/users/{id}` |
 | `RequestURI() string` | 原始请求目标，保留原始路径形式和 query；不同于 `Path()` |
 | `Host() string` | 请求的 Host 值，不是从普通 header map 中取 Host |
 | `RemoteAddr() string` | 客户端网络地址，通常含端口；不是经过可信代理校验的真实 IP |
@@ -39,6 +40,7 @@ func inspect(c *gbl.Context) map[string]string {
 | `ContentType() string` | 原始 `Content-Type` header 值，可能包含参数 |
 | `ContentLength() int64` | 请求体长度；未知时为 `-1`，不能仅靠它判断实际读取量 |
 | `Context() context.Context` | 入站请求的取消与 deadline context |
+| `WithContext(ctx context.Context)` | 为后续中间件和处理函数设置从 `c.Context()` 派生的上下文 |
 
 `RemoteAddr()` 和 `Header("X-Forwarded-For")` 不自动建立代理信任。由应用决定可相信哪些代理、如何解析客户端地址，见[部署](/docs/deployment)。
 

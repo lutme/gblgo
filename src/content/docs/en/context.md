@@ -30,6 +30,7 @@ To control response headers, status or body, declare `http.ResponseWriter` on th
 |---|---|
 | `Method() string` | Method used for routing; HTTP methods are case-sensitive, and HEAD using GET fallback still returns `HEAD` |
 | `Path() string` | Normalized request path, without the query |
+| `RoutePattern() string` | Matched registration template, e.g. `/users/{id}` |
 | `RequestURI() string` | Original request target, preserving the original path shape and query; not the same as `Path()` |
 | `Host() string` | Request Host value, not a Host lookup in the ordinary header map |
 | `RemoteAddr() string` | Client network address, usually including a port; not a proxy-validated real client IP |
@@ -39,6 +40,7 @@ To control response headers, status or body, declare `http.ResponseWriter` on th
 | `ContentType() string` | Raw `Content-Type` header, possibly including parameters |
 | `ContentLength() int64` | Request body length, or `-1` when unknown; not a reliable bound on actual bytes read |
 | `Context() context.Context` | Incoming request's cancellation and deadline context |
+| `WithContext(ctx context.Context)` | Set a context derived from `c.Context()` for downstream middleware and handlers |
 
 Neither `RemoteAddr()` nor `Header("X-Forwarded-For")` establishes proxy trust. The application decides which proxies to trust and how to derive a client address; see [Deployment](/docs/deployment).
 

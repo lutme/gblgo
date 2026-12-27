@@ -40,7 +40,9 @@ func Shutdown(ctx context.Context) error
 | `Run` | Starts the only engine from the CLI table and blocks; a table is required even without routes; only its first claim is allowed, even after failure |
 | `Shutdown` | May run in another goroutine; waits for publication during startup; before startup returns `http.ErrServerClosed`; failed drains can retry, successful repeats are no-ops |
 
-The CLI registers annotations at build time. Inject global middleware, panic processing, and setters in main before the first `Run()` claim. Plain `go run .` lacks the table and fails. `-trimpath -ldflags="-s -w"` works; standalone binaries need no source, CLI, or DWARF. Signal shutdown has a five-second window; explicit `Shutdown` uses the caller's context.
+The CLI registers annotations at build time. Inject global middleware, panic processing, and setters in main before the first `Run()` claim. Plain `go run .` lacks the table and fails. `-trimpath -ldflags="-s -w"` works; standalone binaries need no source, CLI, or DWARF. The signal shutdown window defaults to five seconds. Boot can override it with `gbl.shutdown.timeout`. Explicit `Shutdown` uses the caller's context.
+
+For applications with `@BeforeRequest`, the CLI calls `gbl.EnableClientHeaders()` automatically to capture incoming headers before middleware. See [Microservices and Nacos](/docs/microservices).
 
 See [Middleware](/docs/middleware) and [Server Lifecycle](/docs/lifecycle).
 
@@ -54,6 +56,7 @@ Context has no exported request or writer fields. It is pooled, must not be reta
 | --- | --- |
 | `Method() string` | Current HTTP method; HEAD fallback still reports HEAD |
 | `Path() string` | Normalized request path, not the registration pattern |
+| `RoutePattern() string` | Matched registration template, e.g. `/users/{id}` |
 | `RequestURI() string` | Original request target, including query |
 | `Host() string` | Request Host |
 | `RemoteAddr() string` | Network peer address; proxy headers are not automatically trusted |
@@ -68,6 +71,7 @@ Context has no exported request or writer fields. It is pooled, must not be reta
 | `ContentLength() int64` | Body length, or -1 when unknown |
 | `Body() io.ReadCloser` | Bounded body stream; can record/replay before automatic binding |
 | `Context() context.Context` | Request cancellation/deadline context |
+| `WithContext(ctx context.Context)` | Set a context derived from `c.Context()` for downstream middleware and handlers |
 | `PathParam(name string) string` | One matched path parameter |
 
 ### Chain, data, and response observations

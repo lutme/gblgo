@@ -40,7 +40,9 @@ func Shutdown(ctx context.Context) error
 | `Run` | 使用 CLI 生成表启动唯一引擎并阻塞；无路由也要求生成表；只允许首次认领，失败也不能重试 |
 | `Shutdown` | 可从其它 goroutine 调用；启动中等发布；启动前返回 `http.ErrServerClosed`；失败可重试，成功后重复调用为空操作 |
 
-注解由 CLI 在构建期注册；main 中的全局中间件、异常处理器与设置器必须在 `Run()` 首次认领之前注入。普通 `go run .` 缺少表会启动失败。支持 `-trimpath -ldflags="-s -w"`，独立二进制不需源码、CLI 或 DWARF。信号停机窗口为 5 秒；主动 `Shutdown` 使用调用方 context。
+注解由 CLI 在构建期注册；main 中的全局中间件、异常处理器与设置器必须在 `Run()` 首次认领之前注入。普通 `go run .` 缺少表会启动失败。支持 `-trimpath -ldflags="-s -w"`，独立二进制不需源码、CLI 或 DWARF。信号停机窗口默认 5 秒，Boot 可通过 `gbl.shutdown.timeout` 调整。主动 `Shutdown` 使用调用方的 context。
+
+应用声明 `@BeforeRequest` 时，CLI 自动调用 `gbl.EnableClientHeaders()`，在中间件运行前获取请求头快照。业务代码无需手动调用。详见[微服务与 Nacos](/docs/microservices)。
 
 详见[中间件](/docs/middleware)、[服务生命周期](/docs/lifecycle)。
 
@@ -54,6 +56,7 @@ Context 没有导出的请求或 writer 字段。请求级对象池复用，不�
 | --- | --- |
 | `Method() string` | 当前请求 HTTP 方法，HEAD 回退仍为 HEAD |
 | `Path() string` | 规范化请求路径，不是注册模式 |
+| `RoutePattern() string` | 已匹配的注册模板，例如 `/users/{id}` |
 | `RequestURI() string` | 原始请求目标，包含 query |
 | `Host() string` | 请求 Host |
 | `RemoteAddr() string` | 网络对端地址，不自动信任代理头 |
@@ -68,6 +71,7 @@ Context 没有导出的请求或 writer 字段。请求级对象池复用，不�
 | `ContentLength() int64` | body 长度；未知为 -1 |
 | `Body() io.ReadCloser` | 有界 body 流；自动绑定前可按需记录并重放 |
 | `Context() context.Context` | 请求取消与截止时间上下文 |
+| `WithContext(ctx context.Context)` | 为后续中间件和处理函数设置从 `c.Context()` 派生的上下文 |
 | `PathParam(name string) string` | 已匹配的单个路径参数 |
 
 ### 链、数据与响应观察

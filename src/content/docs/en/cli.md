@@ -297,3 +297,9 @@ The next `prepare` / `prepare-test`, debug preparation (including IDE pre-launch
 | Tests lack annotation registration | Use gbl test or correctly configured IDE adapters; non-root Run Test forwards normally without generating application routes |
 
 Related: [Annotations](/docs/annotations), [Configuration](/docs/configuration), [Deployment](/docs/deployment), and [Lifecycle](/docs/lifecycle).
+
+## Microservice annotation completion
+
+In the updated GoLand and VS Code plugins, type `// @` above an interface to choose `@Client` or `@Mapper`. Inside a client, `@Delete` takes an HTTP path. Inside a mapper, it takes SQL. Existing arguments are preserved.
+
+Package functions support `@BeforeRequest`, `@Consumer`, `@Async`, `@Worker`, `@Transactional` and `@GlobalTransactional`. Insert a template with `gblClient`, `gblMapper`, `gblConsumer`, `gblTransactional` or `gblGlobalTransactional`, then adjust imports and types. The matching CLI generates proxies when building or preparing a debug session.

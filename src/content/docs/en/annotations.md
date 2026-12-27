@@ -186,6 +186,10 @@ Declare `@Group` in **only one active non-test file per package**. Every selecte
 
 It is only a path prefix: no group handle, group middleware, or `@GroupUse`. Inject global policies in main through `gbl.Use` and `gbl.RegisterPanicProcessor`. See [Route Groups](/docs/groups) for complete examples.
 
+## @Consumer message handling
+
+Import the RocketMQ adapter and use `@Consumer("Orders")` on a package function. Supported signatures are `func(T) error` and `func(context.Context, T) error`. Register each topic once. The CLI generates the subscription at build time. Export subpackage handlers and keep HTTP annotations on separate functions.
+
 ## Duplicate routes
 
 At startup GBL checks the HTTP method and the full path after prefix expansion across all packages. GET `/users/{id}` conflicts with GET `/users/:name`. GET and POST can share a path.
