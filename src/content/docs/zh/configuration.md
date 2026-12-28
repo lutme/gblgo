@@ -2,7 +2,26 @@
 
 [安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
-GBL 内核不读取 YAML、环境变量或配置中心。未调用 `SetConfig` 时使用框架默认值；需要调整时，在代码中构造完整的 `Config`，在 `Run` 前安装一次。业务配置由应用解析，再把服务运行参数交给 GBL。
+仅引入 GBL 核心时，服务使用默认值或启动前传给 `gbl.SetConfig` 的完整配置。需要 YAML、环境变量或远程配置时，可使用 Boot。
+
+## 使用 application.yaml
+
+在应用中匿名导入 `github.com/gblgo/gbl/boot`，保留 `func main() { gbl.Run() }`。引入使用 Boot 的适配器时通常已间接加载 Boot。仅创建 YAML 文件无法注册新的 Go 组件。
+
+在进程的工作目录创建 `application.yaml`，例如下方的开发配置。
+
+```yaml
+gbl:
+  profiles:
+    active: dev
+  server:
+    port: 9821
+    read-timeout: 5s
+```
+
+Boot 从低到高依次应用基础文件、`application-dev.yaml`、可选的[远程配置](/docs/microservices)、环境变量和 `--gbl.路径=值` 参数。映射递归合并，列表和标量整体替换。`GBL_SERVER_PORT=9822` 可覆盖文件中的端口。
+
+使用 `gbl.profiles.active`、`GBL_PROFILES_ACTIVE` 或 `--gbl.profiles.active=dev` 选择环境，后者优先。环境文件不能再次选择环境。若代码显式调用 `gbl.SetConfig`，服务端配置整体采用代码值。参见 [IDE 补全](/docs/ide)和[对象存储切换配置](/docs/storage)。
 
 ## SetConfig：完整替换，不是合并
 

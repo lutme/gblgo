@@ -2,7 +2,26 @@
 
 [Install the CLI](/docs/cli) and start examples with `gbl run`. Save complete programs as `main.go`; fragments omit imports/main, declare route functions at package scope and place statements inside the relevant function. Route functions outside the main package must be exported.
 
-The GBL kernel reads no YAML, environment variables, or configuration centers. Without `SetConfig`, it uses framework defaults. To change them, construct a complete `Config` and install it once before `Run`. Resolve business configuration in your application, then pass server settings to GBL.
+With GBL core alone, the server uses its defaults or the complete configuration passed to `gbl.SetConfig` before startup. Use Boot for YAML, environment variables or remote configuration.
+
+## Using application.yaml
+
+Add a blank import of `github.com/gblgo/gbl/boot` and keep `func main() { gbl.Run() }`. Adapters that use Boot typically import it transitively. Adding YAML alone cannot register Go components.
+
+Create `application.yaml` in the process working directory. The following configuration selects a development profile.
+
+```yaml
+gbl:
+  profiles:
+    active: dev
+  server:
+    port: 9821
+    read-timeout: 5s
+```
+
+Boot applies the base file, `application-dev.yaml`, optional [remote configuration](/docs/microservices), environment variables and finally `--gbl.path=value` arguments in increasing priority. Mappings merge recursively. Lists and scalars replace previous values. Set `GBL_SERVER_PORT=9822` to override the file's port.
+
+Select the profile with `gbl.profiles.active`, `GBL_PROFILES_ACTIVE` or `--gbl.profiles.active=dev` in increasing priority. Profile files cannot select another profile. An explicit `gbl.SetConfig` takes precedence for the entire server configuration. See [IDE completion](/docs/ide) and [switching storage providers](/docs/storage).
 
 ## SetConfig: replacement, not merging
 

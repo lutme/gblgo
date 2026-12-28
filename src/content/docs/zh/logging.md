@@ -4,6 +4,8 @@
 
 框架事件和业务的 `gbl.Info` / `gbl.Warn` / `gbl.Error` / `gbl.Print` 共用一个 Logger。默认实现是开发用的 stderr 控制台输出；生产日志格式、文件、轮转和告警由应用适配器负责。自定义 Logger 自身 panic 的紧急诊断不经过这个 sink。
 
+需要结构化日志、访问日志、敏感字段脱敏或文件轮转时，参见 [Zap 与 Lumberjack](/docs/zap)。该页也说明从 Nacos 读取日志配置时如何处理启动横幅和早期事件。
+
 ## Logger 的真实接口
 
 接口声明（API 片段）：
@@ -142,7 +144,7 @@ gbl.SetLogger(appLogger{
 
 恢复的普通请求 panic、绑定/校验错误和 SSE 启动、写入、Flush、回调错误仍使用同一 Logger。exact `http.ErrAbortHandler` 会重新 panic 到 net/http，中止请求，不经过框架日志或 PanicProcessor；wrapped 或同文字 error 不属于该 sentinel。响应已经提交后通常只能记录，不能重新写错误响应；详见 [错误处理](/docs/errors) 和 [SSE](/docs/sse)。
 
-GBL 不内置访问日志。以下是放在 `main` 内的中间件片段，需要额外导入 `time`：
+核心应用可自行注册访问日志中间件。若已启用 `gbl.logging.access-log.enabled`，可跳过以下片段以避免重复记录。以下代码放在 `main` 内，另需导入 `time`。
 
 ```go
 gbl.Use(func(c *gbl.Context) {

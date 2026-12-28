@@ -4,6 +4,8 @@
 
 Framework events and business calls to `gbl.Info` / `gbl.Warn` / `gbl.Error` / `gbl.Print` share one Logger. The default is a development-oriented stderr console sink. Production formats, files, rotation, and alerting belong to your adapter. Emergency diagnostics for a custom Logger panic bypass that sink.
 
+For structured logs, access records, redaction and rotating files, see [Zap and Lumberjack](/docs/zap). That guide covers early events and the startup banner when Nacos supplies the configuration.
+
 ## The actual Logger interface
 
 Interface declaration, an API fragment:
@@ -142,7 +144,7 @@ Thus “default business logs go to the console” does not mean “the kernel n
 
 Recovered ordinary request panics, binding/validation errors, and SSE startup, write, Flush, and callback failures use the same Logger. Exact `http.ErrAbortHandler` re-panics to net/http to abort, bypassing framework logging and PanicProcessor. Wrapped or same-text errors are not that sentinel. After response commitment, failures generally can only be logged, not rewritten. See [Errors](/docs/errors) and [SSE](/docs/sse).
 
-GBL provides no built-in access logger. Middleware fragment inside `main`, requiring an additional `time` import:
+Core applications can register their own access middleware. Skip this fragment if `gbl.logging.access-log.enabled` is already on to avoid duplicate records. Place it inside `main` and import `time`.
 
 ```go
 gbl.Use(func(c *gbl.Context) {
