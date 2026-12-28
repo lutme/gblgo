@@ -25,7 +25,7 @@ Numeric and boolean examples keep their types. Strings preserve leading zeros. U
 
 ## Complete example
 
-Open `examples/microservices/swagger/main.go` in the [matching workspace](/docs/examples).
+This English version uses the same handlers and routes as the [workspace example](/docs/examples). To see the English descriptions in Swagger UI, use the code below as `examples/microservices/swagger/main.go` in a local copy and rebuild with the CLI.
 
 ```go
 package main
@@ -36,38 +36,38 @@ import (
 )
 
 type Quote struct {
-	Sku      string `doc:"商品编码" example:"tea"`
-	Quantity int    `doc:"商品数量" example:"2"`
+	Sku      string `doc:"Product code" example:"tea"`
+	Quantity int    `doc:"Quantity" example:"2"`
 }
 
 type User struct {
-	Id       int64  `doc:"用户编号" example:"1001"`
-	Username string `doc:"用户名" example:"张三"`
-	Active   bool   `doc:"是否启用" example:"true"`
+	Id       int64  `doc:"User number" example:"1001"`
+	Username string `doc:"Username" example:"Alex"`
+	Active   bool   `doc:"Active account" example:"true"`
 }
 
-// @Operation("查询商品")
-// @Description("按商品编号和语言查询商品。")
-// @Tag("商品")
-// @Param("id", "商品编号", "42")
-// @Param("locale", "语言", "zh")
-// @Response(200, "查询成功")
+// @Operation("Find a product")
+// @Description("Find a product by number and locale.")
+// @Tag("Products")
+// @Param("id", "Product number", "42")
+// @Param("locale", "Locale", "en")
+// @Response(200, "Product found")
 // @Get("/products/:id")
 func product(id int64, locale string) map[string]any {
 	return map[string]any{"id": id, "locale": locale}
 }
 
-// @Operation("预览报价")
-// @Tag("商品")
-// @Param("quantity", "本次报价的商品数量")
-// @Response(400, "请求体格式错误")
+// @Operation("Preview a quote")
+// @Tag("Products")
+// @Param("quantity", "Quantity for this quote")
+// @Response(400, "Invalid request body")
 // @Post("/quotes")
 func quote(input Quote) map[string]any {
 	return map[string]any{"sku": input.Sku, "quantity": input.Quantity}
 }
 
-// @Operation("预览用户")
-// @Tag("用户")
+// @Operation("Preview a user")
+// @Tag("Users")
 // @Post("/users/preview")
 func preview(input User) User {
 	return input
@@ -119,14 +119,14 @@ Run `gbl run .` and open [Swagger UI](http://127.0.0.1:9824/swagger). Select **T
 
 ```bash
 curl -fsS http://127.0.0.1:9824/openapi.json
-curl -fsS "http://127.0.0.1:9824/products/42?locale=zh"
+curl -fsS "http://127.0.0.1:9824/products/42?locale=en"
 curl -fsS -H "Content-Type: application/json" -d '{"sku":"tea","quantity":2}' http://127.0.0.1:9824/quotes
-curl -fsS -H "Content-Type: application/json" -d '{"id":1001,"username":"张三","active":true}' http://127.0.0.1:9824/users/preview
+curl -fsS -H "Content-Type: application/json" -d '{"id":1001,"username":"Alex","active":true}' http://127.0.0.1:9824/users/preview
 curl -fsS http://127.0.0.1:9824/health
 ```
 
-- `GET /products/{id}` shows 42 as the path example and `zh` as the example for `locale`.
-- `POST /quotes` overrides the quantity description, retains the field example 2 and lists both 200 and 400.
+- `GET /products/{id}` shows 42 as the path example and `en` as the example for `locale`.
+- `POST /quotes` overrides the field description with “Quantity for this quote”, retains the field example 2 and lists both 200 and 400.
 - `POST /users/preview` uses no `json` tags. Requests use `id`, `username` and `active`. Responses use `Id`, `Username` and `Active`.
 - `GET /health` returns `ok` and stays out of the [OpenAPI JSON](http://127.0.0.1:9824/openapi.json).
 
