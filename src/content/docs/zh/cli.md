@@ -202,6 +202,8 @@ go tool cover -func=coverage.out
 
 ## 可选的 IDE 配置
 
+使用插件时，参见 [application.yaml 补全与多服务调试](/docs/ide)。需要交互式接口文档时，由 [Swagger UI 适配器](/docs/swagger)在服务启动时生成文档。
+
 使用 GoLand 或 VS Code 的 GBL 插件时，无需运行 `gbl init`。如果插件更新了 PATH，请重启终端或 IDE。
 
 如果不使用插件，在包含 `func main()` 的应用目录选择一条命令。

@@ -202,6 +202,8 @@ Prefer `-name=value`, or provide complete values for known value-taking flags. D
 
 ## Optional editor setup
 
+For plugin workflows see [application.yaml completion and multi-service debugging](/docs/ide). For interactive API documentation the [Swagger UI adapter](/docs/swagger) generates the document at application startup.
+
 The GBL plugins for GoLand and VS Code work without `gbl init`. Restart your terminal or IDE if the plugin updates PATH.
 
 Without a plugin, choose one command in the application directory containing `func main()`.
