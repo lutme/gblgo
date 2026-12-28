@@ -94,6 +94,25 @@ gbl:
     document-path: /openapi.json
 ```
 
+## Reserved routes
+
+When Swagger is enabled, the adapter checks the full application paths after `@Group` expansion, before generating the document or opening the listener. This applies to every HTTP method and to routes marked `@Hidden`.
+
+| Setting | Default reservation | Conflict | Allowed |
+| --- | --- | --- | --- |
+| `gbl.swagger.path` | `/swagger` and all descendants | `POST /swagger/health` | `/swagger-v2` |
+| `gbl.swagger.document-path` | Exactly `/openapi.json` | `DELETE /openapi.json` | `/openapi.json/history` |
+
+Both `:id` and `{id}` match a single segment. For example, `GET /{id}` could match `/swagger` and will prevent startup. A business prefix such as `/users/{id}` avoids the overlap.
+
+Temporarily replace `@Get("/health")` in the example with `@Post("/swagger/health")` and restart to see the following error. Restore the original route afterwards.
+
+```text
+gbl: route [POST /swagger/health] conflicts with a reserved Swagger endpoint (gbl.swagger.path=/swagger)
+```
+
+The reservations follow the configuration. For example, setting `path` to `/docs/ui` and `document-path` to `/docs/spec.json` frees `/swagger` and `/openapi.json` for application routes. Setting `gbl.swagger.enabled: false` releases both reservations.
+
 ## Inspect and verify
 
 Run `gbl run .` and open [Swagger UI](http://127.0.0.1:9824/swagger). Select **Try it out** or send these requests from a second Bash terminal.

@@ -196,6 +196,8 @@ Import the RocketMQ adapter and use `@Consumer("Orders")` on a package function.
 
 At startup GBL checks the HTTP method and the full path after prefix expansion across all packages. GET `/users/{id}` conflicts with GET `/users/:name`. GET and POST can share a path.
 
+With [Swagger](/docs/swagger) enabled, the UI path, all its descendants and the exact OpenAPI document path are reserved for every HTTP method. Changing the method or adding `@Hidden` still triggers the startup check.
+
 ## Generated files and refresh timing
 
 Every CLI run / test / build rediscovers active annotations and generates temporary source and overlays outside the checkout. It does not edit business source or write `zz_gbl_routes.go` into the repository. Existing conflicting virtual filenames are rejected. Test registration uses `_test.go`, outside production coverage; instrumented build/run uses covertool to exclude generated registration while retaining existing `-toolexec`. See [CLI](/docs/cli).

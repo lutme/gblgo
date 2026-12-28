@@ -196,6 +196,8 @@ package controller
 
 框架在启动时按 HTTP 方法和拼接后的完整路径检查冲突。例如 GET `/users/{id}` 与 GET `/users/:name` 冲突，GET 与 POST 可以使用相同路径。分属不同包的路由也遵循这套规则。
 
+启用 [Swagger](/docs/swagger) 后，UI 路径及其全部子路径、OpenAPI 文档的精确路径对所有 HTTP 方法保留。更换请求方法或添加 `@Hidden` 都无法绕过校验。
+
 ## 生成文件与刷新时机
 
 每次 CLI run / test / build 都重新发现活动注解，生成 checkout 外的临时 Go 源码和 overlay，不修改业务源码，也不向仓库写 `zz_gbl_routes.go`。已存在冲突虚拟文件名时拒绝覆盖。测试注册使用 `_test.go`，不进入生产 coverage；instrumented build/run 用 covertool 排除生成注册并保留已有 `-toolexec`，见 [CLI](/docs/cli)。

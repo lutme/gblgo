@@ -94,6 +94,25 @@ gbl:
     document-path: /openapi.json
 ```
 
+## 保留路由
+
+启用 Swagger 后，适配器会在生成文档和监听端口前检查业务路由。检查使用拼接 `@Group` 后的完整路径，覆盖所有 HTTP 方法和标有 `@Hidden` 的路由。
+
+| 配置项 | 默认保留范围 | 冲突示例 | 可用示例 |
+| --- | --- | --- | --- |
+| `gbl.swagger.path` | `/swagger` 及全部子路径 | `POST /swagger/health` | `/swagger-v2` |
+| `gbl.swagger.document-path` | 精确路径 `/openapi.json` | `DELETE /openapi.json` | `/openapi.json/history` |
+
+动态参数 `:id` 和 `{id}` 都可以匹配一个路径段。比如 `GET /{id}` 可以匹配 `/swagger`，也会导致启动失败。给业务路由加上明确的前缀（如 `/users/{id}`）即可避开冲突。
+
+将示例中的 `@Get("/health")` 临时改为 `@Post("/swagger/health")`，重新运行会看到以下错误。验证后改回原路由。
+
+```text
+gbl: route [POST /swagger/health] conflicts with a reserved Swagger endpoint (gbl.swagger.path=/swagger)
+```
+
+保留范围随配置变化。例如，把 `path` 改为 `/docs/ui`、`document-path` 改为 `/docs/spec.json` 后，原来的 `/swagger` 和 `/openapi.json` 就能用于业务路由。设置 `gbl.swagger.enabled: false` 会解除全部保留。
+
 ## 查看与验证
 
 执行 `gbl run .` 后打开 [Swagger UI](http://127.0.0.1:9824/swagger)，选择 **Try it out**，或在另一个 Bash 终端执行以下请求。
