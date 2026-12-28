@@ -1,0 +1,113 @@
+# RocketMQ 消息发送与消费
+
+订单服务提交消息后，库存服务可能还没处理它。先用一个进程验证发送、接收和确认，再运行双服务示例检查重复投递。
+
+## 先跑通一条消息
+
+准备 RocketMQ 5.x 和可访问的 Proxy gRPC 端口。为本例单独创建普通主题 `GuideOrders` 及消费组 `GuideStock`。在[配套工作区](/docs/examples)中新建一个使用 RocketMQ 模块的主程序，配置 `application.yaml`。
+
+```yaml
+gbl:
+  server:
+    port: 9821
+  cloud:
+    rocketmq:
+      enabled: true
+      endpoint: 127.0.0.1:8081
+      topics: [GuideOrders]
+      group: GuideStock
+      workers: 2
+      timeout: 5s
+      handler-timeout: 15s
+      invisible-duration: 30s
+```
+
+下面的 `main.go` 将订单编号用作消息键。消费者只记录投递信息，方便观察各次尝试。
+
+```go
+package main
+
+import (
+    "context"
+    "errors"
+    "strconv"
+
+    "github.com/gblgo/cloud-alibaba/rocketmq"
+    "github.com/gblgo/gbl"
+)
+
+type Order struct {
+    Id int64 `json:"id"`
+}
+
+// @Post("/orders/{id}")
+func publish(c *gbl.Context, id int64) string {
+    key := strconv.FormatInt(id, 10)
+    if err := rocketmq.SendContext(c.Context(), "GuideOrders", key, Order{Id: id}); err != nil {
+        c.AbortWithStatusString(503, "publication unconfirmed")
+        return ""
+    }
+    return "published"
+}
+
+// @Consumer("GuideOrders")
+func consume(ctx context.Context, order Order) error {
+    meta, ok := rocketmq.FromContext(ctx)
+    if !ok {
+        return errors.New("missing delivery metadata")
+    }
+    gbl.Info("order received", "orderId", order.Id, "messageId", meta.Id, "attempt", meta.Attempt)
+    return ctx.Err()
+}
+
+func main() { gbl.Run() }
+```
+
+使用 `gbl run .` 启动。仅当本地测试 Proxy 使用明文连接时，在启动前按 SDK 要求设置当前进程的 `rocketmq.client.enableSsl=false`。PowerShell 可用以下命令。
+
+```powershell
+[Environment]::SetEnvironmentVariable('rocketmq.client.enableSsl','false','Process')
+```
+
+在另一个终端执行请求。HTTP 返回 `published` 表示发送已确认，消费进度通过 `order received` 日志查看。
+
+```bash
+curl -i -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:9821/orders/87
+```
+
+## 生产与消费 API
+
+| 接口 | 用法 |
+| --- | --- |
+| `rocketmq.Send(topic, key, value)` | 使用当前请求上下文，值必须能编码为 JSON。消息键非空且不能包含空白 |
+| `rocketmq.SendContext(ctx, topic, key, value)` | 显式传递上下文。调用方截止时间和组件超时中较早者生效 |
+| `@Consumer("GuideOrders")` | 支持普通包函数 `func(T) error` 和 `func(context.Context, T) error`。由 CLI 生成订阅 |
+| `rocketmq.FromContext(ctx)` | 返回 `(Metadata, bool)`。投递上下文包含 `Id`、`Topic`、`Keys`、`Attempt` |
+| `Subscribe`, `SubscribeContext` | 也可在 `gbl.Run()` 前手工注册。对上例去掉 `@Consumer` 后调用 `rocketmq.SubscribeContext("GuideOrders", consume)`。无上下文的函数使用 `Subscribe` |
+
+同一主题只能注册一次。纯消费者若不直接使用包内符号，保留适配器的匿名导入。
+
+## 配置参考
+
+以下键位于 `gbl.cloud.rocketmq` 下。启动时至少声明一个发送主题或一个消费者。
+
+| 键 | 默认值与约束 |
+| --- | --- |
+| `enabled`, `endpoint` | 默认关闭。启用时必须提供单个 Proxy 的 `host:port` |
+| `topics` | 允许发送的主题列表，禁止重复。只消费时省略 |
+| `group` | 有消费者时必填，一个进程共用一个消费组。只发送时省略 |
+| `namespace` | 可选，默认空 |
+| `access-key`, `secret-key` | 同时设置或同时省略。支持 `GBL_CLOUD_ROCKETMQ_ACCESS_KEY` 和 `GBL_CLOUD_ROCKETMQ_SECRET_KEY` |
+| `workers` | 默认 `1`，范围 `1–128`。每个工作协程一次处理一条消息 |
+| `timeout` | 默认 `5s`，必须为正。用于启动等待、发送和确认 |
+| `handler-timeout` | 默认 `15s`，消费处理时限。处理函数应响应上下文取消 |
+| `invisible-duration` | 默认 `30s`，范围 `10s–12h`。必须严格大于 `handler-timeout + timeout` |
+
+## 重投、去重与排错
+
+解码成功、处理函数按时返回 `nil` 后才会确认消息。处理失败、超时、panic 或确认丢失，都可能导致重复投递。发送超时也不能证明消息未送达。保持业务键稳定，将去重记录和库存变更放在同一个本地事务中。多副本需要共享存储和唯一约束。生产端数据库写入与发消息仍是两个操作。
+
+停止单进程示例。按[订单与库存示例](https://github.com/gblgo/examples/tree/main/microservices/rocketmq)创建 `GBL_Orders` 与 `GBL_Stock`。在空的演示库存上设置 `GBL_BUSINESS_FAIL_AFTER_COMMIT=true` 启动 `stock-service`，再启动 `order-service`。重复前面的下单请求，再访问 `http://127.0.0.1:9822/stock`。等到重投完成，`redeliveries` 增长，`available` 只从 `1000` 减到 `999`。
+
+- `ErrTopic` 表示主题不在发送列表，`ErrUnavailable` 表示生产者尚未就绪、未启用或已关闭。
+- `group has no consumers` 时，检查是否使用 GBL CLI 构建、注解是否在扫描范围内，以及纯生产者是否误填了 `group`。

@@ -1,0 +1,113 @@
+# RocketMQ publishing and consumption
+
+When the order service finishes publishing, the stock service may still be processing the message. First check delivery and acknowledgment in one process. Then use the two-service example to exercise deduplication.
+
+## Send a first message
+
+Start RocketMQ 5.x with a reachable Proxy gRPC port. Create a dedicated normal topic `GuideOrders` and consumer group `GuideStock`. In the [local workspace](/docs/examples), create a main package with the RocketMQ module and this `application.yaml`.
+
+```yaml
+gbl:
+  server:
+    port: 9821
+  cloud:
+    rocketmq:
+      enabled: true
+      endpoint: 127.0.0.1:8081
+      topics: [GuideOrders]
+      group: GuideStock
+      workers: 2
+      timeout: 5s
+      handler-timeout: 15s
+      invisible-duration: 30s
+```
+
+The following `main.go` uses the order number as the message key. The consumer logs each delivery so you can inspect individual attempts.
+
+```go
+package main
+
+import (
+    "context"
+    "errors"
+    "strconv"
+
+    "github.com/gblgo/cloud-alibaba/rocketmq"
+    "github.com/gblgo/gbl"
+)
+
+type Order struct {
+    Id int64 `json:"id"`
+}
+
+// @Post("/orders/{id}")
+func publish(c *gbl.Context, id int64) string {
+    key := strconv.FormatInt(id, 10)
+    if err := rocketmq.SendContext(c.Context(), "GuideOrders", key, Order{Id: id}); err != nil {
+        c.AbortWithStatusString(503, "publication unconfirmed")
+        return ""
+    }
+    return "published"
+}
+
+// @Consumer("GuideOrders")
+func consume(ctx context.Context, order Order) error {
+    meta, ok := rocketmq.FromContext(ctx)
+    if !ok {
+        return errors.New("missing delivery metadata")
+    }
+    gbl.Info("order received", "orderId", order.Id, "messageId", meta.Id, "attempt", meta.Attempt)
+    return ctx.Err()
+}
+
+func main() { gbl.Run() }
+```
+
+Start with `gbl run .`. Only for a local plaintext Proxy, set the SDK's process variable `rocketmq.client.enableSsl=false` before startup. In PowerShell use the following command.
+
+```powershell
+[Environment]::SetEnvironmentVariable('rocketmq.client.enableSsl','false','Process')
+```
+
+Send the request in another terminal. The HTTP response `published` confirms publication. Look for the separate `order received` log to check consumption.
+
+```bash
+curl -i -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:9821/orders/87
+```
+
+## Producer and consumer APIs
+
+| API | Usage |
+| --- | --- |
+| `rocketmq.Send(topic, key, value)` | Uses the current request context. Supply a JSON-encodable value and a nonempty key without whitespace |
+| `rocketmq.SendContext(ctx, topic, key, value)` | Supply an explicit context. The earlier of the caller deadline and component timeout applies |
+| `@Consumer("GuideOrders")` | The CLI generates a subscription for a package function of type `func(T) error` or `func(context.Context, T) error` |
+| `rocketmq.FromContext(ctx)` | Returns `(Metadata, bool)`. Delivery metadata contains `Id`, `Topic`, `Keys` and `Attempt` |
+| `Subscribe`, `SubscribeContext` | To register manually, remove `@Consumer` above and call `rocketmq.SubscribeContext("GuideOrders", consume)` before `gbl.Run()`. Use `Subscribe` for handlers without a context |
+
+Register each topic once. A consumer-only service that uses no adapter symbols should keep a blank import of the adapter.
+
+## Configuration reference
+
+All keys are relative to `gbl.cloud.rocketmq`. Declare at least one outbound topic or one consumer.
+
+| Key | Default and constraints |
+| --- | --- |
+| `enabled`, `endpoint` | Off by default. Supply a single Proxy `host:port` when enabled |
+| `topics` | Unique outbound topic allowlist. Omit for a consumer-only service |
+| `group` | Required with consumers. One consumer group per process. Omit for a producer-only service |
+| `namespace` | Optional, empty by default |
+| `access-key`, `secret-key` | Supply both or neither. Use `GBL_CLOUD_ROCKETMQ_ACCESS_KEY` and `GBL_CLOUD_ROCKETMQ_SECRET_KEY` |
+| `workers` | Default `1`, range `1–128`. Each worker handles one delivery at a time |
+| `timeout` | Default `5s`, positive. Applies to startup waiting, publishing and acknowledgment |
+| `handler-timeout` | Default `15s`. Handlers should honor context cancellation |
+| `invisible-duration` | Default `30s`, range `10s–12h`. Must strictly exceed `handler-timeout + timeout` |
+
+## Redelivery, deduplication and troubleshooting
+
+The adapter acknowledges a delivery only after decoding succeeds and the handler returns `nil` before its deadline. Failure, timeout, panic or a lost acknowledgment can cause redelivery. A send timeout also leaves publication uncertain. Use a stable business key and commit the deduplication record and inventory change in one local transaction. Replicas need shared storage with a uniqueness constraint. A producer database write and publication remain separate operations.
+
+Stop the single-process demo. Follow the [order and stock example](https://github.com/gblgo/examples/tree/main/microservices/rocketmq) to create `GBL_Orders` and `GBL_Stock`. Start `stock-service` with fresh demo storage and `GBL_BUSINESS_FAIL_AFTER_COMMIT=true`, then start `order-service`. Repeat the order request above and inspect `http://127.0.0.1:9822/stock`. After redelivery, `redeliveries` increases while `available` drops just once from `1000` to `999`.
+
+- `ErrTopic` indicates a topic outside the allowlist. `ErrUnavailable` means the producer is starting, disabled or closed.
+- For `group has no consumers`, check CLI usage and annotation scan scope. Remove `group` from a producer-only service.
