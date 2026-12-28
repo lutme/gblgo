@@ -232,7 +232,7 @@ Runs asynchronously once **after the handler exits and in-flight sends drain**, 
 - The callbacks are not mutually exclusive, but asynchronous scheduling **does not guarantee their execution order**.
 - Registration stores the current callback; registering again after notification does not repeat that callback kind.
 - Callbacks can run concurrently. Logging and shared data must be concurrency-safe, and callbacks should return promptly.
-- Callbacks **must not call Send**, capture ordinary writers or retain pooled Context. Capture copied application values such as topic, ID and start time instead.
+- Callbacks **must not call Send**, capture ordinary writers or retain pooled Context. Capture copied application values such as topic, identifier and start time instead.
 - User callback panics are locally recovered and logged, without the global processor. Failures in custom loggers follow the logging component's separate policy.
 
 ## Shutdown, compression and proxies

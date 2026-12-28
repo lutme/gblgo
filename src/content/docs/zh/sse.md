@@ -127,7 +127,7 @@ if err := s.Send("first\r\nsecond\r"); err != nil {
 data: first\ndata: second\ndata: \n\n
 ```
 
-一次 Send 发一个 data 事件，没有 `event:`、`id:` 或 `retry:`。传字符串 `"id: 42"` 只是 data，不会变成协议字段。框架不提供事件 ID、Last-Event-ID 重放或断线后的业务补发；需要这些语义时，应用自己设计存储与恢复协议，或使用[普通 ResponseWriter](/docs/response-writer)构造自己的 SSE 帧。
+一次 Send 发一个 data 事件，没有 `event:`、`id:` 或 `retry:`。传字符串 `"id: 42"` 只是 data，不会变成协议字段。框架不提供事件标识、Last-Event-ID 重放或断线后的业务补发；需要这些语义时，应用自己设计存储与恢复协议，或使用[普通 ResponseWriter](/docs/response-writer)构造自己的 SSE 帧。
 
 ## 启动、心跳与写 deadline
 
@@ -232,7 +232,7 @@ Done 在请求取消/断连、流故障、handler 退出（包括 panic 展开�
 - 两个回调不互斥，失败时可以都运行，但异步调度**不保证执行先后**。
 - 注册保存的是当前 callback；已通知过的种类不会因为再次注册而重复通知。
 - 回调可能并发，日志和共享数据必须并发安全，回调应快速返回。
-- 回调 **不能调用 Send**，不能抓取普通 writer 或池化 Context；捕获已复制的 topic、ID、计时起点等应用值。
+- 回调 **不能调用 Send**，不能抓取普通 writer 或池化 Context；捕获已复制的 topic、标识符、计时起点等应用值。
 - 用户 callback panic 被局部恢复并记录，不走全局 processor；自定义 logger 自身失败遵守日志组件的独立策略。
 
 ## 停机、压缩与代理

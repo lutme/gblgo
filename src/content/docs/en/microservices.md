@@ -38,7 +38,7 @@ type UserClient interface {
 var users UserClient
 
 // @BeforeRequest("user-service")
-func forwardID(in http.Header, out *client.Request) error {
+func forwardId(in http.Header, out *client.Request) error {
     if id := in.Get("X-Request-Id"); id != "" {
         out.Header.Set("X-Request-Id", id)
     }
@@ -46,9 +46,10 @@ func forwardID(in http.Header, out *client.Request) error {
 }
 ```
 
-Treat `in` as a read-only snapshot of incoming headers captured before middleware. Write selected fields to `out.Header`. This example forwards only the request ID to the user service. Background tasks without an incoming request may receive empty headers. The hook runs on every attempt. Returning an error prevents the send.
+Treat `in` as a read-only snapshot of incoming headers captured before middleware. Write selected fields to `out.Header`. This example forwards only the request identifier to the user service. Background tasks without an incoming request may receive empty headers. The hook runs on every attempt. Returning an error prevents the send.
 
-The matching CLI supports `go`, `wg.Go`, `errGroup.Go` and recognized `pool.Submit` calls. A worker receiving only an ID over a channel cannot recover the headers from that ID. See [Databases and transactions](/docs/database) for transaction boundaries in async tasks.
+The matching CLI supports `go`, `wg.Go`, `errGroup.Go` and recognized `pool.Submit` calls. A worker receiving only an identifier over a channel cannot recover the headers from that identifier. See [Databases and transactions](/docs/database) for transaction boundaries in async tasks.
+
 
 ## Live settings
 
@@ -122,16 +123,16 @@ gbl:
       group: Stock
 ```
 
-Publish JSON with `rocketmq.Send("Orders", order.ID, order)`, using a string business key. Annotate a package function to consume it.
+Publish JSON with `rocketmq.Send("Orders", order.Id, order)`, using a string business key. Annotate a package function to consume it.
 
 ```go
 // @Consumer("Orders")
 func reserve(order Order) error {
-    return reserveOnce(order.ID)
+    return reserveOnce(order.Id)
 }
 ```
 
-Successful handling triggers acknowledgment. Decode errors, handler errors, panics and timeouts leave the delivery unconfirmed. Deduplicate by a stable order ID. An optional leading `context.Context` provides the processing deadline and metadata through `rocketmq.FromContext(ctx)`. See the [retry and restart example](https://github.com/gblgo/examples/tree/main/microservices/rocketmq).
+Successful handling triggers acknowledgment. Decode errors, handler errors, panics and timeouts leave the delivery unconfirmed. Deduplicate by a stable order identifier. An optional leading `context.Context` provides the processing deadline and metadata through `rocketmq.FromContext(ctx)`. See the [retry and restart example](https://github.com/gblgo/examples/tree/main/microservices/rocketmq).
 
 ## Redis cache
 

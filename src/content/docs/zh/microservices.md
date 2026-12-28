@@ -38,7 +38,7 @@ type UserClient interface {
 var users UserClient
 
 // @BeforeRequest("user-service")
-func forwardID(in http.Header, out *client.Request) error {
+func forwardId(in http.Header, out *client.Request) error {
     if id := in.Get("X-Request-Id"); id != "" {
         out.Header.Set("X-Request-Id", id)
     }
@@ -46,9 +46,10 @@ func forwardID(in http.Header, out *client.Request) error {
 }
 ```
 
-`in` 是中间件执行前的只读请求头快照。把需要转发的字段写入 `out.Header`。本例只向用户服务传递请求 ID。未关联入站请求的后台任务可以收到空请求头。重试时每次发送都会执行钩子，返回错误会阻止发送。
+`in` 是中间件执行前的只读请求头快照。把需要转发的字段写入 `out.Header`。本例只向用户服务传递请求标识。未关联入站请求的后台任务可以收到空请求头。重试时每次发送都会执行钩子，返回错误会阻止发送。
 
-配套 CLI 支持 `go`、`wg.Go`、`errGroup.Go` 和可识别的 `pool.Submit`。通过通道只传业务 ID 时，工作协程无法从 ID 还原请求头。[数据库与事务](/docs/database)说明了异步任务的事务边界。
+配套 CLI 支持 `go`、`wg.Go`、`errGroup.Go` 和可识别的 `pool.Submit`。通过通道只传业务编号时，工作协程无法从编号还原请求头。[数据库与事务](/docs/database)说明了异步任务的事务边界。
+
 
 ## 动态刷新
 
@@ -104,7 +105,7 @@ gbl:
 
 - Sentinel 按路由模板限流，超限返回 429。出站熔断时可通过 `errors.Is(err, client.ErrCircuitOpen)` 返回业务兜底数据。已启用的规则可通过 Nacos 动态刷新，校验失败保留旧值。
 - 客户端默认只尝试一次。配置 `gbl.cloud.client.retry.max-attempts` 可将总尝试次数设为 1 至 5。仅无请求体的 GET、HEAD、OPTIONS 在部分网络错误或 502、503、504 时允许重试。服务发现、重试和等待共享超时预算。
-- OpenTelemetry 通过 W3C Trace Context 传播追踪信息，使用 OTLP/HTTP 导出。Prometheus 通过独立的 `/metrics` 地址抓取指标。路由使用模板，避免把用户 ID 写入标签。
+- OpenTelemetry 通过 W3C Trace Context 传播追踪信息，使用 OTLP/HTTP 导出。Prometheus 通过独立的 `/metrics` 地址抓取指标。路由使用模板，避免把用户编号写入标签。
 
 [双服务验收示例](https://github.com/gblgo/examples/tree/main/microservices/governance) 使用 Sentinel Go v1.0.4、OpenTelemetry Go v1.48.0 和 Prometheus client_golang v1.25.0。
 
@@ -122,12 +123,12 @@ gbl:
       group: Stock
 ```
 
-生产端用 `rocketmq.Send("Orders", order.ID, order)` 发送 JSON，第二个参数是字符串业务键。消费端直接标注普通函数。
+生产端用 `rocketmq.Send("Orders", order.Id, order)` 发送 JSON，第二个参数是字符串业务键。消费端直接标注普通函数。
 
 ```go
 // @Consumer("Orders")
 func reserve(order Order) error {
-    return reserveOnce(order.ID)
+    return reserveOnce(order.Id)
 }
 ```
 

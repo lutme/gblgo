@@ -167,7 +167,7 @@ func resource(c *gbl.Context) string {
 }
 ```
 
-Read headers with `c.Header(...)`, not `c.Request`. Token validation and resource authorization belong to the application. A query value, cookie presence or client-provided ID alone is not a trusted identity. See [Request-scoped Values](/docs/values) for exact type and nil rules.
+Read headers with `c.Header(...)`, not `c.Request`. Token validation and resource authorization belong to the application. A query value, cookie presence or client-provided identifier alone is not a trusted identity. See [Request-scoped Values](/docs/values) for exact type and nil rules.
 
 ## What response-phase middleware can do
 

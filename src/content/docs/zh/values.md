@@ -2,7 +2,7 @@
 
 [安装 CLI](/docs/cli) 后，执行 `gbl run` 启动示例。完整程序保存为 `main.go`；片段省略 imports/main，路由函数声明在包级，普通语句放在相应函数内。非 main 包的路由函数须导出。
 
-中间件可用 `c.Set` 保存已经计算好的用户、租户或请求 ID，后续中间件与 handler 用 `c.Get[T]` / `c.Value[T]` 读取。这个键值袋属于本请求；它不是 path/query/body 的绑定来源，框架也不会按 handler 参数名自动注入袋子里的值。
+中间件可用 `c.Set` 保存已经计算好的用户、租户或请求标识，后续中间件与 handler 用 `c.Get[T]` / `c.Value[T]` 读取。这个键值袋属于本请求；它不是 path/query/body 的绑定来源，框架也不会按 handler 参数名自动注入袋子里的值。
 
 ## Set、Get 与 Value
 
@@ -14,7 +14,7 @@
 
 当前模块要求 **Go 1.27**，`Get` 与 `Value` 是带自身类型参数的方法。直接使用 `c.Get[int64](key)`，不要使用旧版包级取值助手。`Get` 和 `Value` 在 nil Context 上安全返回 miss/零值，`Set` 不提供 nil receiver 保护。
 
-下面是完整的 Go 程序；示例用户 ID 为固定演示值，真实应用应先验证会话再存入：
+下面是完整的 Go 程序；示例用户编号为固定演示值，真实应用应先验证会话再存入：
 
 ```go
 package main

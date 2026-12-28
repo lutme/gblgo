@@ -1,6 +1,6 @@
 # Databases, mappers and transactions
 
-For basic CRUD, declare `var users orm.BaseMapper[User, int64]` and call `users.GetByID(id)`. For custom SQL, change the variable type to `UserMapper` as shown below. Boot opens the database pool at startup and closes it during shutdown. GORM and mappers share that pool.
+For basic CRUD, declare `var users orm.BaseMapper[User, int64]` and call `users.GetById(id)`. For custom SQL, change the variable type to `UserMapper` as shown below. Boot opens the database pool at startup and closes it during shutdown. GORM and mappers share that pool.
 
 ## Configure GORM
 
@@ -33,7 +33,7 @@ import (
 )
 
 type User struct {
-    ID   int64
+    Id   int64
     Name string
 }
 
@@ -55,7 +55,7 @@ func rename(id int64, name string) (*User, error) {
     if err := users.Rename(id, name); err != nil {
         return nil, err
     }
-    return users.GetByID(id)
+    return users.GetById(id)
 }
 
 func main() { gbl.Run() }
@@ -67,7 +67,7 @@ func main() { gbl.Run() }
 | PostgreSQL | `pgx` | `/postgres` |
 | SQLite | `sqlite3` | `/sqlite`, requires CGO and a C compiler |
 
-- `BaseMapper` provides Insert, InsertBatch, GetByID, UpdateByID, DeleteByID, List, Page and Count. GetByID returns `nil, nil` for a missing row. Page starts at 1.
+- `BaseMapper` provides Insert, InsertBatch, GetById, UpdateById, DeleteById, List, Page and Count. GetById returns `nil, nil` for a missing row. Page starts at 1.
 - Bind values using parameter names. Use `@Select` for queries and `@Insert`, `@Update` or `@Delete` for writes. Writes can return the affected row count. A count of zero is a valid result.
 - If a custom method returns an error, the caller decides how to handle it. If the signature omits `error`, execution failures panic.
 
@@ -94,7 +94,7 @@ gbl:
 ```go
 // @GlobalTransactional(timeout="15s")
 func placeOrder(id int64, quantity int) error {
-    if err := orders.Insert(&Order{ID: id, Quantity: quantity}); err != nil {
+    if err := orders.Insert(&Order{Id: id, Quantity: quantity}); err != nil {
         return err
     }
     return stock.Deduct(quantity)

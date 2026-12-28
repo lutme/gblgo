@@ -91,7 +91,7 @@ func login(c *gbl.Context, in Credentials) Token {
 
 // @Get("/orders/:id")
 func order(id int64) Order {
-	return Order{ID: id, Reader: jwt.Subject()}
+	return Order{Id: id, Reader: jwt.Subject()}
 }
 ```
 

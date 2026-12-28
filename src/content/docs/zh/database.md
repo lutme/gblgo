@@ -1,6 +1,6 @@
 # 数据库、Mapper 与事务
 
-只需要增删改查时，声明 `var users orm.BaseMapper[User, int64]`，直接调用 `users.GetByID(id)`。要加自定义 SQL，把变量类型换成下方的 `UserMapper`。数据库连接由 Boot 在启动时初始化，GORM 和 Mapper 复用同一个连接池，停机时统一释放。
+只需要增删改查时，声明 `var users orm.BaseMapper[User, int64]`，直接调用 `users.GetById(id)`。要加自定义 SQL，把变量类型换成下方的 `UserMapper`。数据库连接由 Boot 在启动时初始化，GORM 和 Mapper 复用同一个连接池，停机时统一释放。
 
 ## 接入 GORM
 
@@ -33,7 +33,7 @@ import (
 )
 
 type User struct {
-    ID   int64
+    Id   int64
     Name string
 }
 
@@ -55,7 +55,7 @@ func rename(id int64, name string) (*User, error) {
     if err := users.Rename(id, name); err != nil {
         return nil, err
     }
-    return users.GetByID(id)
+    return users.GetById(id)
 }
 
 func main() { gbl.Run() }
@@ -67,7 +67,7 @@ func main() { gbl.Run() }
 | PostgreSQL | `pgx` | `/postgres` |
 | SQLite | `sqlite3` | `/sqlite`，需要 CGO 和 C 编译器 |
 
-- `BaseMapper` 提供 Insert、InsertBatch、GetByID、UpdateByID、DeleteByID、List、Page 和 Count。GetByID 查无记录时返回 `nil, nil`。Page 从第 1 页开始。
+- `BaseMapper` 提供 Insert、InsertBatch、GetById、UpdateById、DeleteById、List、Page 和 Count。GetById 查无记录时返回 `nil, nil`。Page 从第 1 页开始。
 - SQL 通过同名参数绑定值。用 `@Select` 查询，写入用 `@Insert`、`@Update`、`@Delete`。写入可返回影响行数，零行本身不算 SQL 错误。
 - 自定义方法声明 `error` 时，调用方决定如何处理。省略 `error` 时，执行失败会触发 panic。
 
@@ -94,7 +94,7 @@ gbl:
 ```go
 // @GlobalTransactional(timeout="15s")
 func placeOrder(id int64, quantity int) error {
-    if err := orders.Insert(&Order{ID: id, Quantity: quantity}); err != nil {
+    if err := orders.Insert(&Order{Id: id, Quantity: quantity}); err != nil {
         return err
     }
     return stock.Deduct(quantity)

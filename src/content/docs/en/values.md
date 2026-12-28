@@ -14,7 +14,7 @@ Middleware can store computed user, tenant or request IDs with `c.Set`; later mi
 
 The current module requires **Go 1.27**. `Get` and `Value` are methods with their own type parameters. Call `c.Get[int64](key)` directly rather than using older package-level helpers. `Get` and `Value` safely return a miss/zero value on a nil Context; `Set` does not protect a nil receiver.
 
-This is a complete Go program. The fixed user ID is demonstration data; a real application must validate a session before storing an identity:
+This is a complete Go program. The fixed user identifier is demonstration data; a real application must validate a session before storing an identity:
 
 ```go
 package main

@@ -167,7 +167,7 @@ func resource(c *gbl.Context) string {
 }
 ```
 
-读取请求头用 `c.Header(...)`，不要使用 `c.Request`。令牌校验和资源权限检查由应用实现；不要仅凭 query、Cookie 存在或客户端提供的 ID 就认定身份可信。`Get[T]` 的精确类型与 nil 规则见[请求级取值](/docs/values)。
+读取请求头用 `c.Header(...)`，不要使用 `c.Request`。令牌校验和资源权限检查由应用实现；不要仅凭 query、Cookie 存在或客户端提供的标识符就认定身份可信。`Get[T]` 的精确类型与 nil 规则见[请求级取值](/docs/values)。
 
 ## 响应阶段能做什么
 
