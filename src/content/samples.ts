@@ -15,13 +15,16 @@ export const installCode = `go install github.com/gblgo/cli/cmd/gbl@latest
 gbl help
 
 # Skip go mod init if the application already has go.mod.
+# 已有 go.mod 的项目可跳过 go mod init。
 go mod init example.com/hello
 go get github.com/gblgo/gbl`
 
 export const runCode = `gbl run
 
-# In another terminal:
+# Send the request from another terminal.
+# 在另一个终端发起请求。
 curl "http://localhost:9801/hello?name=Go"
+# Expected response / 预期响应
 # Hello, Go!`
 
 export const exampleRunCode = `gbl run`
@@ -62,6 +65,8 @@ func main() {
 
 // @Get("/items")
 func listItems() []Item {
+    // Copy and sort under the lock to return a consistent snapshot.
+    // 持锁复制并排序，让本次响应中的数据保持一致。
     mu.Lock()
     defer mu.Unlock()
     list := make([]Item, 0, len(items))
@@ -125,7 +130,8 @@ func main() {
 }
 
 func authenticate(c *gbl.Context) {
-    // Demonstration only; real applications must validate credentials.
+    // The fixed token is for demonstration only. Verify credentials in a real app.
+    // 固定令牌仅用于演示，实际应用必须验证凭据。
     if c.Header("Authorization") != "Bearer demo-token" {
         c.AbortWithStatusJSON(http.StatusUnauthorized,
             map[string]string{"error": "unauthorized"})
@@ -151,6 +157,8 @@ import (
 )
 
 func main() {
+    // Limit the entire request and each uploaded file separately.
+    // 分别限制整个请求和每个上传文件的大小。
     gbl.SetMaxBodySize(gbl.ByteSize(16 << 20))
     gbl.SetMaxUploadFileSize(gbl.ByteSize(5 << 20))
     gbl.Run()
@@ -180,6 +188,8 @@ import (
 
 func main() {
     gbl.RegisterPanicProcessor(func(err any) (any, gbl.HTTPStatus) {
+        // Log the error internally and return a generic message to callers.
+        // 在服务端记录错误，向调用者返回通用提示。
         gbl.Error("request failed", "error", err)
         return map[string]any{
             "code":    500,
@@ -221,6 +231,8 @@ func events(s gbl.SSEWriter) {
     for index := 1; index <= 3; index++ {
         select {
         case <-s.Done():
+            // Release the ticker when the client disconnects.
+            // 客户端断开后退出循环，由 defer 释放定时器。
             return
         case <-ticker.C:
             if err := s.Send(map[string]int{"index": index}); err != nil {
@@ -244,6 +256,8 @@ curl -i "http://localhost:9801/admin"`,
 }
 
 export const middlewareCode = `gbl.Use(func(c *gbl.Context) {
+    // Measure elapsed time across the downstream handlers.
+    // 统计下游处理函数的总耗时。
     start := time.Now()
     defer func() {
         gbl.Info("access", "method", c.Method(), "path", c.Path(),
