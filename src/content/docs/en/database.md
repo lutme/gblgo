@@ -79,6 +79,8 @@ Synchronous mapper calls and `orm.DB()` use the current transaction. Nested loca
 
 ## Cross-service writes with Seata AT
 
+See [Seata AT transactions](/docs/seata) for coordinator setup, `seata.Global`, `seata.Branch` and handling `ErrOutcome`.
+
 Both services import `_ "github.com/gblgo/cloud-alibaba/seata"` and enable Seata. Create an `undo_log` table in each participating MySQL database. Merge the following `cloud` section into the previous configuration. The function assumes an order mapper and a declarative stock client.
 
 ```yaml

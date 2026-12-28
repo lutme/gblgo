@@ -79,6 +79,8 @@ func main() { gbl.Run() }
 
 ## 跨服务写入与 Seata AT
 
+配置协调器、使用 `seata.Global` 和 `seata.Branch` 或排查 `ErrOutcome` 时，参见 [Seata AT 分布式事务](/docs/seata)。
+
 两个服务都导入 `_ "github.com/gblgo/cloud-alibaba/seata"` 并启用 Seata。每个参与的 MySQL 库都要创建 `undo_log`。在前面的配置中合并以下 `cloud` 段。示例假设已有订单 Mapper 和声明式库存客户端。
 
 ```yaml

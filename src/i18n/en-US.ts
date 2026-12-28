@@ -227,6 +227,7 @@ export default {
       start: 'Getting Started',
       core: 'Core Mechanics',
       robust: 'Robustness',
+      services: 'Microservices & Integrations',
       ops: 'Ops & Deployment',
       ref: 'Reference',
     },

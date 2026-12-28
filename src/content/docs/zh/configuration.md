@@ -19,7 +19,7 @@ gbl:
     read-timeout: 5s
 ```
 
-Boot 从低到高依次应用基础文件、`application-dev.yaml`、可选的[远程配置](/docs/microservices)、环境变量和 `--gbl.路径=值` 参数。映射递归合并，列表和标量整体替换。`GBL_SERVER_PORT=9822` 可覆盖文件中的端口。
+Boot 从低到高依次应用基础文件、`application-dev.yaml`、可选的[远程配置](/docs/nacos)、环境变量和 `--gbl.路径=值` 参数。映射递归合并，列表和标量整体替换。`GBL_SERVER_PORT=9822` 可覆盖文件中的端口。
 
 使用 `gbl.profiles.active`、`GBL_PROFILES_ACTIVE` 或 `--gbl.profiles.active=dev` 选择环境，后者优先。环境文件不能再次选择环境。若代码显式调用 `gbl.SetConfig`，服务端配置整体采用代码值。参见 [IDE 补全](/docs/ide)和[对象存储切换配置](/docs/storage)。
 

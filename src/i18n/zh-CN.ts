@@ -227,6 +227,7 @@ export default {
       start: '开始',
       core: '核心机制',
       robust: '健壮性',
+      services: '微服务与组件',
       ops: '运维与部署',
       ref: '参考',
     },

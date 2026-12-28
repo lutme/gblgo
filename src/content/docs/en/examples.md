@@ -27,13 +27,13 @@ Open the [order endpoint](http://127.0.0.1:9821/orders/42) from another terminal
 | [Swagger UI](https://github.com/gblgo/examples/tree/main/microservices/swagger) | [Interactive API docs](/docs/swagger) | No external service |
 | [GoLand / VS Code](https://github.com/gblgo/examples/tree/main/microservices/ide) | [Group debugging](/docs/ide) | Two local processes |
 | [Database / GORM](https://github.com/gblgo/examples/tree/main/microservices/database) | [Mappers and transactions](/docs/database) | CGO and a C compiler for SQLite |
-| [Redis](https://github.com/gblgo/examples/tree/main/microservices/redis) | [Cache hits and expiry](/docs/microservices) | Standalone Redis |
-| [Nacos](https://github.com/gblgo/examples/tree/main/microservices/alibaba) | [Configuration, discovery and Go/Java calls](/docs/microservices) | Nacos, plus Java for interop |
-| [Sentinel / OTel / Prometheus](https://github.com/gblgo/examples/tree/main/microservices/governance) | [Rate limits, circuit breaking and telemetry](/docs/microservices) | Static addresses, optional collector |
+| [Redis](https://github.com/gblgo/examples/tree/main/microservices/redis) | [Cache hits and expiry](/docs/redis) | Standalone Redis |
+| [Nacos](https://github.com/gblgo/examples/tree/main/microservices/alibaba) | [Configuration and discovery](/docs/nacos) · [Go/Java calls](/docs/microservices) | Nacos, plus Java for interop |
+| [Sentinel / OTel / Prometheus](https://github.com/gblgo/examples/tree/main/microservices/governance) | [Traffic control](/docs/sentinel) · [Tracing](/docs/opentelemetry) · [Metrics](/docs/prometheus) | Static addresses, optional collector |
 | [Custom queue](https://github.com/gblgo/examples/tree/main/microservices/governance/order-service) | [`@Async` and `@Worker`](/docs/async) | Reuse both governance services |
-| [RocketMQ](https://github.com/gblgo/examples/tree/main/microservices/rocketmq) | [Redelivery and deduplication](/docs/microservices) | RocketMQ 5.x and Proxy |
-| [Seata AT](https://github.com/gblgo/examples/tree/main/microservices/seata) | [Cross-database rollback](/docs/database) | Seata Server and MySQL 8 |
-| [Nacos + Seata](https://github.com/gblgo/examples/tree/main/microservices/seata/nacos) | [Configuration reload and transactions](/docs/database) | Nacos, Seata Server and MySQL 8 |
+| [RocketMQ](https://github.com/gblgo/examples/tree/main/microservices/rocketmq) | [Redelivery and deduplication](/docs/rocketmq) | RocketMQ 5.x and Proxy |
+| [Seata AT](https://github.com/gblgo/examples/tree/main/microservices/seata) | [Cross-database rollback](/docs/seata) | Seata Server and MySQL 8 |
+| [Nacos + Seata](https://github.com/gblgo/examples/tree/main/microservices/seata/nacos) | [Config reload](/docs/nacos) · [Transactions](/docs/seata) | Nacos, Seata Server and MySQL 8 |
 | [Docker / Kubernetes](https://github.com/gblgo/examples/tree/main/microservices/governance/deploy) | [Probes and rolling updates](/docs/deployment) | Docker or a Kubernetes cluster |
 
 ## Troubleshooting

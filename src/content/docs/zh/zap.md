@@ -64,7 +64,7 @@ curl http://127.0.0.1:9821/orders/42
 
 ## 本地配置与 Nacos
 
-也可将 `gbl.logging` 配置放进 [Nacos](/docs/microservices) 的远程文档。将连接 Nacos 所需的地址和配置标识保留在本地。
+也可将 `gbl.logging` 配置放进 [Nacos](/docs/nacos) 的远程文档。将连接 Nacos 所需的地址和配置标识保留在本地。
 
 Boot 读取配置时暂存早期事件，最多 1,024 条、总计 1 MiB。最终配置确定后，Boot 先于常规组件装配日志，回放暂存事件，并通过选中的 Logger 打印横幅。超出缓存限制会报告丢弃情况。手动调用 `gbl.SetLogger` 的优先级更高。选择日志组件前若配置加载或日志初始化失败，默认 Logger 会报告启动失败。
 

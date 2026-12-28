@@ -1,6 +1,8 @@
-# 微服务与 Nacos
+# 微服务与 HTTP 客户端
 
 工作区版支持 Nacos 配置中心、服务注册发现和 HTTP 双向调用。仅使用 GBL 核心的应用无需引入 Nacos。以下模块尚未作为一组发布，开发环境使用配套源码和本地 CLI。完整命令见[微服务示例](https://github.com/gblgo/examples/tree/main/microservices/alibaba)。
+
+[Nacos 服务发现与配置](/docs/nacos) · [Sentinel 限流与熔断](/docs/sentinel) · [Redis 缓存](/docs/redis) · [Seata AT 事务](/docs/seata) · [RocketMQ 消息](/docs/rocketmq) · [OpenTelemetry 追踪](/docs/opentelemetry) · [Prometheus 指标](/docs/prometheus)
 
 ## 启用组件
 

@@ -1,6 +1,8 @@
-# Microservices and Nacos
+# Microservices and HTTP clients
 
 The development modules support Nacos configuration, service discovery and HTTP calls to and from Spring Cloud Alibaba. Applications that import only the GBL core keep their existing dependencies. Use matching workspace checkouts and a local CLI build until the modules are released together. See the [running example](https://github.com/gblgo/examples/tree/main/microservices/alibaba).
+
+[Nacos discovery and config](/docs/nacos) · [Sentinel traffic control](/docs/sentinel) · [Redis caching](/docs/redis) · [Seata AT transactions](/docs/seata) · [RocketMQ messaging](/docs/rocketmq) · [OpenTelemetry tracing](/docs/opentelemetry) · [Prometheus metrics](/docs/prometheus)
 
 ## Enable components
 

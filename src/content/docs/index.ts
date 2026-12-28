@@ -1,4 +1,4 @@
-export type DocGroup = 'start' | 'core' | 'robust' | 'ops' | 'ref'
+export type DocGroup = 'start' | 'core' | 'robust' | 'services' | 'ops' | 'ref'
 export type DocLocale = 'zh-CN' | 'en-US'
 
 export interface DocSection {
@@ -27,6 +27,16 @@ export const docSections: DocSection[] = [
   { slug: 'validation', group: 'robust', title: { 'zh-CN': '参数校验', 'en-US': 'Validation' } },
   { slug: 'sse', group: 'robust', title: { 'zh-CN': 'SSE 实时流', 'en-US': 'Server-Sent Events' } },
   { slug: 'uploads', group: 'robust', title: { 'zh-CN': '文件上传', 'en-US': 'File Uploads' } },
+  { slug: 'microservices', group: 'services', title: { 'zh-CN': '微服务与 HTTP 客户端', 'en-US': 'Microservices & HTTP Clients' } },
+  { slug: 'nacos', group: 'services', title: { 'zh-CN': 'Nacos 注册发现与配置刷新', 'en-US': 'Nacos Discovery & Config' } },
+  { slug: 'sentinel', group: 'services', title: { 'zh-CN': 'Sentinel 限流与熔断', 'en-US': 'Sentinel Traffic Control' } },
+  { slug: 'async', group: 'services', title: { 'zh-CN': '异步任务与请求上下文', 'en-US': 'Async Tasks & Request Context' } },
+  { slug: 'redis', group: 'services', title: { 'zh-CN': 'Redis 单机缓存', 'en-US': 'Redis Caching' } },
+  { slug: 'database', group: 'services', title: { 'zh-CN': '数据库、Mapper 与事务', 'en-US': 'Databases, Mappers & Transactions' } },
+  { slug: 'seata', group: 'services', title: { 'zh-CN': 'Seata AT 分布式事务', 'en-US': 'Seata AT Transactions' } },
+  { slug: 'rocketmq', group: 'services', title: { 'zh-CN': 'RocketMQ 消息发送与消费', 'en-US': 'RocketMQ Messaging' } },
+  { slug: 'opentelemetry', group: 'services', title: { 'zh-CN': 'OpenTelemetry 分布式追踪', 'en-US': 'OpenTelemetry Tracing' } },
+  { slug: 'prometheus', group: 'services', title: { 'zh-CN': 'Prometheus 指标采集', 'en-US': 'Prometheus Metrics' } },
   { slug: 'logging', group: 'ops', title: { 'zh-CN': '日志', 'en-US': 'Logging' } },
   { slug: 'zap', group: 'ops', title: { 'zh-CN': 'Zap 日志与文件轮转', 'en-US': 'Zap & Log Rotation' } },
   { slug: 'security', group: 'ops', title: { 'zh-CN': 'JWT 认证与 Casbin 授权', 'en-US': 'JWT & Casbin' } },
@@ -36,15 +46,12 @@ export const docSections: DocSection[] = [
   { slug: 'compression', group: 'ops', title: { 'zh-CN': '响应压缩', 'en-US': 'Compression' } },
   { slug: 'configuration', group: 'ops', title: { 'zh-CN': '配置', 'en-US': 'Configuration' } },
   { slug: 'lifecycle', group: 'ops', title: { 'zh-CN': '服务生命周期', 'en-US': 'Server Lifecycle' } },
-  { slug: 'microservices', group: 'ops', title: { 'zh-CN': '微服务与 Nacos', 'en-US': 'Microservices and Nacos' } },
-  { slug: 'async', group: 'ops', title: { 'zh-CN': '异步任务与请求上下文', 'en-US': 'Async Tasks & Request Context' } },
-  { slug: 'database', group: 'ops', title: { 'zh-CN': '数据库、Mapper 与事务', 'en-US': 'Databases, Mappers & Transactions' } },
   { slug: 'deployment', group: 'ops', title: { 'zh-CN': '部署与构建', 'en-US': 'Deployment & Builds' } },
   { slug: 'performance', group: 'ops', title: { 'zh-CN': '性能', 'en-US': 'Performance' } },
   { slug: 'api-reference', group: 'ref', title: { 'zh-CN': 'API 总览', 'en-US': 'API Reference' } },
 ]
 
-export const docGroupOrder: DocGroup[] = ['start', 'core', 'robust', 'ops', 'ref']
+export const docGroupOrder: DocGroup[] = ['start', 'core', 'robust', 'services', 'ops', 'ref']
 
 const zhModules = import.meta.glob('./zh/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const enModules = import.meta.glob('./en/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>

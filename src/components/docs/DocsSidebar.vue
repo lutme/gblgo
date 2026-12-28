@@ -12,6 +12,7 @@ const groupIcons: Record<DocGroup, string> = {
   start: 'lucide:rocket',
   core: 'lucide:cpu',
   robust: 'lucide:shield-check',
+  services: 'lucide:network',
   ops: 'lucide:server',
   ref: 'lucide:list-tree',
 }

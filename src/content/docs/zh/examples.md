@@ -27,13 +27,13 @@ gbl run .
 | [Swagger UI](https://github.com/gblgo/examples/tree/main/microservices/swagger) | [交互式文档](/docs/swagger) | 无外部服务 |
 | [GoLand / VS Code](https://github.com/gblgo/examples/tree/main/microservices/ide) | [联合调试](/docs/ide) | 两个本地进程 |
 | [Database / GORM](https://github.com/gblgo/examples/tree/main/microservices/database) | [Mapper 与事务](/docs/database) | 默认 SQLite 需要 CGO 和 C 编译器 |
-| [Redis](https://github.com/gblgo/examples/tree/main/microservices/redis) | [缓存命中与过期](/docs/microservices) | 单机 Redis |
-| [Nacos](https://github.com/gblgo/examples/tree/main/microservices/alibaba) | [配置、发现与 Go/Java 互调](/docs/microservices) | Nacos，跨语言调用另需 Java |
-| [Sentinel / OTel / Prometheus](https://github.com/gblgo/examples/tree/main/microservices/governance) | [限流、熔断与观测](/docs/microservices) | 静态地址，可按需接入采集器 |
+| [Redis](https://github.com/gblgo/examples/tree/main/microservices/redis) | [缓存命中与过期](/docs/redis) | 单机 Redis |
+| [Nacos](https://github.com/gblgo/examples/tree/main/microservices/alibaba) | [配置与发现](/docs/nacos) · [Go/Java 互调](/docs/microservices) | Nacos，跨语言调用另需 Java |
+| [Sentinel / OTel / Prometheus](https://github.com/gblgo/examples/tree/main/microservices/governance) | [限流与熔断](/docs/sentinel) · [追踪](/docs/opentelemetry) · [指标](/docs/prometheus) | 静态地址，可按需接入采集器 |
 | [自定义任务队列](https://github.com/gblgo/examples/tree/main/microservices/governance/order-service) | [`@Async` 与 `@Worker`](/docs/async) | 复用治理示例的两个服务 |
-| [RocketMQ](https://github.com/gblgo/examples/tree/main/microservices/rocketmq) | [重投与消费去重](/docs/microservices) | RocketMQ 5.x 和 Proxy |
-| [Seata AT](https://github.com/gblgo/examples/tree/main/microservices/seata) | [跨库回滚](/docs/database) | Seata Server 和 MySQL 8 |
-| [Nacos + Seata](https://github.com/gblgo/examples/tree/main/microservices/seata/nacos) | [配置刷新与事务](/docs/database) | Nacos、Seata Server、MySQL 8 |
+| [RocketMQ](https://github.com/gblgo/examples/tree/main/microservices/rocketmq) | [重投与消费去重](/docs/rocketmq) | RocketMQ 5.x 和 Proxy |
+| [Seata AT](https://github.com/gblgo/examples/tree/main/microservices/seata) | [跨库回滚](/docs/seata) | Seata Server 和 MySQL 8 |
+| [Nacos + Seata](https://github.com/gblgo/examples/tree/main/microservices/seata/nacos) | [配置刷新](/docs/nacos) · [事务](/docs/seata) | Nacos、Seata Server、MySQL 8 |
 | [Docker / Kubernetes](https://github.com/gblgo/examples/tree/main/microservices/governance/deploy) | [健康检查与滚动更新](/docs/deployment) | Docker 或 Kubernetes 集群 |
 
 ## 常见问题

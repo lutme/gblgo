@@ -64,7 +64,7 @@ The endpoint returns `ok`. Each line in `logs/app.log` is a JSON record.
 
 ## Local configuration and Nacos
 
-You can put `gbl.logging` in a [Nacos configuration document](/docs/microservices). Keep the server address and document identifiers needed to connect to Nacos in local configuration.
+You can put `gbl.logging` in a [Nacos configuration document](/docs/nacos). Keep the server address and document identifiers needed to connect to Nacos in local configuration.
 
 Boot buffers up to 1,024 early events within a total budget of 1 MiB while loading configuration. Once configuration is resolved, Boot starts logging before ordinary components, replays buffered events and prints the banner through the selected logger. It reports dropped events if the buffer overflows. An explicit `gbl.SetLogger` takes precedence. If configuration or logger initialization fails before selection, the default logger reports the startup failure.
 

@@ -19,7 +19,7 @@ gbl:
     read-timeout: 5s
 ```
 
-Boot applies the base file, `application-dev.yaml`, optional [remote configuration](/docs/microservices), environment variables and finally `--gbl.path=value` arguments in increasing priority. Mappings merge recursively. Lists and scalars replace previous values. Set `GBL_SERVER_PORT=9822` to override the file's port.
+Boot applies the base file, `application-dev.yaml`, optional [remote configuration](/docs/nacos), environment variables and finally `--gbl.path=value` arguments in increasing priority. Mappings merge recursively. Lists and scalars replace previous values. Set `GBL_SERVER_PORT=9822` to override the file's port.
 
 Select the profile with `gbl.profiles.active`, `GBL_PROFILES_ACTIVE` or `--gbl.profiles.active=dev` in increasing priority. Profile files cannot select another profile. An explicit `gbl.SetConfig` takes precedence for the entire server configuration. See [IDE completion](/docs/ide) and [switching storage providers](/docs/storage).
 
