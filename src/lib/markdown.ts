@@ -3,6 +3,9 @@ import { createHighlighterCore, type HighlighterCore } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 import go from 'shiki/langs/go.mjs'
 import bash from 'shiki/langs/bash.mjs'
+import powershell from 'shiki/langs/powershell.mjs'
+import yaml from 'shiki/langs/yaml.mjs'
+import csv from 'shiki/langs/csv.mjs'
 import json from 'shiki/langs/json.mjs'
 import ini from 'shiki/langs/ini.mjs'
 import http from 'shiki/langs/http.mjs'
@@ -42,7 +45,7 @@ export function ensureHighlighter(): Promise<HighlighterCore> {
   if (!highlighterPromise) {
     highlighterPromise = createHighlighterCore({
       themes: [gblTheme],
-      langs: [go, bash, json, ini, http, text],
+      langs: [go, bash, powershell, yaml, csv, json, ini, http, text],
       engine: createJavaScriptRegexEngine(),
     })
   }
