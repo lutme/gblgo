@@ -1,10 +1,31 @@
 # Swagger UI 与 OpenAPI
 
-[商品接口示例](https://github.com/gblgo/examples/tree/main/microservices/swagger)只需要引入一个 `github.com/gblgo/contrib/swagger` 适配器。启动时它根据 CLI 注册的路由生成 OpenAPI 3.0.3 文档，Swagger UI 读取同一份文档并提供在线试调。脚本和样式嵌入二进制文件，可离线使用。
+[完整示例](https://github.com/gblgo/examples/tree/main/microservices/swagger)使用 `github.com/gblgo/contrib/swagger`。CLI 提取路由和文档注解，服务启动时从函数签名、结构体标签生成 OpenAPI 3.0.3。Swagger UI 的脚本和样式随二进制分发。请使用同一版本的 CLI、GBL 核心和适配器，修改注解后重新运行或构建。
 
-## 声明接口
+## 六个可选注解
 
-按[工作区说明](/docs/examples)准备本地 CLI。以下是 `examples/microservices/swagger/main.go` 的核心代码。
+在处理函数上方写 Go 单行注释，与 `@Get`、`@Post` 等路由注解放在同一注释块。只写路由也可以生成基础文档。
+
+| 写法 | 对应效果 |
+| --- | --- |
+| `@Operation("查询用户")` | 设置接口标题 `summary` |
+| `@Description("按编号查询用户。")` | 补充接口详细说明 |
+| `@Tag("用户")` | 按业务分组，可重复添加不同标签 |
+| `@Param("id", "用户编号", "1001")` | 按实际参数名补充说明，第三个带引号的示例值可省略 |
+| `@Response(200, "查询成功")` | 按状态码描述响应，可重复声明不同状态码 |
+| `@Hidden` | 从文档隐藏，路由仍可访问，访问控制请使用[认证与授权](/docs/security) |
+
+`@Response` 仅描述文档。未指定成功状态码时保留推断出的 200，显式声明 2xx 后用声明的成功状态码。要实际返回 201 等状态，仍需在处理函数中设置。错误响应说明不会复用成功模型。
+
+## 字段说明和示例值
+
+仅写 `doc:"用户编号" example:"1001"` 即可。两个标签都可单独使用，无需提供 `json`。字段 `Id` 默认按 `id` 接收，返回结构体时标准 Go JSON 编码保留 `Id`。显式 `json` 名称继续生效，`json:"-"` 字段忽略。文档分别生成请求和响应模型，不改变业务绑定或序列化。
+
+数字和布尔字段的示例会生成对应类型，字符串保留前导零。数组或对象用合法 JSON，例如 `example:"[1,2]"`。标签作用于请求、响应和查询结构体。`@Param` 可覆盖当前接口的路径、查询、表单或请求体字段说明。单个结构体请求体按顶层输入键匹配，省略第三个参数时保留字段原有示例。其他接口复用同一类型时不受影响。
+
+## 完整示例
+
+在[配套工作区](/docs/examples)打开 `examples/microservices/swagger/main.go`。
 
 ```go
 package main
@@ -15,22 +36,51 @@ import (
 )
 
 type Quote struct {
-	SKU      string `json:"sku"`
-	Quantity int    `json:"quantity"`
+	Sku      string `doc:"商品编码" example:"tea"`
+	Quantity int    `doc:"商品数量" example:"2"`
 }
 
+type User struct {
+	Id       int64  `doc:"用户编号" example:"1001"`
+	Username string `doc:"用户名" example:"张三"`
+	Active   bool   `doc:"是否启用" example:"true"`
+}
+
+// @Operation("查询商品")
+// @Description("按商品编号和语言查询商品。")
+// @Tag("商品")
+// @Param("id", "商品编号", "42")
+// @Param("locale", "语言", "zh")
+// @Response(200, "查询成功")
 // @Get("/products/:id")
 func product(id int64, locale string) map[string]any {
 	return map[string]any{"id": id, "locale": locale}
 }
 
+// @Operation("预览报价")
+// @Tag("商品")
+// @Param("quantity", "本次报价的商品数量")
+// @Response(400, "请求体格式错误")
 // @Post("/quotes")
-func quote(input Quote) Quote { return input }
+func quote(input Quote) map[string]any {
+	return map[string]any{"sku": input.Sku, "quantity": input.Quantity}
+}
+
+// @Operation("预览用户")
+// @Tag("用户")
+// @Post("/users/preview")
+func preview(input User) User {
+	return input
+}
+
+// @Hidden
+// @Get("/health")
+func health() string { return "ok" }
 
 func main() { gbl.Run() }
 ```
 
-在同一目录的 `application.yaml` 中启用组件。
+在同一目录的 `application.yaml` 中启用组件。只需开启 `enabled`，标题和两个文档路径可选。路径应为不同的固定路径，需避开已有路由。
 
 ```yaml
 gbl:
@@ -44,24 +94,24 @@ gbl:
     document-path: /openapi.json
 ```
 
-仅 `enabled: true` 为必填项。标题默认采用应用名称，未设置时使用 `GBL API`。页面路径和文档路径必须是两个不同的固定路径，并避开业务路由。
+## 查看与验证
 
-## 查看并试调
-
-执行 `gbl run .`，打开 [Swagger UI](http://127.0.0.1:9824/swagger) 或 [OpenAPI JSON](http://127.0.0.1:9824/openapi.json)。
-
-1. 展开 `GET /products/{id}`，点击 **Try it out**。输入 `id=42` 和 `locale=zh`，点击 **Execute**。应返回 `{"id":42,"locale":"zh"}`。注解中的 `:id` 被转换为路径参数，其余的 `locale` 是查询参数。
-2. 展开 `POST /quotes`，使用 `{"sku":"tea","quantity":2}` 作为 JSON 请求体。响应会返回相同数据。模型字段名取自 Go 的 JSON 标签。
-
-也可以在另一个 Bash 终端验证。
+执行 `gbl run .` 后打开 [Swagger UI](http://127.0.0.1:9824/swagger)，选择 **Try it out**，或在另一个 Bash 终端执行以下请求。
 
 ```bash
 curl -fsS http://127.0.0.1:9824/openapi.json
 curl -fsS "http://127.0.0.1:9824/products/42?locale=zh"
 curl -fsS -H "Content-Type: application/json" -d '{"sku":"tea","quantity":2}' http://127.0.0.1:9824/quotes
+curl -fsS -H "Content-Type: application/json" -d '{"id":1001,"username":"张三","active":true}' http://127.0.0.1:9824/users/preview
+curl -fsS http://127.0.0.1:9824/health
 ```
 
-生成器从签名推断请求和响应。自定义校验、运行时状态码、直接写入 `http.ResponseWriter` 的响应内容需要单独说明。添加路由或修改类型后重新执行 `gbl run .` 或 `gbl build .`。
+- `GET /products/{id}` 展示路径编号 42 和查询参数 `locale` 的示例 `zh`。
+- `POST /quotes` 显示覆盖后的“本次报价的商品数量”，仍沿用字段示例 2，并列出 200 和 400。
+- `POST /users/preview` 展示无 `json` 标签的输入及输出。请求使用 `id`、`username`、`active`，响应使用 `Id`、`Username`、`Active`。
+- `GET /health` 返回 `ok`，在 [OpenAPI JSON](http://127.0.0.1:9824/openapi.json) 中不可见。
+
+拼错参数名或字段示例与类型不符时，启用 Swagger 的服务会在启动时报告错误。重复参数、重复状态码和没有 HTTP 路由的文档注解在 CLI 扫描时报告。
 
 ## 保护文档
 

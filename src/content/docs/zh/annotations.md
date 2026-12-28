@@ -2,6 +2,8 @@
 
 路由注解是**唯一的用户路由注册接口**，写在普通 Go 包级函数的文档注释中。GBL CLI 在构建期生成 `RegisterRoutes([]Route{...})`，其中包含 method、path、handler 和参数名，再通过 Go build overlay 注入。`RegisterRoutes` / `Route` 仅是生成协议，不是手动注册流程；生成源码留在 checkout 外。业务函数遵循 [Handler 与参数装配](/docs/handlers) 的规则。
 
+在路由函数上可选用 `@Operation`、`@Description`、`@Tag`、`@Param`、`@Response` 和 `@Hidden`。结构体字段可直接使用 `doc` 和 `example` 标签。详见 [Swagger UI 与 OpenAPI](/docs/swagger)。
+
 ## 完整示例：main 加 controller 包
 
 使用 Go **1.27+**。GoLand 和 VS Code 的 GBL 插件可以自动安装 CLI 并配置用户 PATH。手动安装时执行以下命令。

@@ -305,3 +305,5 @@ CLI run / test / build 的生成文件与 manifest 使用独立的 checkout 外�
 新版 GoLand 与 VS Code 插件在 Go 行注释中识别 `// @`。接口声明上方可选 `@Client` 和 `@Mapper`。同样是 `@Delete`，在客户端接口内补全 HTTP 路径，在 Mapper 内补全 SQL。已有参数会保留。
 
 普通函数支持 `@BeforeRequest`、`@Consumer`、`@Async`、`@Worker`、`@Transactional` 和 `@GlobalTransactional`。使用 `gblClient`、`gblMapper`、`gblConsumer`、`gblTransactional` 或 `gblGlobalTransactional` 插入模板，再按项目修改类型和导入。代理仍由配套 CLI 在构建或调试准备期间生成。
+
+在路由函数上可选用 `@Operation`、`@Description`、`@Tag`、`@Param`、`@Response` 和 `@Hidden`。结构体字段可直接使用 `doc` 和 `example` 标签。详见 [Swagger UI 与 OpenAPI](/docs/swagger)。

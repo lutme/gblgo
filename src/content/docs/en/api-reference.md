@@ -4,6 +4,8 @@ This page lists the current public interfaces of `github.com/gblgo/gbl`. The int
 
 Optional modules have separate guides for [Zap](/docs/zap), [JWT and Casbin](/docs/security), [OSS and MinIO](/docs/storage) and [Swagger UI](/docs/swagger). See the [official examples](/docs/examples) for runnable projects.
 
+Route handlers support `@Operation`, `@Description`, `@Tag`, `@Param`, `@Response` and `@Hidden`. Struct fields accept `doc` and `example` tags directly. See [Swagger UI and OpenAPI](/docs/swagger).
+
 ## Route annotations: the only user registration interface
 
 | Annotation | Meaning |

@@ -2,6 +2,8 @@
 
 Route annotations are the **only user-facing route registration interface**, placed in ordinary Go package-function documentation comments. At build time, the GBL CLI generates `RegisterRoutes([]Route{...})` containing method, path, handler, and parameter names, then injects it through a Go build overlay. `RegisterRoutes` / `Route` are a generated protocol, not a manual registration workflow; generated source stays outside the checkout. Business functions follow [Handlers & Binding](/docs/handlers).
 
+Route handlers support `@Operation`, `@Description`, `@Tag`, `@Param`, `@Response` and `@Hidden`. Struct fields accept `doc` and `example` tags directly. See [Swagger UI and OpenAPI](/docs/swagger).
+
 ## Complete example: main and a controller package
 
 Use Go **1.27+**. The GBL plugins for GoLand and VS Code can install the CLI and set up your user PATH. For manual installation, run the following commands.

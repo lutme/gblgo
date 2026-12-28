@@ -1,10 +1,31 @@
 # Swagger UI and OpenAPI
 
-The [product API example](https://github.com/gblgo/examples/tree/main/microservices/swagger) uses one adapter, `github.com/gblgo/contrib/swagger`. At startup it generates an OpenAPI 3.0.3 document from routes registered by the CLI. Swagger UI reads that document and lets you send requests. Scripts and styles are embedded in the executable for offline use.
+The [complete example](https://github.com/gblgo/examples/tree/main/microservices/swagger) imports `github.com/gblgo/contrib/swagger`. The CLI extracts routes and documentation annotations. At startup the adapter generates OpenAPI 3.0.3 from signatures and field tags. Swagger UI scripts and styles ship in the binary. Use matching CLI, GBL and adapter versions. Rebuild or run again after editing annotations.
 
-## Declare the API
+## Six optional annotations
 
-[Prepare the local CLI](/docs/examples). The relevant code in `examples/microservices/swagger/main.go` is below.
+Put these line comments in the same block as the handler's `@Get`, `@Post` or other route. A route alone still generates basic documentation.
+
+| Syntax | Effect |
+| --- | --- |
+| `@Operation("Find user")` | Set the operation summary |
+| `@Description("Look up a user by number.")` | Set the full description |
+| `@Tag("Users")` | Group operations by topic. Repeat for different groups |
+| `@Param("id", "User number", "1001")` | Document an input by its actual name. The third quoted argument is optional |
+| `@Response(200, "Found")` | Document a status. Repeat for different codes |
+| `@Hidden` | Omit the operation from the document. The route stays accessible. Use [guards](/docs/security) for access control |
+
+`@Response` changes documentation only. Without an explicit success code the inferred 200 remains. Declaring a 2xx response replaces the default success status. Set the actual HTTP status in the handler. Error descriptions do not inherit the successful response model.
+
+## Field descriptions and examples
+
+Use `doc:"User number" example:"1001"` directly on a field. Both tags are optional. No `json` tag is required. By default, `Id` binds from `id` on input and standard Go JSON encoding emits `Id` on output. Explicit `json` names still apply and `json:"-"` excludes a field. Separate input and output schemas reflect actual binding and serialization.
+
+Numeric and boolean examples keep their types. Strings preserve leading zeros. Use valid JSON for arrays or objects, for example `example:"[1,2]"`. Tags apply to request, response and query structs. Use `@Param` to override a path, query, form or body field on one operation. For a single struct body, match the top-level input key. Omitting the third argument preserves the field example. Overrides leave shared types unchanged on other routes.
+
+## Complete example
+
+Open `examples/microservices/swagger/main.go` in the [matching workspace](/docs/examples).
 
 ```go
 package main
@@ -15,22 +36,51 @@ import (
 )
 
 type Quote struct {
-	SKU      string `json:"sku"`
-	Quantity int    `json:"quantity"`
+	Sku      string `doc:"商品编码" example:"tea"`
+	Quantity int    `doc:"商品数量" example:"2"`
 }
 
+type User struct {
+	Id       int64  `doc:"用户编号" example:"1001"`
+	Username string `doc:"用户名" example:"张三"`
+	Active   bool   `doc:"是否启用" example:"true"`
+}
+
+// @Operation("查询商品")
+// @Description("按商品编号和语言查询商品。")
+// @Tag("商品")
+// @Param("id", "商品编号", "42")
+// @Param("locale", "语言", "zh")
+// @Response(200, "查询成功")
 // @Get("/products/:id")
 func product(id int64, locale string) map[string]any {
 	return map[string]any{"id": id, "locale": locale}
 }
 
+// @Operation("预览报价")
+// @Tag("商品")
+// @Param("quantity", "本次报价的商品数量")
+// @Response(400, "请求体格式错误")
 // @Post("/quotes")
-func quote(input Quote) Quote { return input }
+func quote(input Quote) map[string]any {
+	return map[string]any{"sku": input.Sku, "quantity": input.Quantity}
+}
+
+// @Operation("预览用户")
+// @Tag("用户")
+// @Post("/users/preview")
+func preview(input User) User {
+	return input
+}
+
+// @Hidden
+// @Get("/health")
+func health() string { return "ok" }
 
 func main() { gbl.Run() }
 ```
 
-Enable the adapter in `application.yaml` in the same directory.
+Enable the adapter in `application.yaml` in the same directory. Only `enabled` is required. The title and paths are optional. Choose distinct literal paths that do not conflict with existing routes.
 
 ```yaml
 gbl:
@@ -44,24 +94,24 @@ gbl:
     document-path: /openapi.json
 ```
 
-Only `enabled: true` is required. The title defaults to the application name or `GBL API`. Use distinct literal paths for the page and document, avoiding conflicts with application routes.
+## Inspect and verify
 
-## Explore the API
-
-Run `gbl run .` and open [Swagger UI](http://127.0.0.1:9824/swagger) or the [OpenAPI JSON](http://127.0.0.1:9824/openapi.json).
-
-1. Expand `GET /products/{id}` and select **Try it out**. Enter `id=42` and `locale=zh`, then click **Execute**. Expect `{"id":42,"locale":"zh"}`. The annotation's `:id` becomes a path parameter and `locale` is a query parameter.
-2. Expand `POST /quotes` and send `{"sku":"tea","quantity":2}` as the JSON request body. The response echoes that data. The schema uses the Go JSON field tags.
-
-You can also verify the endpoints in a second Bash terminal.
+Run `gbl run .` and open [Swagger UI](http://127.0.0.1:9824/swagger). Select **Try it out** or send these requests from a second Bash terminal.
 
 ```bash
 curl -fsS http://127.0.0.1:9824/openapi.json
 curl -fsS "http://127.0.0.1:9824/products/42?locale=zh"
 curl -fsS -H "Content-Type: application/json" -d '{"sku":"tea","quantity":2}' http://127.0.0.1:9824/quotes
+curl -fsS -H "Content-Type: application/json" -d '{"id":1001,"username":"张三","active":true}' http://127.0.0.1:9824/users/preview
+curl -fsS http://127.0.0.1:9824/health
 ```
 
-The generator infers requests and responses from signatures. Document custom validation, dynamic status codes and bodies written directly to `http.ResponseWriter` separately. Run `gbl run .` or `gbl build .` again after changing routes or types.
+- `GET /products/{id}` shows 42 as the path example and `zh` as the example for `locale`.
+- `POST /quotes` overrides the quantity description, retains the field example 2 and lists both 200 and 400.
+- `POST /users/preview` uses no `json` tags. Requests use `id`, `username` and `active`. Responses use `Id`, `Username` and `Active`.
+- `GET /health` returns `ok` and stays out of the [OpenAPI JSON](http://127.0.0.1:9824/openapi.json).
+
+When Swagger is enabled, unknown parameter names or invalid typed field examples cause startup errors. The CLI reports duplicate parameter names, repeated status codes and documentation annotations without HTTP routes.
 
 ## Protect the documentation
 

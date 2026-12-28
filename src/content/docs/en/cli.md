@@ -305,3 +305,5 @@ Related: [Annotations](/docs/annotations), [Configuration](/docs/configuration),
 In the updated GoLand and VS Code plugins, type `// @` above an interface to choose `@Client` or `@Mapper`. Inside a client, `@Delete` takes an HTTP path. Inside a mapper, it takes SQL. Existing arguments are preserved.
 
 Package functions support `@BeforeRequest`, `@Consumer`, `@Async`, `@Worker`, `@Transactional` and `@GlobalTransactional`. Insert a template with `gblClient`, `gblMapper`, `gblConsumer`, `gblTransactional` or `gblGlobalTransactional`, then adjust imports and types. The matching CLI generates proxies when building or preparing a debug session.
+
+Route handlers support `@Operation`, `@Description`, `@Tag`, `@Param`, `@Response` and `@Hidden`. Struct fields accept `doc` and `example` tags directly. See [Swagger UI and OpenAPI](/docs/swagger).
