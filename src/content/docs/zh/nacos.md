@@ -1,0 +1,111 @@
+# Nacos 注册发现与配置刷新
+
+一个导入对应两个独立开关。`discovery` 负责注册和查找服务，`config` 负责读取和监听远程 YAML。下面用库存服务验证注册、配置更新和无效配置回退。
+
+## 运行库存服务
+
+1. 在[配套工作区](/docs/examples)打开[库存服务](https://github.com/gblgo/examples/tree/main/microservices/alibaba/inventory-service)。启动 Nacos，确保应用能访问 `8848` 和 `9848`。
+2. 在目标命名空间中选择分组 `GBL_DEMO`，以 `inventory-service.yaml` 为 Data ID 发布以下 **远程文档**。仓库里对应文件是 `remote.yaml`。
+
+```yaml
+gbl:
+  business:
+    stock:
+      warehouse: west
+      available: 42
+      enabled: true
+```
+
+3. 使用下面的 **本地** `application.yaml`。示例仓库默认关闭远程配置，此处显式开启。`127.0.0.1` 仅适合本机联调，跨主机调用时改成调用方能访问的地址。
+
+```yaml
+gbl:
+  application:
+    name: inventory-service
+  server:
+    port: 9804
+  cloud:
+    nacos:
+      server-addr: 127.0.0.1:8848
+      discovery:
+        enabled: true
+        ip: 127.0.0.1
+        group: GBL_DEMO
+      config:
+        enabled: true
+        group: GBL_DEMO
+        data-id: inventory-service.yaml
+```
+
+4. `main.go` 在包级注册读取函数。路径相对于 `gbl`，校验函数只检查候选值。一次读取整个结构体，让同一请求看到同一版本的库存和仓库。
+
+```go
+package main
+
+import (
+	"errors"
+
+	_ "github.com/gblgo/cloud-alibaba/nacos"
+	"github.com/gblgo/gbl"
+	"github.com/gblgo/gbl/boot/config"
+)
+
+type Stock struct {
+	Available int    `json:"available"`
+	Warehouse string `json:"warehouse"`
+	Enabled   bool   `json:"enabled"`
+}
+
+var stock = config.Bind("business.stock", func(s Stock) error {
+	if s.Available < 0 || s.Warehouse == "" {
+		return errors.New("stock requires a warehouse and a nonnegative quantity")
+	}
+	return nil
+})
+
+// @Get("/stock")
+func inventory() Stock { return stock() }
+
+func main() { gbl.Run() }
+```
+
+运行 `gbl run .`。确认 `GBL_DEMO` 中出现 `inventory-service`，然后在另一个终端执行以下请求。
+
+```bash
+curl -fsS http://127.0.0.1:9804/stock
+```
+
+| 操作 | 预期结果 |
+| --- | --- |
+| 首次读取 | `warehouse` 为 `west`，`available` 为 `42` |
+| 保留其余字段，将远程数量改为 `12` 并发布 | 刷新完成后再次请求得到 `12`，无需重启 |
+| 改为 `-1` | 校验失败，日志出现 `keeping previous configuration`，仍返回 `12` |
+| 发布新的有效数量 | 恢复更新。演示结束后可还原 `42` |
+
+## 配置参考
+
+以下各项位于 `gbl.cloud.nacos` 下。
+
+| 键 | 默认值与约束 |
+| --- | --- |
+| `server-addr` | 启用任一功能时必填，单个 `host:port`。SDK 还会连接该端口加 1000 的 gRPC 地址 |
+| `namespace` | 默认留空。私有命名空间使用标识符 |
+| `username`, `password` | 默认空。可用 `GBL_CLOUD_NACOS_USERNAME` 和 `GBL_CLOUD_NACOS_PASSWORD` 注入 |
+| `config.enabled`, `discovery.enabled` | 均为 `false`，按需单独开启 |
+| `config.data-id`, `config.group` | 启用配置时必须指定文件标识，分组默认 `DEFAULT_GROUP`。均不可为空或包含路径分隔符 |
+| `discovery.register` | 默认 `true`，需设置 `gbl.application.name`。只查找下游时设为 `false` |
+| `discovery.group`, `discovery.cluster` | 注册和订阅分组默认 `DEFAULT_GROUP`，发布的集群名默认 `DEFAULT` |
+| `discovery.ip`, `discovery.scheme` | 自动选址，可指定具体 IP。默认 `http`，配置服务端证书时为 `https` |
+| `discovery.weight`, `discovery.metadata` | 权重默认 `1`，建议正整数。元数据默认为空，值为字符串 |
+
+## 刷新范围与优先级
+
+`gbl.cloud.nacos`、`gbl.application.name` 和 `gbl.profiles` 保留在本地。远程 YAML 可以提供业务值和启动配置，包括[日志配置](/docs/zap)。环境变量和命令行参数优先于远程值。启用配置中心后，首次读取失败、文档为空或校验不通过都会阻止启动。
+
+适配器先监听再读取。收到通知后重新拉取完整文档，从本地基础配置重新合并。运行中读取失败会退避重试，内容无效则等待新版本。`config.Bind` 和已启用的 [Sentinel 规则](/docs/sentinel)可动态更新。端口、组件开关和日志后端等启动项需重启。
+
+## 找不到服务时
+
+- 在[声明式客户端](/docs/microservices)启用 `gbl.cloud.client.enabled`，让 `@Client` 名称与服务提供者一致。确认双方命名空间和发现分组相同。相同服务名的静态地址优先。
+- 服务就绪后按实际监听端口注册，停机时先注销。多网卡和容器环境优先检查对外发布的 IP。仅使用配置中心时可关闭发现。
+- 每个服务首次调用时建立共享订阅，每次重试重新选取健康实例。检测到断连后，`gbl.cloud.client.max-stale` 控制使用旧缓存的时长，默认零。连接健康检查每两秒运行一次，断连检测本身也需要时间。
