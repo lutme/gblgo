@@ -2,6 +2,8 @@
 
 本页列出当前 `github.com/gblgo/gbl` 包对外可用的接口。内部 engine、绑定器、路由树、writer 包装类型与 CLI 内部包不是应用 API。要求 Go 1.27+。
 
+按需引入的扩展模块另见 [Zap 日志](/docs/zap)、[JWT 与 Casbin](/docs/security)、[OSS 与 MinIO](/docs/storage)、[Swagger UI](/docs/swagger)及[官方示例](/docs/examples)。
+
 ## 路由注解：唯一用户注册接口
 
 | 注解 | 含义 |

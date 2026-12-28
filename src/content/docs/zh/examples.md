@@ -1,0 +1,44 @@
+# 官方示例
+
+[示例仓库](https://github.com/gblgo/examples/tree/main/microservices)包含可独立启动的应用和多服务项目。表中第一列打开示例源码和 README，第二列打开对应的使用指南。
+
+## 先跑通一个服务
+
+1. 准备 Go 1.27 或更高版本。当前示例依赖本地候选模块，将 `gbl`、`cloud`、`cloud-alibaba`、`contrib`、`cli` 和 `examples` 的配套源码放在同一父目录。
+2. 在父目录按[工作区步骤](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts)配置 `go.work` 并构建本地 CLI。示例使用 `github.com/gblgo/...` 模块路径，使用自己的 fork 时也可保留这些路径。
+3. 在同一个 PowerShell 终端执行以下命令。确认 `GOWORK` 指向共享文件，`gbl` 来自刚构建的目录。
+
+```powershell
+Set-Location examples/microservices/logging
+go env GOWORK
+Get-Command gbl
+gbl run .
+```
+
+在第二个终端访问 [订单接口](http://127.0.0.1:9821/orders/42)。看到 `ok` 后，在 `logging/logs/app.log` 查看脱敏的订单事件。按 Ctrl+C 停止。
+
+## 按场景查找
+
+| 源码与运行步骤 | 使用指南 | 准备条件 |
+| --- | --- | --- |
+| [Zap + Lumberjack](https://github.com/gblgo/examples/tree/main/microservices/logging) | [日志与脱敏](/docs/zap) | 无外部服务 |
+| [JWT + Casbin](https://github.com/gblgo/examples/tree/main/microservices/security) | [登录与角色授权](/docs/security) | 本地生成密钥 |
+| [OSS / MinIO](https://github.com/gblgo/examples/tree/main/microservices/storage) | [读写和签名](/docs/storage) | 专用桶，选择一个后端 |
+| [Swagger UI](https://github.com/gblgo/examples/tree/main/microservices/swagger) | [交互式文档](/docs/swagger) | 无外部服务 |
+| [GoLand / VS Code](https://github.com/gblgo/examples/tree/main/microservices/ide) | [联合调试](/docs/ide) | 两个本地进程 |
+| [Database / GORM](https://github.com/gblgo/examples/tree/main/microservices/database) | [Mapper 与事务](/docs/database) | 默认 SQLite 需要 CGO 和 C 编译器 |
+| [Redis](https://github.com/gblgo/examples/tree/main/microservices/redis) | [缓存命中与过期](/docs/microservices) | 单机 Redis |
+| [Nacos](https://github.com/gblgo/examples/tree/main/microservices/alibaba) | [配置、发现与 Go/Java 互调](/docs/microservices) | Nacos，跨语言调用另需 Java |
+| [Sentinel / OTel / Prometheus](https://github.com/gblgo/examples/tree/main/microservices/governance) | [限流、熔断与观测](/docs/microservices) | 静态地址，可按需接入采集器 |
+| [RocketMQ](https://github.com/gblgo/examples/tree/main/microservices/rocketmq) | [重投与消费去重](/docs/microservices) | RocketMQ 5.x 和 Proxy |
+| [Seata AT](https://github.com/gblgo/examples/tree/main/microservices/seata) | [跨库回滚](/docs/database) | Seata Server 和 MySQL 8 |
+| [Nacos + Seata](https://github.com/gblgo/examples/tree/main/microservices/seata/nacos) | [配置刷新与事务](/docs/database) | Nacos、Seata Server、MySQL 8 |
+| [Docker / Kubernetes](https://github.com/gblgo/examples/tree/main/microservices/governance/deploy) | [健康检查与滚动更新](/docs/deployment) | Docker 或 Kubernetes 集群 |
+
+## 常见问题
+
+- **找不到候选模块**。在应用目录执行 `go env GOWORK`。如果输出 `off` 或为空，请检查工作区及本地版本替换，确认包含当前示例模块。
+- **路由未注册**。从含 `main.go` 的服务目录运行 `gbl run .`，由 CLI 扫描注解并生成代理。多服务示例按服务分别启动。
+- **端口或配置不生效**。确认进程工作目录有 `application.yaml`，再检查 `GBL_PROFILES_ACTIVE` 和 `GBL_SERVER_PORT` 等环境变量。不同进程需使用不同端口。
+
+示例中的说明性注释提供中英文两种版本。连接外部服务前请使用隔离的测试资源，并按各目录的 README 清理创建的数据。

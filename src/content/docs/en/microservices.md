@@ -137,6 +137,10 @@ Successful handling triggers acknowledgment. Decode errors, handler errors, pani
 
 Import `github.com/gblgo/contrib/cache/redis`, enable `gbl.cache.redis.enabled` and set `gbl.cache.redis.addr`. Use `redis.Get(key)`, `redis.Set(key, value, time.Minute)` and `redis.Del(key)`. Identify misses with `errors.Is(err, redis.Nil)`. For native commands `redis.Client()` returns the shared client and an error. Boot owns the health checks and shutdown. See the [Redis example](https://github.com/gblgo/examples/tree/main/microservices/redis).
 
+## Other integrations
+
+Optional modules have separate guides for [Zap](/docs/zap), [JWT and Casbin](/docs/security), [OSS and MinIO](/docs/storage) and [Swagger UI](/docs/swagger). See the [official examples](/docs/examples) for runnable projects. Try the [two-service IDE example](/docs/ide) to inspect a declarative call locally.
+
 ## Moving from a workspace to versioned modules
 
 | Local validation | Tested version |
@@ -145,7 +149,7 @@ Import `github.com/gblgo/contrib/cache/redis`, enable `gbl.cache.redis.enabled` 
 | CLI | `v0.1.1-rc.1` |
 | MySQL AT | MySQL 8.0.46, Seata Server 2.6.0, Seata Go SDK v2.2.0 |
 
-The Go versions are local candidates pending publication. With the workspace disabled and a fresh cache, all six example modules built. SQLite tests covered mappers, SQL and local transactions. The two-service test covered tracing, rate limits, circuit breaking and metrics. MySQL AT was tested separately.
+The Go versions are local candidates pending publication. The first isolated build covered the original six examples with the workspace disabled and a fresh cache. The five additional modules use the shared workspace for local builds. SQLite tests covered mappers, SQL and local transactions. The two-service test covered tracing, rate limits, circuit breaking and metrics. MySQL AT was tested separately.
 
 1. During development, use matching sources and check that `go env GOWORK` points to the shared `go.work` file. A standalone Web project needs only the core.
 2. Once the versions are published, pin the CLI and the modules your application imports. Remove sibling-directory replacements, disable the workspace and run `go mod tidy` and `go mod verify`. Review and commit the application's `go.mod` and `go.sum`.

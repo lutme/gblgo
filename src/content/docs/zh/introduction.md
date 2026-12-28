@@ -87,9 +87,11 @@ CLI 在构建期发现注解，最终二进制不需要源码、CLI 或 DWARF。
 4. **名字是精确契约。** 路径、query、form 与自动 JSON 结构体绑定都不能依赖大小写模糊匹配。普通导出字段默认即可绑定，不需要 `json` 标签；标签仅用于按需自定义名称或选项。
 5. **按形参名绑定使用生成表。** CLI 把参数名编译进二进制，不读取运行期源码或 DWARF；支持 `-trimpath -ldflags="-s -w"`。见[部署与构建](/docs/deployment)。
 6. **请求对象有生命周期。** Context、响应写入器与上传资源不能在请求结束后继续使用；不要在异步任务中保存 Context。
-7. **不是全套应用平台。** 当前不提供 ORM、会话存储、模板系统、Swagger 生成器、目录静态托管注册 API 或热重载器；这些是应用或其它工具的职责。
+7. **按需引入组件。** [GORM](/docs/database)、[Swagger UI](/docs/swagger)、[JWT 和 Casbin](/docs/security)、[对象存储](/docs/storage)与 [Zap 日志](/docs/zap)由独立模块提供。核心不包含会话存储、模板系统、目录静态托管注册 API 或热重载器。
 
 ## 接下来读什么
+
+从[官方示例](/docs/examples)挑选可运行项目，或使用 [GoLand 与 VS Code](/docs/ide) 调试两个服务。
 
 - 从零建立可运行应用：[快速上手](/docs/getting-started)。
 - 理解唯一的路由声明流程：[注解路由与扫描](/docs/annotations)。

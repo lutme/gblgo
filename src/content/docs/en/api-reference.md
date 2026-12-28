@@ -2,6 +2,8 @@
 
 This page lists the current public interfaces of `github.com/gblgo/gbl`. The internal engine, binders, routing trees, writer implementations, and CLI internal packages are not application APIs. Go 1.27+ is required.
 
+Optional modules have separate guides for [Zap](/docs/zap), [JWT and Casbin](/docs/security), [OSS and MinIO](/docs/storage) and [Swagger UI](/docs/swagger). See the [official examples](/docs/examples) for runnable projects.
+
 ## Route annotations: the only user registration interface
 
 | Annotation | Meaning |

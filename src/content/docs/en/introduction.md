@@ -87,9 +87,11 @@ The CLI discovers annotations at build time. The final binary needs no source, C
 4. **Names are exact contracts.** Path, query, form, and automatic JSON struct binding do not provide case-insensitive matching. Explicit `json` tags make field names clear.
 5. **Name binding uses the generated table.** The CLI compiles parameter names into the binary, with no runtime source or DWARF reads. `-trimpath -ldflags="-s -w"` is supported. See [Deployment & Builds](/docs/deployment).
 6. **Request objects have a lifetime.** Context, response writers, and upload resources must not be used after the request ends. Do not retain Context in asynchronous work.
-7. **This is not a complete application platform.** There is no built-in ORM, session store, template system, Swagger generator, directory static-hosting registration API, or hot-reload command. Applications or other tools provide these.
+7. **Choose components as needed.** [GORM](/docs/database), [Swagger UI](/docs/swagger), [JWT and Casbin](/docs/security), [object storage](/docs/storage) and [Zap logging](/docs/zap) are separate modules. Core excludes session storage, templates, directory static-hosting registration and hot reload.
 
 ## Where to go next
+
+Choose a project from the [official examples](/docs/examples) or debug two services in [GoLand and VS Code](/docs/ide).
 
 - Build a runnable application: [Getting Started](/docs/getting-started).
 - Understand the only route declaration workflow: [Annotated Routes & Scanning](/docs/annotations).

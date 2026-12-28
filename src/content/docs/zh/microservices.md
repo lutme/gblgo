@@ -137,6 +137,10 @@ func reserve(order Order) error {
 
 引入 `github.com/gblgo/contrib/cache/redis`，开启 `gbl.cache.redis.enabled` 并设置 `gbl.cache.redis.addr`。使用 `redis.Get(key)`、`redis.Set(key, value, time.Minute)`、`redis.Del(key)`。用 `errors.Is(err, redis.Nil)` 区分未命中和读写错误。`redis.Client()` 返回共享的 go-redis 客户端和错误。Boot 负责连接检查和释放，见 [Redis 示例](https://github.com/gblgo/examples/tree/main/microservices/redis)。
 
+## 其他集成
+
+按需引入的扩展模块另见 [Zap 日志](/docs/zap)、[JWT 与 Casbin](/docs/security)、[OSS 与 MinIO](/docs/storage)、[Swagger UI](/docs/swagger)及[官方示例](/docs/examples)。 使用 [IDE 双服务示例](/docs/ide)可以在本机验证声明式调用。
+
 ## 从工作区切换到独立模块
 
 | 本地验收对象 | 实测版本 |
@@ -145,7 +149,7 @@ func reserve(order Order) error {
 | CLI | `v0.1.1-rc.1` |
 | MySQL AT | MySQL 8.0.46、Seata Server 2.6.0、Seata Go SDK v2.2.0 |
 
-表中 Go 模块版本来自本地候选包，尚未发布。关闭工作区并使用独立缓存后，6 个示例模块均可构建。数据库示例通过 SQLite 验证 Mapper、SQL 和本地事务，双服务示例验证链路、限流、熔断和指标。MySQL AT 是单独的实机联调。
+表中 Go 模块版本来自本地候选包，尚未发布。首轮关闭工作区并使用独立缓存的构建覆盖了原有 6 个示例模块。新增 5 个模块使用共享工作区构建。数据库示例通过 SQLite 验证 Mapper、SQL 和本地事务，双服务示例验证链路、限流、熔断和指标。MySQL AT 是单独的实机联调。
 
 1. 开发时使用配套源码和工作区根目录的 `go.work`。运行 `go env GOWORK` 确认选中了该文件。普通 Web 项目只引入核心即可。
 2. 版本发布后，在独立应用中固定需要的模块和 CLI 版本。先移除应用中指向同级源码的 `replace`，再关闭工作区并执行 `go mod tidy` 和 `go mod verify`。检查并提交应用的 `go.mod`、`go.sum`。

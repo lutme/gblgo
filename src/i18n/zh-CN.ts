@@ -172,6 +172,7 @@ export default {
       sse: 'curl -N 依次显示 index 为 1、2、3 的 data 事件。真实业务还需管理订阅、重连与事件重放。',
     },
     docsCta: '查看对应使用指南',
+    allExamples: '查看全部官方示例',
   },
   docsCta: {
     eyebrow: 'CONTINUE WITH THE DOCS',

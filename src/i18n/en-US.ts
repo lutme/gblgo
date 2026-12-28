@@ -172,6 +172,7 @@ export default {
       sse: 'curl -N displays data events with index 1, 2, and 3. Real applications also need subscription, reconnect, and replay policies.',
     },
     docsCta: 'Read the Matching Guide',
+    allExamples: 'Browse all official examples',
   },
   docsCta: {
     eyebrow: 'CONTINUE WITH THE DOCS',

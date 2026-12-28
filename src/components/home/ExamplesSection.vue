@@ -48,6 +48,10 @@ onMounted(() => {
         <p class="examples-note">
           <Icon icon="lucide:info" width="15" />{{ t('examples.structNote') }}
         </p>
+        <router-link to="/docs/examples" class="example-doc-link">
+          <Icon icon="lucide:folder-code" width="15" />{{ t('examples.allExamples') }}
+          <Icon icon="lucide:arrow-right" width="14" />
+        </router-link>
       </div>
 
       <div class="examples-panel glass-card reveal">
