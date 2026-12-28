@@ -6,6 +6,8 @@ Optional modules have separate guides for [Zap](/docs/zap), [JWT and Casbin](/do
 
 Route handlers support `@Operation`, `@Description`, `@Tag`, `@Param`, `@Response` and `@Hidden`. Struct fields accept `doc` and `example` tags directly. See [Swagger UI and OpenAPI](/docs/swagger).
 
+Use `@Async` on a custom task submitter and `@Worker` on a long-lived worker loop. See [async tasks and request context](/docs/async) for automatic propagation, task isolation and a runnable example.
+
 ## Route annotations: the only user registration interface
 
 | Annotation | Meaning |

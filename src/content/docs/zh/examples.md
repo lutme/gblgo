@@ -30,6 +30,7 @@ gbl run .
 | [Redis](https://github.com/gblgo/examples/tree/main/microservices/redis) | [缓存命中与过期](/docs/microservices) | 单机 Redis |
 | [Nacos](https://github.com/gblgo/examples/tree/main/microservices/alibaba) | [配置、发现与 Go/Java 互调](/docs/microservices) | Nacos，跨语言调用另需 Java |
 | [Sentinel / OTel / Prometheus](https://github.com/gblgo/examples/tree/main/microservices/governance) | [限流、熔断与观测](/docs/microservices) | 静态地址，可按需接入采集器 |
+| [自定义任务队列](https://github.com/gblgo/examples/tree/main/microservices/governance/order-service) | [`@Async` 与 `@Worker`](/docs/async) | 复用治理示例的两个服务 |
 | [RocketMQ](https://github.com/gblgo/examples/tree/main/microservices/rocketmq) | [重投与消费去重](/docs/microservices) | RocketMQ 5.x 和 Proxy |
 | [Seata AT](https://github.com/gblgo/examples/tree/main/microservices/seata) | [跨库回滚](/docs/database) | Seata Server 和 MySQL 8 |
 | [Nacos + Seata](https://github.com/gblgo/examples/tree/main/microservices/seata/nacos) | [配置刷新与事务](/docs/database) | Nacos、Seata Server、MySQL 8 |

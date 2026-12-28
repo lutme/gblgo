@@ -306,4 +306,6 @@ In the updated GoLand and VS Code plugins, type `// @` above an interface to cho
 
 Package functions support `@BeforeRequest`, `@Consumer`, `@Async`, `@Worker`, `@Transactional` and `@GlobalTransactional`. Insert a template with `gblClient`, `gblMapper`, `gblConsumer`, `gblTransactional` or `gblGlobalTransactional`, then adjust imports and types. The matching CLI generates proxies when building or preparing a debug session.
 
+Use `@Async` on a custom task submitter and `@Worker` on a long-lived worker loop. See [async tasks and request context](/docs/async) for automatic propagation, task isolation and a runnable example.
+
 Route handlers support `@Operation`, `@Description`, `@Tag`, `@Param`, `@Response` and `@Hidden`. Struct fields accept `doc` and `example` tags directly. See [Swagger UI and OpenAPI](/docs/swagger).

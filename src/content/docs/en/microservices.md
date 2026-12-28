@@ -50,6 +50,7 @@ Treat `in` as a read-only snapshot of incoming headers captured before middlewar
 
 The matching CLI supports `go`, `wg.Go`, `errGroup.Go` and recognized `pool.Submit` calls. A worker receiving only an identifier over a channel cannot recover the headers from that identifier. See [Databases and transactions](/docs/database) for transaction boundaries in async tasks.
 
+Use `@Async` on a custom task submitter and `@Worker` on a long-lived worker loop. See [async tasks and request context](/docs/async) for automatic propagation, task isolation and a runnable example.
 
 ## Live settings
 

@@ -50,6 +50,7 @@ func forwardId(in http.Header, out *client.Request) error {
 
 配套 CLI 支持 `go`、`wg.Go`、`errGroup.Go` 和可识别的 `pool.Submit`。通过通道只传业务编号时，工作协程无法从编号还原请求头。[数据库与事务](/docs/database)说明了异步任务的事务边界。
 
+自定义队列使用 `@Async` 标记任务提交入口、`@Worker` 标记常驻消费函数。参见[异步任务与请求上下文](/docs/async)，包含自动识别范围、上下文隔离和可运行示例。
 
 ## 动态刷新
 

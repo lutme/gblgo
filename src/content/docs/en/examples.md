@@ -30,6 +30,7 @@ Open the [order endpoint](http://127.0.0.1:9821/orders/42) from another terminal
 | [Redis](https://github.com/gblgo/examples/tree/main/microservices/redis) | [Cache hits and expiry](/docs/microservices) | Standalone Redis |
 | [Nacos](https://github.com/gblgo/examples/tree/main/microservices/alibaba) | [Configuration, discovery and Go/Java calls](/docs/microservices) | Nacos, plus Java for interop |
 | [Sentinel / OTel / Prometheus](https://github.com/gblgo/examples/tree/main/microservices/governance) | [Rate limits, circuit breaking and telemetry](/docs/microservices) | Static addresses, optional collector |
+| [Custom queue](https://github.com/gblgo/examples/tree/main/microservices/governance/order-service) | [`@Async` and `@Worker`](/docs/async) | Reuse both governance services |
 | [RocketMQ](https://github.com/gblgo/examples/tree/main/microservices/rocketmq) | [Redelivery and deduplication](/docs/microservices) | RocketMQ 5.x and Proxy |
 | [Seata AT](https://github.com/gblgo/examples/tree/main/microservices/seata) | [Cross-database rollback](/docs/database) | Seata Server and MySQL 8 |
 | [Nacos + Seata](https://github.com/gblgo/examples/tree/main/microservices/seata/nacos) | [Configuration reload and transactions](/docs/database) | Nacos, Seata Server and MySQL 8 |

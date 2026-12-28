@@ -306,4 +306,6 @@ CLI run / test / build 的生成文件与 manifest 使用独立的 checkout 外�
 
 普通函数支持 `@BeforeRequest`、`@Consumer`、`@Async`、`@Worker`、`@Transactional` 和 `@GlobalTransactional`。使用 `gblClient`、`gblMapper`、`gblConsumer`、`gblTransactional` 或 `gblGlobalTransactional` 插入模板，再按项目修改类型和导入。代理仍由配套 CLI 在构建或调试准备期间生成。
 
+自定义队列使用 `@Async` 标记任务提交入口、`@Worker` 标记常驻消费函数。参见[异步任务与请求上下文](/docs/async)，包含自动识别范围、上下文隔离和可运行示例。
+
 在路由函数上可选用 `@Operation`、`@Description`、`@Tag`、`@Param`、`@Response` 和 `@Hidden`。结构体字段可直接使用 `doc` 和 `example` 标签。详见 [Swagger UI 与 OpenAPI](/docs/swagger)。

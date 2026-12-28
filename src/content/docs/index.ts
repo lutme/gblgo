@@ -37,6 +37,7 @@ export const docSections: DocSection[] = [
   { slug: 'configuration', group: 'ops', title: { 'zh-CN': '配置', 'en-US': 'Configuration' } },
   { slug: 'lifecycle', group: 'ops', title: { 'zh-CN': '服务生命周期', 'en-US': 'Server Lifecycle' } },
   { slug: 'microservices', group: 'ops', title: { 'zh-CN': '微服务与 Nacos', 'en-US': 'Microservices and Nacos' } },
+  { slug: 'async', group: 'ops', title: { 'zh-CN': '异步任务与请求上下文', 'en-US': 'Async Tasks & Request Context' } },
   { slug: 'database', group: 'ops', title: { 'zh-CN': '数据库、Mapper 与事务', 'en-US': 'Databases, Mappers & Transactions' } },
   { slug: 'deployment', group: 'ops', title: { 'zh-CN': '部署与构建', 'en-US': 'Deployment & Builds' } },
   { slug: 'performance', group: 'ops', title: { 'zh-CN': '性能', 'en-US': 'Performance' } },
