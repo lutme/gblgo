@@ -57,4 +57,18 @@ router.beforeEach(to => {
   }
 })
 
+if (import.meta.env.PROD) {
+  // An open tab can still reference route chunks removed by a newer deployment.
+  const failedImports = new WeakSet<Error>()
+  window.addEventListener('vite:preloadError', event => failedImports.add(event.payload))
+  router.onError((error, to, from) => {
+    // Only retry an in-app navigation. A failed initial load must never reload itself.
+    if (from.name && failedImports.has(error) && navigator.onLine) {
+      window.location.assign(window.location.origin + router.resolve(to.fullPath).href)
+      return
+    }
+    console.error(error)
+  })
+}
+
 export default router
