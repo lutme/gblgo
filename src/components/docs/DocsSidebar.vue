@@ -1,102 +1,54 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
-import { Icon } from '@iconify/vue'
-import { docGroupOrder, sectionsByGroup, type DocGroup } from '@/content/docs'
+import { nextTick, ref, watch } from 'vue'
+import type { DocArea } from '@/content/docs'
+import { useAppStore } from '@/stores/app'
+import { useNavMarker } from '@/lib/useNavMarker'
 
-defineProps<{ active: string }>()
-const emit = defineEmits<{ navigate: [slug: string] }>()
-
-const { t, locale } = useI18n()
-
-const groupIcons: Record<DocGroup, string> = {
-  start: 'lucide:rocket',
-  core: 'lucide:cpu',
-  robust: 'lucide:shield-check',
-  services: 'lucide:network',
-  ops: 'lucide:server',
-  ref: 'lucide:list-tree',
-}
-
-function onNavigate(slug: string) {
-  emit('navigate', slug)
-}
+const props = defineProps<{ area: DocArea; active: string }>()
+defineEmits<{ navigate: [] }>()
+const app = useAppStore()
+const nav = ref<HTMLElement>()
+useNavMarker(nav, 'a.current')
+watch(() => props.active, async () => {
+  await nextTick()
+  const box = nav.value
+  const link = box?.querySelector<HTMLElement>('.current')
+  if (box && link && (link.offsetTop < box.scrollTop || link.offsetTop + link.offsetHeight > box.scrollTop + box.clientHeight)) {
+    box.scrollTop = link.offsetTop - box.clientHeight / 2
+  }
+}, { immediate: true })
 </script>
 
 <template>
-  <nav class="docs-sidebar" aria-label="Docs">
-    <p class="sidebar-title">
-      <Icon icon="lucide:book-marked" width="16" />{{ t('docs.sidebarTitle') }}
-    </p>
-    <div v-for="group in docGroupOrder" :key="group" class="sidebar-group">
-      <p class="group-label">
-        <Icon :icon="groupIcons[group]" width="15" />{{ t(`docs.groups.${group}`) }}
-      </p>
-      <router-link
-        v-for="s in sectionsByGroup(group)"
-        :key="s.slug"
-        :to="`/docs/${s.slug}`"
-        class="sidebar-link"
-        :class="{ active: active === s.slug }"
-        @click="onNavigate(s.slug)"
-      >
-        {{ s.title[locale as 'zh-CN' | 'en-US'] }}
-      </router-link>
+  <nav ref="nav" :aria-label="area.title[app.locale]">
+    <div v-for="group in area.groups" :key="group.title['en-US']">
+      <h3>{{ group.title[app.locale] }}</h3>
+      <RouterLink v-for="page in group.sections" :key="page.slug" :to="'/docs/' + page.slug"
+        :class="{ current: active === page.slug }" @click="$emit('navigate')">
+        {{ page.title[app.locale] }}
+      </RouterLink>
     </div>
   </nav>
 </template>
 
 <style scoped>
-.docs-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-.sidebar-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--text-hi);
-  letter-spacing: 0.03em;
-}
-.sidebar-title :deep(svg) {
-  color: var(--glow-cyan);
-}
-.sidebar-group {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.group-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-.sidebar-link {
-  position: relative;
-  padding: 7px 12px;
-  font-size: 14.5px;
-  color: var(--text-muted);
+nav[data-marked]::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--marker-width);
+  height: var(--marker-height);
+  transform: translateY(var(--marker-y));
+  background: var(--tint);
   border-radius: 8px;
-  border-left: 2px solid transparent;
-  transition: all var(--dur-fast) ease;
+  transition: transform var(--slide), height var(--slide), background-color 150ms;
+  pointer-events: none;
+  z-index: -1;
 }
-.sidebar-link:hover {
-  color: var(--text-hi);
-  background: rgba(30, 86, 176, 0.14);
-}
-.sidebar-link.active {
-  color: var(--blue-ice);
-  background: linear-gradient(90deg, rgba(30, 86, 176, 0.28), transparent);
-  border-left-color: var(--glow-cyan);
-}
+nav { isolation: isolate; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding: 0 14px 20px 0; }
+div + div { margin-top: 26px; }
+h3 { font-size: 15px; margin: 5px 0 9px 12px; letter-spacing: 0; }
+a { transition: color 150ms ease, background-color 150ms ease; display: block; font-size: 14px; padding: 7px 12px; border-radius: 8px; color: var(--body); }
+a:not(.current):hover { color: var(--accent); background: var(--soft); }
+a.current { color: var(--accent); font-weight: 600; }
 </style>

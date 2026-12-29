@@ -1,37 +1,28 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { docSections } from '@/content/docs'
+import { areas, getSection, standalone } from '@/content/docs'
+
+const directory = () => import('@/views/DirectoryView.vue')
+const article = () => import('@/views/DocsView.vue')
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    { path: '/', name: 'home', component: () => import('@/views/HomeView.vue') },
+    { path: '/docs', name: 'directory', component: directory },
+    ...areas.map(area => ({
+      path: '/docs/' + area.id,
+      name: area.id,
+      component: directory,
+      props: { area },
+    })),
+    ...standalone.map(page => ({ path: '/docs/' + page.slug, redirect: '/' + page.slug })),
     {
-      path: '/',
-      name: 'home',
-      component: () => import('@/views/HomeView.vue'),
-    },
-    {
-      path: '/docs',
-      redirect: '/docs/introduction',
-    },
-    {
-      path: '/docs/:section',
-      name: 'docs',
-      component: () => import('@/views/DocsView.vue'),
-      props: true,
-      beforeEnter: (to) => {
-        const slug = String(to.params.section)
-        if (!docSections.some((s) => s.slug === slug)) {
-          return { name: 'docs-not-found', params: { section: slug } }
-        }
-        return true
-      },
-    },
-    {
-      path: '/docs/:section/404',
-      name: 'docs-not-found',
-      component: () => import('@/views/DocsView.vue'),
+      path: '/:section(' + standalone.map(page => page.slug).join('|') + ')',
+      name: 'standalone',
+      component: article,
       props: true,
     },
+    { path: '/docs/:section', name: 'docs', component: article, props: true },
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',
@@ -40,27 +31,30 @@ const router = createRouter({
   ],
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition
-    if (to.hash) {
-      // 目标区块在懒加载视图里，导航确认时尚未渲染；等元素出现再滚动
-      return new Promise<{ el: string; top: number } | { top: number }>((resolve) => {
-        const wait = (tries: number) => {
-          if (document.querySelector(to.hash)) setTimeout(() => resolve({ el: to.hash, top: 88 }), 300)
-          else if (tries > 0) setTimeout(() => wait(tries - 1), 50)
-          else resolve({ top: 0 })
+    if (!to.hash) return { top: 0 }
+    // A Markdown article may still be highlighting when navigation completes.
+    return new Promise(resolve => {
+      const scroll = (tries: number) => {
+        if (router.currentRoute.value !== to) return resolve(false)
+        const el = document.getElementById(to.hash.slice(1))
+        if (el) {
+          const height = document.querySelector('.header')?.getBoundingClientRect().height ?? 0
+          const withinArticle = to.path === from.path && (to.name === 'docs' || to.name === 'standalone')
+          const smooth = withinArticle && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          return resolve({ el, top: height + 16, behavior: smooth ? 'smooth' : 'instant' })
         }
-        wait(40)
-        // 异步高亮替换 DOM 会改变上方高度，落定后再校正一次
-        setTimeout(() => {
-          const el = document.querySelector(to.hash)
-          if (!el) return
-          const delta = el.getBoundingClientRect().top - 88
-          if (Math.abs(delta) > 4) window.scrollTo({ top: window.scrollY + delta })
-        }, 900)
-      })
-    }
-    if (to.name === from.name && to.name === 'docs') return false
-    return { top: 0 }
+        if (tries > 0) setTimeout(() => scroll(tries - 1), 50)
+        else resolve({ top: 0 })
+      }
+      scroll(60)
+    })
   },
+})
+
+router.beforeEach(to => {
+  if (to.name === 'docs' && !getSection(String(to.params.section))) {
+    return { name: 'not-found', params: { pathMatch: to.path.slice(1).split('/') }, replace: true }
+  }
 })
 
 export default router

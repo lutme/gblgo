@@ -20,4 +20,5 @@ const app = createApp(App)
 app.use(createPinia())
 app.use(router)
 app.use(i18n)
-app.mount('#app')
+// Render the header and the initial route together to avoid flashing an opaque bar.
+router.isReady().then(() => app.mount('#app'))

@@ -1,6 +1,6 @@
 # 简介
 
-**GBL**（Grand Blue Lore，伟大蓝色真理）是只依赖 Go 标准库的 Web 框架。应用通过普通包级函数上的路由注解声明接口，由 CLI 在构建期生成注册表，框架根据处理函数的签名绑定请求参数，并把返回值写成文本或 JSON。
+**GBL**是只依赖 Go 标准库的 Web 框架。应用通过普通包级函数上的路由注解声明接口，由 CLI 在构建期生成注册表，框架根据处理函数的签名绑定请求参数，并把返回值写成文本或 JSON。
 
 本文档对应当前框架源码，要求 **Go 1.27 或更高版本**。不要把旧版本中的 `Configure`、`Compress`、`Context.Request`、`Abort()` 或 `Aborted()` 用法照搬到当前应用；当前入口和迁移差异见 [API 总览](/docs/api-reference)。
 
@@ -90,6 +90,8 @@ CLI 在构建期发现注解，最终二进制不需要源码、CLI 或 DWARF。
 7. **按需引入组件。** [GORM](/docs/database)、[Swagger UI](/docs/swagger)、[JWT 和 Casbin](/docs/security)、[对象存储](/docs/storage)与 [Zap 日志](/docs/zap)由独立模块提供。核心不包含会话存储、模板系统、目录静态托管注册 API 或热重载器。
 
 ## 接下来读什么
+
+需要配置应用或编写组件时，从 [GBL Boot](/docs/boot) 开始。服务发现与治理见[微服务](/docs/services)，数据库和开发工具见[插件生态](/docs/plugins)。
 
 从[官方示例](/docs/examples)挑选可运行项目，或使用 [GoLand 与 VS Code](/docs/ide) 调试两个服务。
 

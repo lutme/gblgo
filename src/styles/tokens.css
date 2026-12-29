@@ -1,87 +1,51 @@
-/* ============================================================
-   Grand Blue Lore — design tokens
-   深海宇宙 · 蓝色真理：深渊蓝底 + 电光蓝/青辉光 + 极光紫
-   Nudge 契约变量（--site-*）在此定义并被全站样式消费
-   ============================================================ */
-
 :root {
-  /* ---- Nudge: appearance ---- */
-  --site-bg: #050b1e;
-  --site-fg: #c9d6f2;
-  --site-accent: #3d8bff;
-  --site-on-accent: #f2f7ff;
-  --site-surface: #0a1428;
-  --site-muted: #8fa3c8;
-  --site-border: #16294d;
-  --site-font: 'Inter', 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font: Inter, 'Noto Sans SC Variable', 'Microsoft YaHei', system-ui, sans-serif;
+  --display: 'Space Grotesk', 'Noto Sans SC Variable', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', Consolas, monospace;
+  --page: #f8fcff;
+  --surface: #fff;
+  --soft: #f0f7fc;
+  --ink: #08223e;
+  --body: #38546f;
+  --muted: #5c758b;
+  --line: #dbe9f2;
+  --ocean: #006dbd;
+  --foam: #e3f5ff;
+  --wash: #d6f3ff;
+  --shadow: 0 16px 42px -18px rgb(0 69 119 / 22%);
+  --header: 74px;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --enter: 320ms var(--ease-out);
+  --slide: 300ms cubic-bezier(.25, .8, .25, 1);
+  --gutter: clamp(24px, 7vw, 110px);
+  --width: 1216px;
+  color-scheme: light;
+}
 
-  /* ---- Nudge: radius / spacing / typography / motion ---- */
-  --site-radius: 14px;
-  --site-space: 1;
-  --site-type: 1;
-  --site-motion: 1;
-
-  /* ---- 深渊色阶（背景层） ---- */
-  --abyss-0: #030713;
-  --abyss-1: #050b1e;
-  --abyss-2: #081226;
-  --abyss-3: #0a1428;
-  --abyss-4: #0d1b33;
-  --abyss-5: #102342;
-
-  /* ---- 蓝色真理主族 ---- */
-  --blue-deep: #0b2a5b;
-  --blue-core: #123c7a;
-  --blue-bright: #1e56b0;
-  --blue-electric: #3d8bff;
-  --blue-ice: #6fb7ff;
-  --blue-pale: #a8d0ff;
-
-  /* ---- 辉光与极光 ---- */
-  --glow-cyan: #46e6e0;
-  --glow-teal: #2bb8c9;
-  --aurora-violet: #7c6cff;
-  --aurora-magenta: #b46cff;
-  --truth-gold: #f5c86b;
-
-  /* ---- 语义色 ---- */
-  --success: #3ddc97;
-  --warning: #f5c86b;
-  --danger: #ff6b6b;
-  --info: #46b7e6;
-
-  /* ---- 文本 ---- */
-  --text-hi: #f2f7ff;
-  --text-body: #c9d6f2;
-  --text-muted: #8fa3c8;
-  --text-faint: #5c7099;
-
-  /* ---- 字体族 ---- */
-  --font-display: 'Space Grotesk', 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-body: var(--site-font);
-  --font-mono: 'JetBrains Mono', 'Noto Sans SC Variable', 'Cascadia Code', Consolas, 'Courier New', monospace;
-
-  /* ---- 派生尺寸（消费 Nudge 变量） ---- */
-  --radius-sm: calc(var(--site-radius) * 0.5);
-  --radius-md: var(--site-radius);
-  --radius-lg: calc(var(--site-radius) * 1.6);
-  --gap-section: calc(96px * var(--site-space, 1));
-  --gap-block: calc(24px * var(--site-space, 1));
-  --gap-inline: calc(12px * var(--site-space, 1));
-  --type-hero: calc(64px * var(--site-type, 1));
-  --type-h2: calc(38px * var(--site-type, 1));
-  --type-h3: calc(22px * var(--site-type, 1));
-  --type-body: calc(16.5px * var(--site-type, 1));
-  --type-small: calc(14px * var(--site-type, 1));
-  --dur-fast: calc(180ms * var(--site-motion, 1));
-  --dur-med: calc(420ms * var(--site-motion, 1));
-  --dur-slow: calc(900ms * var(--site-motion, 1));
-
-  /* ---- 光效 ---- */
-  --glow-accent: 0 0 24px rgba(61, 139, 255, 0.35);
-  --glow-cyan-soft: 0 0 32px rgba(70, 230, 224, 0.18);
-  --shadow-card: 0 12px 40px rgba(2, 6, 18, 0.55);
-  --header-h: 68px;
-
+:root[data-theme='dark'] {
+  --page: #041426;
+  --surface: #091f35;
+  --soft: #071b2f;
+  --ink: #f2fbff;
+  --body: #bbd6ea;
+  --muted: #93b4d0;
+  --line: #183958;
+  --ocean: #58d7ff;
+  --foam: #0c3453;
+  --wash: #074464;
+  --shadow: 0 14px 46px -14px #000c1e88;
   color-scheme: dark;
+}
+
+[data-area='core'] { --accent: var(--ocean); }
+[data-area='boot'] { --accent: #af5016; }
+[data-area='services'] { --accent: #00768c; }
+[data-area='plugins'] { --accent: #047962; }
+[data-theme='dark'] [data-area='boot'] { --accent: #ffb27d; }
+[data-theme='dark'] [data-area='services'] { --accent: #40e5f0; }
+[data-theme='dark'] [data-area='plugins'] { --accent: #45ddb7; }
+[data-area] { --tint: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+
+@media (max-width: 780px) {
+  :root { --header: 62px; --gutter: 5vw; }
 }

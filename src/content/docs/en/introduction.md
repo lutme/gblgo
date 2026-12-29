@@ -1,6 +1,6 @@
 # Introduction
 
-**GBL** (Grand Blue Lore) is a Web framework built entirely on the Go standard library. Applications declare routes with annotations on ordinary package functions; the CLI generates their registration table at build time, and GBL binds request inputs from handler signatures and writes results as text or JSON.
+**GBL** is a Web framework built entirely on the Go standard library. Applications declare routes with annotations on ordinary package functions; the CLI generates their registration table at build time, and GBL binds request inputs from handler signatures and writes results as text or JSON.
 
 These docs describe the current framework source and require **Go 1.27 or later**. Do not copy older examples using `Configure`, `Compress`, `Context.Request`, `Abort()`, or `Aborted()` into a current application. See [API Reference](/docs/api-reference) for current entry points and migration differences.
 
@@ -90,6 +90,8 @@ The CLI discovers annotations at build time. The final binary needs no source, C
 7. **Choose components as needed.** [GORM](/docs/database), [Swagger UI](/docs/swagger), [JWT and Casbin](/docs/security), [object storage](/docs/storage) and [Zap logging](/docs/zap) are separate modules. Core excludes session storage, templates, directory static-hosting registration and hot reload.
 
 ## Where to go next
+
+Start with [GBL Boot](/docs/boot) to configure an application or write a component. See [Microservices](/docs/services) for service discovery and traffic control, or [Plugins](/docs/plugins) for databases and developer tools.
 
 Choose a project from the [official examples](/docs/examples) or debug two services in [GoLand and VS Code](/docs/ide).
 

@@ -1,397 +1,237 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
-import { NDropdown, NDrawer, NDrawerContent } from 'naive-ui'
-import { Icon } from '@iconify/vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { onClickOutside, onKeyStroke, useMediaQuery } from '@vueuse/core'
+import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'
-import type { Locale } from '@/i18n'
+import { areas, getSection, standalone } from '@/content/docs'
+import DocsSidebar from '@/components/docs/DocsSidebar.vue'
+import { useNavMarker } from '@/lib/useNavMarker'
+import Icon from '@/components/Icon.vue'
 
-const { t, locale } = useI18n()
-const store = useAppStore()
+const app = useAppStore()
 const route = useRoute()
-const router = useRouter()
+const header = ref<HTMLElement>()
+const compact = useMediaQuery('(max-width: 820px)')
+type Panel = 'docs' | 'site' | 'chapters'
+const panel = ref<Panel>()
+const article = computed(() => getSection(String(route.params.section)))
+const section = computed(() => article.value?.area?.id ?? route.name)
+const docLinks = ref<HTMLElement>()
+const navigation = ref<HTMLElement>()
+useNavMarker(navigation, 'a.active')
 
-const scrolled = ref(false)
-const activeAnchor = ref('')
-
-const isHome = computed(() => route.name === 'home')
-const isDocs = computed(() => route.name === 'docs' || route.name === 'docs-not-found')
-
-const langOptions = computed(() => [
-  { label: '简体中文', key: 'zh-CN' },
-  { label: 'English', key: 'en-US' },
-])
-
-function onLangSelect(key: string) {
-  store.locale = key as Locale
+function hoverDocs(event: PointerEvent) {
+  if (!compact.value && event.pointerType === 'mouse') panel.value = 'docs'
 }
 
-const anchorLinks = [
-  { id: 'features', key: 'nav.features' },
-  { id: 'showcase', key: 'nav.showcase' },
-  { id: 'quickstart', key: 'nav.quickstart' },
-  { id: 'examples', key: 'nav.examples' },
-]
-
-function scrollToSection(id: string) {
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
+function leaveDocs() {
+  if (panel.value === 'docs') close()
 }
 
-function goAnchor(id: string) {
-  store.mobileNavOpen = false
-  const hash = `#${id}`
-  if (isHome.value) {
-    if (route.hash === hash) scrollToSection(id)
-    else router.replace({ name: 'home', hash })
-  } else {
-    router.push({ name: 'home', hash })
-  }
-}
-
-function goHome() {
-  store.mobileNavOpen = false
-  if (isHome.value) {
-    if (route.hash) router.replace({ name: 'home' }).then(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
-    else window.scrollTo({ top: 0, behavior: 'smooth' })
-  } else router.push({ name: 'home' })
-}
-
-// 懒加载视图挂载晚于 header，IntersectionObserver 一次性 observe 会落空；按滚动位置计算当前区块
-function updateSpy() {
-  if (!isHome.value) {
-    activeAnchor.value = ''
-    return
-  }
-  const line = window.scrollY + window.innerHeight * 0.35
-  let current = ''
-  for (const { id } of anchorLinks) {
-    const el = document.getElementById(id)
-    if (el && el.getBoundingClientRect().top + window.scrollY <= line) current = id
-  }
-  activeAnchor.value = current
-}
-
-function onScroll() {
-  scrolled.value = window.scrollY > 24
-  updateSpy()
-}
-
-onMounted(() => {
-  window.addEventListener('scroll', onScroll, { passive: true })
-  window.addEventListener('resize', onScroll, { passive: true })
-  onScroll()
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('scroll', onScroll)
-  window.removeEventListener('resize', onScroll)
-})
-
-watch(() => route.fullPath, async () => {
+async function focusDocs() {
+  panel.value = 'docs'
   await nextTick()
-  updateSpy()
+  docLinks.value?.querySelector('a')?.focus()
+}
+
+function toggle(name: Panel) {
+  panel.value = panel.value === name ? undefined : name
+}
+
+function onFocusOut(event: FocusEvent) {
+  const next = event.relatedTarget
+  if (!(next instanceof Node)) return
+  if (!header.value?.contains(next)) close()
+  else if (!header.value.querySelector('.documents')?.contains(next)) leaveDocs()
+}
+
+function close() {
+  panel.value = undefined
+}
+
+onClickOutside(header, close)
+onKeyStroke('Escape', () => {
+  if (!panel.value) return
+  header.value?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus()
+  close()
 })
-watch(locale, async () => {
-  await nextTick()
-  updateSpy()
-})
+watch([() => route.fullPath, () => app.searchOpen, compact], close)
 </script>
 
 <template>
-  <header class="site-header" :class="{ scrolled }">
-    <div class="header-inner container">
-      <a class="brand" href="/" aria-label="GBL home" @click.prevent="goHome">
-        <span class="brand-mark" aria-hidden="true">
-          <img src="/logo.png" width="40" height="40" alt="" />
-        </span>
-        <span class="brand-name">GBL</span>
-        <span class="brand-divider" aria-hidden="true"></span>
-        <span class="brand-sub">{{ locale === 'zh-CN' ? '伟大蓝色真理' : 'Grand Blue Lore' }}</span>
-      </a>
-
-      <nav class="desktop-nav" aria-label="Primary">
-        <a class="nav-link" :class="{ active: isHome && !activeAnchor }" href="/" @click.prevent="goHome">{{ t('nav.home') }}</a>
-        <a
-          v-for="a in anchorLinks"
-          :key="a.id"
-          class="nav-link"
-          :class="{ active: isHome && activeAnchor === a.id }"
-          :href="`/#${a.id}`"
-          @click.prevent="goAnchor(a.id)"
-        >{{ t(a.key) }}</a>
-        <router-link class="nav-link" :class="{ active: isDocs }" to="/docs">{{ t('nav.docs') }}</router-link>
-      </nav>
-
-      <div class="header-actions">
-        <n-dropdown trigger="click" :options="langOptions" :value="store.locale" @select="onLangSelect">
-          <button class="lang-btn" :aria-label="t('lang.label')">
-            <Icon icon="lucide:globe" width="16" />
-            <span>{{ store.locale === 'zh-CN' ? '中文' : 'EN' }}</span>
-            <Icon icon="lucide:chevron-down" width="13" />
-          </button>
-        </n-dropdown>
-        <a
-          class="github-btn"
-          href="https://github.com/gblgo/gbl"
-          target="_blank"
-          rel="noopener noreferrer"
-          :aria-label="t('nav.github')"
-        >
-          <Icon icon="mdi:github" width="19" />
-          <span class="github-text">GitHub</span>
-        </a>
-        <button class="menu-btn" :aria-label="t('nav.menu')" @click="store.mobileNavOpen = true">
-          <Icon icon="lucide:menu" width="22" />
+  <header ref="header" class="header" @focusout="onFocusOut">
+    <div class="container bar">
+      <RouterLink to="/" class="brand" :aria-label="'GBL · ' + $t('nav.home')" @click="close">
+        <img src="/logo.png" alt="" />GBL
+      </RouterLink>
+      <div class="tools">
+        <button class="search icon-btn" :aria-label="$t('nav.search')" @click="app.searchOpen = true">
+          <Icon name="search" :size="18" /><span>{{ $t('nav.search') }}</span><kbd>{{ app.shortcut }}</kbd>
         </button>
+        <template v-if="compact">
+          <button v-if="article?.area" class="chapters" aria-controls="chapters" :aria-expanded="panel === 'chapters'" @click="toggle('chapters')">
+            <Icon name="list" :size="17" />{{ $t('directory.chapter') }}
+          </button>
+          <button class="icon-btn" aria-controls="site-menu" :aria-label="$t('nav.menu')"
+            :aria-expanded="panel === 'site'" @click="toggle('site')">
+            <Icon :name="panel === 'site' ? 'close' : 'menu'" />
+          </button>
+        </template>
+      </div>
+      <div v-show="!compact || panel === 'site'" id="site-menu" class="site">
+        <nav ref="navigation" :aria-label="$t('nav.menu')">
+          <RouterLink to="/" exact-active-class="active" @click="close">{{ $t('nav.home') }}</RouterLink>
+          <div class="documents" @pointerenter="hoverDocs" @pointerleave="leaveDocs">
+            <RouterLink v-if="!compact" to="/docs" class="trigger" :class="{ active: route.path.startsWith('/docs') }"
+              aria-controls="doc-links" :aria-expanded="panel === 'docs'" @click="close" @keydown.down.prevent="focusDocs">
+              {{ $t('nav.docs') }}<Icon name="down" :size="14" />
+            </RouterLink>
+            <Transition name="flyout">
+              <div v-show="compact || panel === 'docs'" id="doc-links" ref="docLinks" class="dropdown">
+                <RouterLink v-if="compact" class="overview" to="/docs" @click="close">
+                  {{ $t('nav.docs') }}<Icon name="right" :size="16" />
+                </RouterLink>
+                <RouterLink v-for="area in areas" :key="area.id" :to="'/docs/' + area.id" :data-area="area.id"
+                  :class="{ current: area.id === section }" @click="close">
+                  <Icon :name="area.id" :size="17" />{{ area.title[app.locale] }}
+                </RouterLink>
+              </div>
+            </Transition>
+          </div>
+          <RouterLink v-for="link in standalone" :key="link.slug" :to="'/' + link.slug"
+            exact-active-class="active" @click="close">{{ link.title[app.locale] }}</RouterLink>
+        </nav>
+        <div class="preferences">
+          <button class="icon-btn" :title="app.locale === 'zh-CN' ? 'English' : '简体中文'"
+            @click="app.locale = app.locale === 'zh-CN' ? 'en-US' : 'zh-CN'">
+            <Icon name="language" :size="19" />
+            <span v-if="compact">{{ app.locale === 'zh-CN' ? 'English' : '简体中文' }}</span>
+          </button>
+          <button class="icon-btn" :title="$t('nav.theme')" :aria-pressed="app.dark" @click="app.dark = !app.dark">
+            <Icon :name="app.dark ? 'sun' : 'moon'" :size="19" />
+          </button>
+          <a class="icon-btn" href="https://github.com/gblgo/gbl" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+            <Icon name="github" :size="21" />
+          </a>
+        </div>
+      </div>
+      <div v-if="article?.area && panel === 'chapters'" id="chapters" :data-area="article.area.id">
+        <RouterLink class="overview" :to="'/docs/' + article.area.id" @click="close">
+          {{ article.area.title[app.locale] }}<Icon name="right" :size="16" />
+        </RouterLink>
+        <DocsSidebar :area="article.area" :active="article.slug" @navigate="close" />
       </div>
     </div>
   </header>
-
-  <n-drawer v-model:show="store.mobileNavOpen" placement="right" :width="290">
-    <n-drawer-content :title="t('nav.menu')" closable>
-      <nav class="mobile-nav" aria-label="Mobile">
-        <a class="mobile-link" href="/" @click.prevent="goHome">
-          <Icon icon="lucide:home" width="17" />{{ t('nav.home') }}
-        </a>
-        <a
-          v-for="a in anchorLinks"
-          :key="a.id"
-          class="mobile-link"
-          :href="`/#${a.id}`"
-          @click.prevent="goAnchor(a.id)"
-        >
-          <Icon icon="lucide:sparkles" width="17" />{{ t(a.key) }}
-        </a>
-        <router-link class="mobile-link" to="/docs" @click="store.mobileNavOpen = false">
-          <Icon icon="lucide:book-open" width="17" />{{ t('nav.docs') }}
-        </router-link>
-        <a class="mobile-link" href="https://github.com/gblgo/gbl" target="_blank" rel="noopener noreferrer">
-          <Icon icon="mdi:github" width="17" />{{ t('nav.github') }}
-        </a>
-        <div class="mobile-lang">
-          <button
-            v-for="opt in langOptions"
-            :key="opt.key"
-            class="mobile-lang-btn"
-            :class="{ active: store.locale === opt.key }"
-            @click="onLangSelect(opt.key)"
-          >{{ opt.label }}</button>
-        </div>
-      </nav>
-    </n-drawer-content>
-  </n-drawer>
 </template>
 
 <style scoped>
-.site-header {
-  position: fixed;
+.header {
+  position: sticky;
   top: 0;
-  left: 0;
-  right: 0;
-  z-index: 1000;
-  height: var(--header-h);
-  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
-  border-bottom: 1px solid transparent;
+  z-index: 12;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--page) 94%, transparent);
+  backdrop-filter: blur(20px);
+  transition: background-color .2s, border-color .2s;
 }
-.site-header.scrolled {
-  background: rgba(5, 11, 30, 0.82);
-  backdrop-filter: blur(16px) saturate(1.3);
-  border-bottom-color: rgba(22, 41, 77, 0.8);
-  box-shadow: 0 8px 32px rgba(2, 6, 18, 0.5);
-}
-.header-inner {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  gap: 28px;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  flex-shrink: 0;
-}
-.brand-mark {
-  filter: drop-shadow(0 0 10px rgba(61, 139, 255, 0.4));
-}
-.brand-name {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 21px;
-  letter-spacing: 0.1em;
-  background: linear-gradient(115deg, var(--blue-pale) 10%, var(--blue-ice) 55%, var(--glow-cyan) 110%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.brand-divider {
-  width: 1px;
-  height: 16px;
-  background: linear-gradient(
-    180deg,
-    transparent,
-    rgba(111, 183, 255, 0.7) 30%,
-    rgba(70, 230, 224, 0.7) 70%,
-    transparent
-  );
-}
-.brand-sub {
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.24em;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-:root[lang='zh-CN'] .brand-sub {
-  font-size: 15px;
-}
-@media (max-width: 1280px) {
-  .brand-divider,
-  .brand-sub {
-    display: none;
+.header.overlay { background: transparent; border-color: transparent; backdrop-filter: none; }
+.overlay .brand, .overlay .tools .icon-btn { color: #f2fbff; }
+.overlay .tools .icon-btn:hover { background: #ffffff24; }
+.bar, nav, .tools, .preferences, .trigger, .dropdown a, .overview, .chapters { display: flex; align-items: center; }
+.bar { height: calc(var(--header) - 1px); }
+.site { display: contents; }
+nav { order: 1; gap: clamp(24px, 2.5vw, 38px); margin-left: clamp(35px, 4.3vw, 64px); color: var(--body); font-size: 15px; font-weight: 500; }
+.documents { position: relative; }
+@media (min-width: 821px) {
+  .overlay nav, .overlay .preferences .icon-btn { color: #f2fbff; }
+  .overlay nav > a:is(.active, :hover), .overlay .trigger:is(.active, :hover, [aria-expanded=true]) { color: #75ecff; }
+  .overlay nav[data-marked]::before { background: #75ecff; }
+  .overlay .dropdown { color: var(--body); }
+  .overlay .preferences .icon-btn:hover { background: #ffffff24; }
+  .overlay .search, .overlay kbd { background: #001e4066; border-color: #bcf0ff55; color: #f2fbff; }
+  nav { position: relative; height: 100%; white-space: nowrap; }
+  nav > a, .documents, .trigger { display: flex; align-items: center; height: 100%; }
+  nav > a, .trigger { position: relative; }
+  nav[data-marked]::before {
+    content: '';
+    position: absolute;
+    inset: auto auto -1px 0;
+    width: var(--marker-width);
+    height: 2px;
+    border-radius: 2px;
+    background: var(--ocean);
+    transform: translateX(var(--marker-x));
+    transition: transform var(--slide), width var(--slide);
+    pointer-events: none;
   }
+  .flyout-enter-active { transition: opacity 150ms ease-out, transform 190ms var(--ease-out); }
+  .flyout-leave-active { transition: opacity 110ms ease-in, transform 110ms ease-in; pointer-events: none; }
+  .flyout-enter-from, .flyout-leave-to { opacity: 0; transform: translateY(-6px) scale(.985); }
 }
-.desktop-nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-.nav-link {
-  position: relative;
-  padding: 8px 10px;
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--text-muted);
-  border-radius: 8px;
-  transition: color var(--dur-fast) ease, background var(--dur-fast) ease;
-}
-.nav-link:hover {
-  color: var(--text-hi);
-  background: rgba(30, 86, 176, 0.14);
-}
-.nav-link.active {
-  color: var(--blue-ice);
-}
-.nav-link.active::after {
-  content: '';
+.trigger { gap: 5px; padding: 10px 0; }
+.trigger svg { transition: transform 190ms var(--ease-out); }
+.brand, nav a, .icon-btn { transition: color 150ms, background-color 150ms; }
+.trigger[aria-expanded=true] svg { transform: rotate(180deg); }
+nav .active, nav a:hover, .trigger:hover, .trigger[aria-expanded=true], .overview:hover { color: var(--ocean); }
+.dropdown {
+  transform-origin: top center;
   position: absolute;
-  left: 13px;
-  right: 13px;
-  bottom: 2px;
-  height: 2px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--blue-electric), var(--glow-cyan));
-  box-shadow: 0 0 8px rgba(70, 230, 224, 0.6);
+  top: calc(100% - 4px);
+  left: -18px;
+  width: 215px;
+  padding: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
+  border-radius: 14px;
 }
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.dropdown a, .overview { gap: 10px; padding: 10px 12px; border-radius: 8px; font-size: 14px; }
+.overview { justify-content: space-between; color: var(--ink); font-weight: 600; }
+.dropdown .icon { color: var(--accent, var(--muted)); }
+.dropdown a:hover, .dropdown .current { background: var(--tint, var(--soft)); color: var(--accent, var(--ocean)); }
+.tools { order: 2; margin-left: auto; gap: 5px; }
+.preferences { order: 3; gap: 4px; margin-left: 16px; }
+.search { display: flex; align-items: center; width: 198px; gap: 8px; padding: 0 9px 0 12px; height: 36px; background: var(--soft); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.search kbd { margin-left: auto; }
+@media (min-width: 821px) and (max-width: 1130px) {
+  nav { gap: 2.2vw; margin-left: 3.2vw; }
+  .search { width: 36px; padding: 0; justify-content: center; border: 0; background: none; }
+  kbd, .search span { display: none; }
+  .preferences { gap: 2px; margin-left: 3px; }
 }
-.lang-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  font-size: 13.5px;
-  color: var(--text-muted);
-  background: rgba(13, 27, 51, 0.6);
-  border: 1px solid var(--site-border);
-  border-radius: 9px;
-  transition: all var(--dur-fast) ease;
-}
-.lang-btn:hover {
-  color: var(--blue-ice);
-  border-color: var(--blue-electric);
-}
-.github-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 14px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-hi);
-  background: linear-gradient(120deg, rgba(30, 86, 176, 0.5), rgba(18, 60, 122, 0.5));
-  border: 1px solid rgba(61, 139, 255, 0.4);
-  border-radius: 9px;
-  transition: all var(--dur-fast) ease;
-}
-.github-btn:hover {
-  color: var(--site-on-accent);
-  border-color: var(--blue-electric);
-  box-shadow: var(--glow-accent);
-  transform: translateY(-1px);
-}
-.menu-btn {
-  display: none;
-  padding: 7px;
-  color: var(--text-body);
-  background: transparent;
-  border: 1px solid var(--site-border);
-  border-radius: 9px;
-}
-.mobile-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.mobile-link {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 12px 14px;
-  color: var(--text-body);
-  border-radius: 10px;
-  font-size: 15.5px;
-  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
-}
-.mobile-link:hover {
-  background: rgba(30, 86, 176, 0.16);
-  color: var(--text-hi);
-}
-.mobile-lang {
-  display: flex;
-  gap: 8px;
-  margin-top: 18px;
-  padding-top: 18px;
-  border-top: 1px solid var(--site-border);
-}
-.mobile-lang-btn {
-  flex: 1;
-  padding: 10px;
-  font-size: 14px;
-  color: var(--text-muted);
-  background: rgba(13, 27, 51, 0.6);
-  border: 1px solid var(--site-border);
-  border-radius: 9px;
-  transition: all var(--dur-fast) ease;
-}
-.mobile-lang-btn.active {
-  color: var(--blue-ice);
-  border-color: var(--blue-electric);
-  background: rgba(30, 86, 176, 0.25);
-}
-@media (max-width: 1100px) {
-  .desktop-nav {
-    display: none;
+@media (max-width: 820px) {
+  .brand { gap: 5px; font-size: 25px; }
+  .brand img { width: 32px; height: 32px; }
+  .search { padding: 0; width: 36px; justify-content: center; background: none; border: 0; color: var(--body); }
+  .search span, kbd { display: none; }
+  .chapters { gap: 6px; font-weight: 500; padding: 7px 8px; font-size: 14px; color: var(--body); }
+  [aria-expanded=true] { color: var(--ocean); }
+  .site, #chapters {
+    animation: panel-in 190ms var(--ease-out);
+    transform-origin: top center;
+    position: absolute;
+    inset: 100% 0 auto;
+    display: flex;
+    flex-direction: column;
+    padding: 10px var(--gutter) 16px;
+    max-height: calc(100dvh - var(--header));
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--page);
+    border-block: 1px solid var(--line);
+    box-shadow: var(--shadow);
   }
-  .menu-btn {
-    display: inline-flex;
-  }
-  .github-text {
-    display: none;
-  }
-  .github-btn {
-    padding: 7px 10px;
-  }
-  .header-inner {
-    gap: 12px;
-  }
-  .header-actions {
-    margin-left: auto;
-  }
+  nav { display: grid; margin: 0; gap: 0; }
+  nav > a { padding: 10px 12px; }
+  .dropdown { position: static; background: transparent; width: 100%; padding: 0; box-shadow: none; border: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview { grid-column: 1 / -1; font-size: 15px; }
+  .dropdown a { font-size: 13px; gap: 7px; padding-inline: 10px; }
+  .dropdown .overview { font-size: 15px; }
+  .preferences { gap: 10px; border-top: 1px solid var(--line); margin: 10px 0 0; padding: 12px 4px 0; }
+  .preferences button:first-child { width: auto; margin-right: auto; display: flex; gap: 8px; padding-inline: 8px; font-size: 14px; }
+  #chapters { overflow: hidden; }
+  #chapters .overview { margin-bottom: 10px; color: var(--accent); border-bottom: 1px solid var(--line); border-radius: 0; }
+  #chapters nav { display: block; position: relative; padding: 0 0 10px; overscroll-behavior: contain; }
 }
 </style>

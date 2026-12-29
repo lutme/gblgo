@@ -1,3 +1,4 @@
+import type { Locale } from '@/i18n'
 import MarkdownIt from 'markdown-it'
 import { createHighlighterCore, type HighlighterCore } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
@@ -18,21 +19,21 @@ export interface TocItem {
 }
 
 const gblTheme = {
-  name: 'gbl-abyss',
+  name: 'gbl-night',
   type: 'dark' as const,
   colors: {
-    'editor.background': '#040916',
+    'editor.background': '#061b30',
     'editor.foreground': '#c9d6f2',
   },
   settings: [
-    { scope: ['comment', 'punctuation.definition.comment'], settings: { foreground: '#5c7099', fontStyle: 'italic' } },
+    { scope: ['comment', 'punctuation.definition.comment'], settings: { foreground: '#99a6cb', fontStyle: 'italic' } },
     { scope: ['keyword', 'storage.type', 'storage.modifier', 'keyword.control'], settings: { foreground: '#6fb7ff' } },
     { scope: ['entity.name.type', 'support.type', 'entity.name.class', 'support.class'], settings: { foreground: '#46e6e0' } },
     { scope: ['entity.name.function', 'support.function', 'meta.function-call'], settings: { foreground: '#a8d0ff' } },
     { scope: ['string', 'punctuation.definition.string'], settings: { foreground: '#3ddc97' } },
     { scope: ['constant.numeric', 'constant.language', 'constant.character'], settings: { foreground: '#f5c86b' } },
     { scope: ['variable', 'variable.parameter', 'variable.other'], settings: { foreground: '#c9d6f2' } },
-    { scope: ['entity.name.tag', 'support.constant', 'constant.other'], settings: { foreground: '#b46cff' } },
+    { scope: ['entity.name.tag', 'support.constant', 'constant.other'], settings: { foreground: '#56ddfe' } },
     { scope: ['keyword.operator', 'punctuation', 'meta.brace'], settings: { foreground: '#8fa3c8' } },
     { scope: ['entity.name.section', 'markup.heading'], settings: { foreground: '#6fb7ff', fontStyle: 'bold' } },
     { scope: ['invalid', 'invalid.illegal'], settings: { foreground: '#ff6b6b' } },
@@ -79,7 +80,7 @@ export async function highlightCode(code: string, lang: string): Promise<string>
   const l = normalizeLang(lang)
   const loaded = hl.getLoadedLanguages()
   const target = loaded.includes(l) ? l : 'markdown'
-  return hl.codeToHtml(code.replace(/\n$/, ''), { lang: target, theme: 'gbl-abyss' })
+  return hl.codeToHtml(code.replace(/\n$/, ''), { lang: target, theme: 'gbl-night' })
 }
 
 function slugify(text: string, used: Map<string, number>): string {
@@ -94,10 +95,10 @@ function slugify(text: string, used: Map<string, number>): string {
   return n === 0 ? base : `${base}-${n}`
 }
 
-function shellWrap(inner: string, lang: string, raw: string): string {
+function shellWrap(inner: string, lang: string, raw: string, locale: Locale): string {
   const title = lang ? lang.toLowerCase() : 'code'
   const encoded = encodeURIComponent(raw)
-  // 自托管 mono 子集不含制表符，回退比例字体错列；含制表符的块整块换单一系统等宽字体
+  // Use a single monospace font for diagrams with box-drawing characters.
   const boxArt = /[─-╿]/.test(raw) ? ' box-art' : ''
   return (
     `<div class="code-shell${boxArt}">` +
@@ -106,7 +107,7 @@ function shellWrap(inner: string, lang: string, raw: string): string {
     `<span class="code-title">${escapeHtml(title)}</span>` +
     `<button type="button" class="code-copy" data-code="${encoded}">` +
     `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>` +
-    `<span class="copy-label">COPY</span></button>` +
+    `<span class="copy-label">${locale === 'zh-CN' ? '复制' : 'Copy'}</span></button>` +
     `</div>${inner}</div>`
   )
 }
@@ -116,7 +117,7 @@ export interface RenderedDoc {
   toc: TocItem[]
 }
 
-export async function renderDoc(raw: string): Promise<RenderedDoc> {
+export async function renderDoc(raw: string, locale: Locale): Promise<RenderedDoc> {
   const hl = await ensureHighlighter()
   const loaded = hl.getLoadedLanguages()
   const toc: TocItem[] = []
@@ -128,8 +129,8 @@ export async function renderDoc(raw: string): Promise<RenderedDoc> {
     const token = tokens[idx]
     const lang = normalizeLang(token.info)
     const target = loaded.includes(lang) ? lang : 'markdown'
-    const inner = hl.codeToHtml(token.content.replace(/\n$/, ''), { lang: target, theme: 'gbl-abyss' })
-    return shellWrap(inner, token.info.trim() || 'text', token.content)
+    const inner = hl.codeToHtml(token.content.replace(/\n$/, ''), { lang: target, theme: 'gbl-night' })
+    return shellWrap(inner, token.info.trim() || 'text', token.content, locale)
   }
 
   md.renderer.rules.heading_open = (tokens, idx, options, _env, self) => {
@@ -150,9 +151,10 @@ export async function renderDoc(raw: string): Promise<RenderedDoc> {
   return { html, toc }
 }
 
-export function bindCopyButtons(root: ParentNode, onCopied?: (btn: HTMLElement) => void) {
+export function bindCopyButtons(root: ParentNode, locale: Locale) {
   root.querySelectorAll<HTMLButtonElement>('.code-copy').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      if (btn.classList.contains('copied')) return
       const code = decodeURIComponent(btn.dataset.code ?? '')
       try {
         await navigator.clipboard.writeText(code)
@@ -169,8 +171,7 @@ export function bindCopyButtons(root: ParentNode, onCopied?: (btn: HTMLElement) 
       btn.classList.add('copied')
       const label = btn.querySelector('.copy-label')
       const original = label?.textContent ?? ''
-      if (label) label.textContent = 'COPIED ✓'
-      onCopied?.(btn)
+      if (label) label.textContent = locale === 'zh-CN' ? '已复制 ✓' : 'Copied ✓'
       setTimeout(() => {
         btn.classList.remove('copied')
         if (label) label.textContent = original

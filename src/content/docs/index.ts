@@ -1,79 +1,183 @@
-export type DocGroup = 'start' | 'core' | 'robust' | 'services' | 'ops' | 'ref'
-export type DocLocale = 'zh-CN' | 'en-US'
+import type { Locale } from '@/i18n'
 
+export type AreaId = 'core' | 'boot' | 'services' | 'plugins'
+type Label = Record<Locale, string>
 export interface DocSection {
   slug: string
-  group: DocGroup
-  title: Record<DocLocale, string>
+  title: Label
 }
 
-export const docSections: DocSection[] = [
-  { slug: 'introduction', group: 'start', title: { 'zh-CN': '简介', 'en-US': 'Introduction' } },
-  { slug: 'getting-started', group: 'start', title: { 'zh-CN': '快速上手', 'en-US': 'Getting Started' } },
-  { slug: 'annotations', group: 'start', title: { 'zh-CN': '注解路由与扫描', 'en-US': 'Annotated Routes & Scanning' } },
-  { slug: 'cli', group: 'start', title: { 'zh-CN': 'CLI 与 IDE 集成', 'en-US': 'CLI & IDE Integration' } },
-  { slug: 'ide', group: 'start', title: { 'zh-CN': '配置补全与多服务调试', 'en-US': 'YAML Completion & Multi-service Debugging' } },
-  { slug: 'examples', group: 'start', title: { 'zh-CN': '官方示例', 'en-US': 'Official Examples' } },
-  { slug: 'handlers', group: 'core', title: { 'zh-CN': 'Handler 与参数装配', 'en-US': 'Handlers & Binding' } },
-  { slug: 'json-binding', group: 'core', title: { 'zh-CN': 'JSON 参数绑定', 'en-US': 'JSON Binding' } },
-  { slug: 'form-binding', group: 'core', title: { 'zh-CN': 'Query 与表单绑定', 'en-US': 'Query & Form Binding' } },
-  { slug: 'response-writer', group: 'core', title: { 'zh-CN': 'ResponseWriter 进阶', 'en-US': 'ResponseWriter Control' } },
-  { slug: 'routing', group: 'core', title: { 'zh-CN': '路由', 'en-US': 'Routing' } },
-  { slug: 'groups', group: 'core', title: { 'zh-CN': '包级路由前缀', 'en-US': 'Package Route Prefixes' } },
-  { slug: 'middleware', group: 'core', title: { 'zh-CN': '中间件', 'en-US': 'Middleware' } },
-  { slug: 'context', group: 'core', title: { 'zh-CN': 'Context 详解', 'en-US': 'Context Reference' } },
-  { slug: 'values', group: 'core', title: { 'zh-CN': '请求级取值', 'en-US': 'Request-scoped Values' } },
-  { slug: 'errors', group: 'robust', title: { 'zh-CN': '错误与 panic', 'en-US': 'Errors & Panics' } },
-  { slug: 'validation', group: 'robust', title: { 'zh-CN': '参数校验', 'en-US': 'Validation' } },
-  { slug: 'sse', group: 'robust', title: { 'zh-CN': 'SSE 实时流', 'en-US': 'Server-Sent Events' } },
-  { slug: 'uploads', group: 'robust', title: { 'zh-CN': '文件上传', 'en-US': 'File Uploads' } },
-  { slug: 'microservices', group: 'services', title: { 'zh-CN': '微服务与 HTTP 客户端', 'en-US': 'Microservices & HTTP Clients' } },
-  { slug: 'nacos', group: 'services', title: { 'zh-CN': 'Nacos 注册发现与配置刷新', 'en-US': 'Nacos Discovery & Config' } },
-  { slug: 'sentinel', group: 'services', title: { 'zh-CN': 'Sentinel 限流与熔断', 'en-US': 'Sentinel Traffic Control' } },
-  { slug: 'async', group: 'services', title: { 'zh-CN': '异步任务与请求上下文', 'en-US': 'Async Tasks & Request Context' } },
-  { slug: 'redis', group: 'services', title: { 'zh-CN': 'Redis 单机缓存', 'en-US': 'Redis Caching' } },
-  { slug: 'database', group: 'services', title: { 'zh-CN': '数据库、Mapper 与事务', 'en-US': 'Databases, Mappers & Transactions' } },
-  { slug: 'seata', group: 'services', title: { 'zh-CN': 'Seata AT 分布式事务', 'en-US': 'Seata AT Transactions' } },
-  { slug: 'rocketmq', group: 'services', title: { 'zh-CN': 'RocketMQ 消息发送与消费', 'en-US': 'RocketMQ Messaging' } },
-  { slug: 'opentelemetry', group: 'services', title: { 'zh-CN': 'OpenTelemetry 分布式追踪', 'en-US': 'OpenTelemetry Tracing' } },
-  { slug: 'prometheus', group: 'services', title: { 'zh-CN': 'Prometheus 指标采集', 'en-US': 'Prometheus Metrics' } },
-  { slug: 'logging', group: 'ops', title: { 'zh-CN': '日志', 'en-US': 'Logging' } },
-  { slug: 'zap', group: 'ops', title: { 'zh-CN': 'Zap 日志与文件轮转', 'en-US': 'Zap & Log Rotation' } },
-  { slug: 'security', group: 'ops', title: { 'zh-CN': 'JWT 认证与 Casbin 授权', 'en-US': 'JWT & Casbin' } },
-  { slug: 'storage', group: 'ops', title: { 'zh-CN': '对象存储 OSS 与 MinIO', 'en-US': 'Object Storage with OSS & MinIO' } },
-  { slug: 'swagger', group: 'ops', title: { 'zh-CN': 'Swagger UI 与 OpenAPI', 'en-US': 'Swagger UI & OpenAPI' } },
-  { slug: 'cors', group: 'ops', title: { 'zh-CN': '跨域 CORS', 'en-US': 'CORS' } },
-  { slug: 'compression', group: 'ops', title: { 'zh-CN': '响应压缩', 'en-US': 'Compression' } },
-  { slug: 'configuration', group: 'ops', title: { 'zh-CN': '配置', 'en-US': 'Configuration' } },
-  { slug: 'lifecycle', group: 'ops', title: { 'zh-CN': '服务生命周期', 'en-US': 'Server Lifecycle' } },
-  { slug: 'deployment', group: 'ops', title: { 'zh-CN': '部署与构建', 'en-US': 'Deployment & Builds' } },
-  { slug: 'performance', group: 'ops', title: { 'zh-CN': '性能', 'en-US': 'Performance' } },
-  { slug: 'api-reference', group: 'ref', title: { 'zh-CN': 'API 总览', 'en-US': 'API Reference' } },
+export interface DocArea {
+  id: AreaId
+  title: Label
+  description: Label
+  groups: { title: Label; sections: DocSection[] }[]
+}
+
+function label(zh: string, en: string): Label {
+  return { 'zh-CN': zh, 'en-US': en }
+}
+
+function section(slug: string, zh: string, en: string): DocSection {
+  return { slug, title: label(zh, en) }
+}
+
+// One reading order drives the directory, search, sidebar and article pagination.
+export const areas: DocArea[] = [
+  {
+    id: 'core',
+    title: label('GBL 核心', 'GBL Core'),
+    description: label('声明路由与绑定参数，使用中间件处理请求。', 'Routing, parameter binding, middleware and responses.'),
+    groups: [
+      {
+        title: label('快速起步', 'Essentials'),
+        sections: [
+          section('introduction', '简介', 'Introduction'),
+          section('getting-started', '快速上手', 'Getting Started'),
+          section('annotations', '注解路由与扫描', 'Annotated Routes & Scanning'),
+        ],
+      },
+      {
+        title: label('路由与上下文', 'Routing & context'),
+        sections: [
+          section('routing', '路由', 'Routing'),
+          section('groups', '包级路由前缀', 'Package Route Prefixes'),
+          section('middleware', '中间件', 'Middleware'),
+          section('context', 'Context 详解', 'Context Reference'),
+          section('values', '请求级取值', 'Request-scoped Values'),
+        ],
+      },
+      {
+        title: label('请求与响应', 'Requests & responses'),
+        sections: [
+          section('handlers', 'Handler 与参数装配', 'Handlers & Binding'),
+          section('json-binding', 'JSON 参数绑定', 'JSON Binding'),
+          section('form-binding', 'Query 与表单绑定', 'Query & Form Binding'),
+          section('validation', '参数校验', 'Validation'),
+          section('response-writer', 'ResponseWriter 进阶', 'ResponseWriter Control'),
+          section('uploads', '文件上传', 'File Uploads'),
+          section('sse', 'SSE 实时流', 'Server-Sent Events'),
+        ],
+      },
+      {
+        title: label('运行与性能', 'Runtime & performance'),
+        sections: [
+          section('errors', '错误与 panic', 'Errors & Panics'),
+          section('logging', '日志', 'Logging'),
+          section('cors', '跨域 CORS', 'CORS'),
+          section('compression', '响应压缩', 'Compression'),
+          section('performance', '性能', 'Performance'),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'boot',
+    title: label('GBL Boot', 'GBL Boot'),
+    description: label('加载配置与装配组件，管理服务生命周期。', 'Configuration, component wiring and the service lifecycle.'),
+    groups: [
+      {
+        title: label('启动与装配', 'Getting started'),
+        sections: [
+          section('boot-overview', 'Boot 快速上手', 'Getting Started with Boot'),
+          section('configuration', '配置', 'Configuration'),
+          section('boot-components', '自定义 Boot 组件', 'Writing a Boot Component'),
+        ],
+      },
+      {
+        title: label('运行服务', 'Running a service'),
+        sections: [
+          section('lifecycle', '服务生命周期', 'Server Lifecycle'),
+          section('deployment', '部署与构建', 'Deployment & Builds'),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'services',
+    title: label('微服务', 'Microservices'),
+    description: label('接入服务发现和流量治理，管理分布式事务。', 'Service discovery, traffic control and distributed transactions.'),
+    groups: [
+      {
+        title: label('服务通信与治理', 'Communication & governance'),
+        sections: [
+          section('microservices', '微服务与 HTTP 客户端', 'Microservices & HTTP Clients'),
+          section('nacos', 'Nacos 注册发现与配置刷新', 'Nacos Discovery & Config'),
+          section('sentinel', 'Sentinel 限流与熔断', 'Sentinel Traffic Control'),
+        ],
+      },
+      {
+        title: label('异步与事务', 'Tasks & transactions'),
+        sections: [
+          section('async', '异步任务与请求上下文', 'Async Tasks & Request Context'),
+          section('rocketmq', 'RocketMQ 消息发送与消费', 'RocketMQ Messaging'),
+          section('seata', 'Seata AT 分布式事务', 'Seata AT Transactions'),
+        ],
+      },
+      {
+        title: label('可观测性', 'Observability'),
+        sections: [
+          section('opentelemetry', 'OpenTelemetry 分布式追踪', 'OpenTelemetry Tracing'),
+          section('prometheus', 'Prometheus 指标采集', 'Prometheus Metrics'),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'plugins',
+    title: label('插件生态', 'Plugins'),
+    description: label('集成数据存储和身份认证，配置开发工具。', 'Data stores, access control and developer tools.'),
+    groups: [
+      {
+        title: label('数据与存储', 'Data & storage'),
+        sections: [
+          section('redis', 'Redis 单机缓存', 'Redis Caching'),
+          section('database', '数据库、Mapper 与事务', 'Databases, Mappers & Transactions'),
+          section('storage', '对象存储 OSS 与 MinIO', 'Object Storage with OSS & MinIO'),
+        ],
+      },
+      {
+        title: label('应用集成', 'Integrations'),
+        sections: [
+          section('zap', 'Zap 日志与文件轮转', 'Zap & Log Rotation'),
+          section('security', 'JWT 认证与 Casbin 授权', 'JWT & Casbin'),
+          section('swagger', 'Swagger UI 与 OpenAPI', 'Swagger UI & OpenAPI'),
+        ],
+      },
+      {
+        title: label('开发工具', 'Developer tools'),
+        sections: [
+          section('cli', 'CLI 与 IDE 集成', 'CLI & IDE Integration'),
+          section('ide', '配置补全与多服务调试', 'YAML Completion & Multi-service Debugging'),
+        ],
+      },
+    ],
+  },
 ]
 
-export const docGroupOrder: DocGroup[] = ['start', 'core', 'robust', 'services', 'ops', 'ref']
-
-const zhModules = import.meta.glob('./zh/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
-const enModules = import.meta.glob('./en/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
-
-export function getSection(slug: string): DocSection | undefined {
-  return docSections.find((s) => s.slug === slug)
+export function sectionsIn(area: DocArea): DocSection[] {
+  return area.groups.flatMap(group => group.sections)
 }
 
-export function getDocContent(slug: string, locale: DocLocale): string | undefined {
-  const modules = locale === 'zh-CN' ? zhModules : enModules
-  return modules[`./${locale === 'zh-CN' ? 'zh' : 'en'}/${slug}.md`]
+// These pages have their own navigation and never participate in a guide's reading order.
+export const standalone = [
+  section('examples', '官方示例', 'Examples'),
+  section('api-reference', 'API 参考', 'API Reference'),
+]
+
+export const articles = [
+  ...areas.flatMap(area => sectionsIn(area).map(page => ({ ...page, area, path: '/docs/' + page.slug }))),
+  ...standalone.map(page => ({ ...page, area: undefined, path: '/' + page.slug })),
+]
+
+export function getSection(slug: string) {
+  return articles.find(page => page.slug === slug)
 }
 
-export function adjacentSections(slug: string): { prev?: DocSection; next?: DocSection } {
-  const i = docSections.findIndex((s) => s.slug === slug)
-  if (i < 0) return {}
-  return {
-    prev: i > 0 ? docSections[i - 1] : undefined,
-    next: i < docSections.length - 1 ? docSections[i + 1] : undefined,
-  }
-}
-
-export function sectionsByGroup(group: DocGroup): DocSection[] {
-  return docSections.filter((s) => s.group === group)
+export function adjacentSections(slug: string) {
+  const page = getSection(slug)
+  if (!page?.area) return {}
+  const sections = sectionsIn(page.area)
+  const index = sections.findIndex(item => item.slug === slug)
+  return { prev: sections[index - 1], next: sections[index + 1] }
 }
