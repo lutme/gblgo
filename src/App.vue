@@ -28,7 +28,7 @@ watchEffect(() => {
 </script>
 
 <template>
-  <AppHeader />
+  <AppHeader :class="{ overlay: route.name === 'home' && y < 24 }" />
   <main>
     <RouterView v-slot="{ Component, route: current }">
       <!-- Keep the document layout mounted when only the article or its hash changes. -->
