@@ -7,7 +7,7 @@
   "engines": {
     "pnpm": ">=12"
   },
-  "description": "Official website of GBL (Grand Blue Lore / 伟大蓝色真理) — a zero-dependency Go web framework",
+  "description": "Official website of GBL — a zero-dependency Go web framework",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
@@ -18,11 +18,8 @@
     "@fontsource/inter": "^5.2.0",
     "@fontsource/jetbrains-mono": "^5.2.0",
     "@fontsource/space-grotesk": "^5.2.0",
-    "@iconify/vue": "^5.0.0",
     "@vueuse/core": "^13.0.0",
-    "gsap": "^3.13.0",
     "markdown-it": "^14.1.0",
-    "naive-ui": "^2.42.0",
     "pinia": "^3.0.0",
     "shiki": "^3.0.0",
     "vue": "^3.5.0",
