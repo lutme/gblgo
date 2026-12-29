@@ -1,0 +1,46 @@
+@keyframes page-fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes page-rise {
+  from { transform: translateY(12px); }
+  to { transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-transitions {
+    --page-exit: 150ms ease-in-out both;
+    --page-enter: 230ms cubic-bezier(.25, .6, .35, 1) 105ms both;
+    --page-motion: 310ms cubic-bezier(.22, .72, .25, 1) 70ms both;
+  }
+
+  /* Capture the final layout without replaying individual component entrances. */
+  .page-transitions main :is(.reading article, .reading .toc, .directory header,
+    .directory .intro, .directory .section-header, .directory .chapters section,
+    .directory .areas a) {
+    animation: none;
+  }
+
+  .page-transitions .header { view-transition-name: topbar; }
+  .keep-sidebar .reading .sidebar { view-transition-name: sidebar; }
+  .page-transitions .hero .copy { view-transition-name: hero-copy; }
+
+  ::view-transition { pointer-events: none; background: var(--page); }
+  ::view-transition-group(*) { animation: none; }
+  ::view-transition-group(topbar) { z-index: 2; }
+
+  /* Stagger the fades so two articles never compete at full contrast. */
+  ::view-transition-old(*) { animation: page-fade-out var(--page-exit); }
+  ::view-transition-new(*) { animation: fade-in var(--page-enter); }
+
+  /* Shared navigation stays live as the active link changes. */
+  ::view-transition-old(topbar), ::view-transition-old(sidebar) { display: none; }
+  ::view-transition-new(topbar), ::view-transition-new(sidebar) { animation: none; }
+
+  /* Keep the ocean edge-to-edge while the headline moves independently. */
+  :root:has(.home)::view-transition-new(root) { animation: fade-in 310ms ease-in-out both; }
+  ::view-transition-new(root),
+  ::view-transition-new(hero-copy) {
+    animation: fade-in var(--page-enter), page-rise var(--page-motion);
+  }
+}

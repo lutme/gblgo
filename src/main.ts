@@ -15,6 +15,7 @@ import '@fontsource/jetbrains-mono/700.css'
 import '@fontsource-variable/noto-sans-sc'
 import './styles/tokens.css'
 import './styles/base.css'
+import './styles/navigation.css'
 
 const app = createApp(App)
 app.use(createPinia())

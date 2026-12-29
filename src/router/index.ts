@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { installPageTransition } from '@/lib/navigation'
 import { areas, getSection, standalone } from '@/content/docs'
 
 const directory = () => import('@/views/DirectoryView.vue')
@@ -70,5 +71,7 @@ if (import.meta.env.PROD) {
     console.error(error)
   })
 }
+
+installPageTransition(router)
 
 export default router
