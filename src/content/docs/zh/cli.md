@@ -300,6 +300,10 @@ CLI run / test / build 的生成文件与 manifest 使用独立的 checkout 外�
 
 相关文档：[注解](/docs/annotations)、[配置](/docs/configuration)、[部署](/docs/deployment)、[生命周期](/docs/lifecycle)。
 
+## Seata TCC 注册
+
+在非泛型结构体上使用 `// @TCC("inventory.reserve")`，由 CLI 生成 `seata.RegisterTCC` 调用。结构体实现 `Prepare`、`Commit` 和 `Rollback`。在全局事务中调用 `seata.Try`。见 [TCC 示例](/docs/seata)。
+
 ## 微服务注解补全
 
 新版 GoLand 与 VS Code 插件在 Go 行注释中识别 `// @`。接口声明上方可选 `@Client` 和 `@Mapper`。同样是 `@Delete`，在客户端接口内补全 HTTP 路径，在 Mapper 内补全 SQL。已有参数会保留。

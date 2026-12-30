@@ -300,6 +300,10 @@ The next `prepare` / `prepare-test`, debug preparation (including IDE pre-launch
 
 Related: [Annotations](/docs/annotations), [Configuration](/docs/configuration), [Deployment](/docs/deployment), and [Lifecycle](/docs/lifecycle).
 
+## Seata TCC registration
+
+Use `// @TCC("inventory.reserve")` on a non-generic struct implementing `Prepare`, `Commit` and `Rollback`. The CLI generates `seata.RegisterTCC`. Call `seata.Try` within a global transaction. See [TCC examples](/docs/seata).
+
 ## Microservice annotation completion
 
 In the updated GoLand and VS Code plugins, type `// @` above an interface to choose `@Client` or `@Mapper`. Inside a client, `@Delete` takes an HTTP path. Inside a mapper, it takes SQL. Existing arguments are preserved.

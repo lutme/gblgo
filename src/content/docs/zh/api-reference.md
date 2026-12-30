@@ -4,11 +4,21 @@
 
 按需引入的扩展模块另见 [Zap 日志](/docs/zap)、[JWT 与 Casbin](/docs/security)、[OSS 与 MinIO](/docs/storage)、[Swagger UI](/docs/swagger)及[官方示例](/docs/examples)。
 
-[Nacos 服务发现与配置](/docs/nacos) · [Sentinel 限流与熔断](/docs/sentinel) · [Redis 缓存](/docs/redis) · [Seata AT 事务](/docs/seata) · [RocketMQ 消息](/docs/rocketmq) · [OpenTelemetry 追踪](/docs/opentelemetry) · [Prometheus 指标](/docs/prometheus)
+[Nacos 服务发现与配置](/docs/nacos) · [Sentinel 限流与熔断](/docs/sentinel) · [Redis 缓存](/docs/redis) · [Seata 分布式事务](/docs/seata) · [RocketMQ 消息](/docs/rocketmq) · [OpenTelemetry 追踪](/docs/opentelemetry) · [Prometheus 指标](/docs/prometheus)
 
 在路由函数上可选用 `@Operation`、`@Description`、`@Tag`、`@Param`、`@Response` 和 `@Hidden`。结构体字段可直接使用 `doc` 和 `example` 标签。详见 [Swagger UI 与 OpenAPI](/docs/swagger)。
 
 自定义队列使用 `@Async` 标记任务提交入口、`@Worker` 标记常驻消费函数。参见[异步任务与请求上下文](/docs/async)，包含自动识别范围、上下文隔离和可运行示例。
+
+## Seata 事务 API
+
+详见 [Seata 配置与示例](/docs/seata)。
+
+| 模式 | API |
+| --- | --- |
+| AT / XA | `@GlobalTransactional`, `seata.Global`, `seata.Branch`, `seata.DB`, `seata.XId` |
+| TCC | `@TCC("name")`, `seata.RegisterTCC`, `seata.Try`, `seata.CurrentAction` |
+| Saga | `seata.RegisterSagaService`, `seata.StartSaga`, `seata.ForwardSaga`, `seata.CompensateSaga` |
 
 ## 路由注解：唯一用户注册接口
 
