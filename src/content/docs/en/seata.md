@@ -136,7 +136,19 @@ With Seata 2.6.0, NamingServer and Seata Go v2.2.0, all eight service processes 
 
 Seata Go v2.2.0 can retain a rollback flag when an XA connection is reused. In the MySQL drill, repeated rollbacks left a branch `ACTIVE` and the next order returned 503. For `mode: xa`, GBL retires each connection on return to the shared default primary pool or standalone Seata pool. This overrides the idle count and lifetime for that pool and adds connection setup cost. The open connection limit still applies. A checked-out transaction keeps its connection. Replicas, named sources and other modes retain their pool settings.
 
-TCC confirmed odd orders and cancelled even ones. Persistent Saga recorded successful payments and released declined reservations. Verify `Saga release` and `Saga report acknowledged by TC` together. In this run the compensation column was NULL even after release. The exercise submitted work on either side of election and did not interrupt an in-flight transaction.
+TCC confirmed odd orders and cancelled even ones. Persistent Saga recorded successful payments and released declined reservations. Verify `Saga release` and `Saga report acknowledged by TC` together. In this run the compensation column was NULL even after release. This first exercise sent new requests before and after election.
+
+### Leader loss during a transaction
+
+With three Seata 2.6.0 TCs and Seata Go v2.2.0, the MySQL and PostgreSQL AT and XA services completed both branches before the leader stopped. Each HTTP 503 left the outcome unconfirmed. All four transactions rolled back. A second run stopped both services before the decision and changed the leader while they were down. Each pair still had two pending branches before restart. After restart, both AT undo tables drained, `XA RECOVER` and `pg_prepared_xacts` were empty, and new orders could commit or roll back.
+
+Seata Go can select an offline metadata address on cold start. If a TC is known to be down, validate the two surviving endpoints with the [recovery check](https://github.com/gblgo/examples/tree/main/microservices/seata) and put the resulting `server-addr` in a protected copy of the client config. Keep all three server peers configured. Restore the full client list after the three views agree. Reconcile the original order and both databases before retrying.
+
+### TCC and Saga after a process restart
+
+The [TCC and Saga demos](https://github.com/gblgo/examples/tree/main/microservices/seata) keep business reservations in memory. This separate crash drill used durable MySQL reservation records and the SDK's MySQL Saga store. TCC received the cancellation callback after restart and released the original reservation. Reloading a completed Saga via `ForwardSaga` preserved its two step records without repeating the demo payment.
+
+**Interrupted Saga compensation did not pass with Seata Go v2.2.0.** The process stopped after `Reserve` succeeded, with `Pay` running. After 60 seconds of SDK retries, explicit compensation still returned a recovery conflict. The workflow stayed at `RU` and the reservation remained held. Reconcile the payment provider, reservation, state history and TC before intervening. Never replay a payment solely because a call failed or clear a recovery lock by hand.
 
 ## Startup and participants
 
