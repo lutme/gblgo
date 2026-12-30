@@ -107,6 +107,8 @@ gbl.SetConfig(&gbl.Config{
 
 ## 多阶段容器示例
 
+下方 Dockerfile 适用于依赖已发布的应用。`v0.2.0` 发布后，可将 `@latest` 换成 `@v0.2.0`，与应用的 GBL 依赖保持一致。发布前请参照[官方示例](/docs/examples)从本地工作区构建。
+
 适用于 main 包位于模块根目录、可禁用 cgo 的应用。先用 `@Get("/health")` 声明实际健康接口：
 
 ```dockerfile

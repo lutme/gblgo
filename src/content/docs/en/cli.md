@@ -19,7 +19,7 @@ GoLand keeps a manually pinned executable local to the project and leaves PATH u
 
 ### Install manually
 
-Run the following commands. Manual installation and `gbl init` leave PATH unchanged.
+`@latest` installs the latest published CLI. Until `v0.2.0` is published, [build the matching CLI from source](/docs/examples). After publication, replace `@latest` with `@v0.2.0` to pin that version. Manual installation and `gbl init` leave PATH unchanged.
 
 ```bash
 go install github.com/gblgo/cli/cmd/gbl@latest

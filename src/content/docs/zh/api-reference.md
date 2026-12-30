@@ -256,6 +256,8 @@ func Print(msg string, keysAndValues ...any)
 
 ## CLI 入口
 
+`v0.2.0` 发布前，请按[官方示例](/docs/examples)构建配套 CLI。以下安装命令获取已发布版本。
+
 使用 `go install github.com/gblgo/cli/cmd/gbl@latest` 安装独立 CLI，然后在应用 main 包目录使用 `gbl run`、`gbl test` 和 `gbl build`。`gbl init --vscode` 和 `gbl init --goland` 用于可选的 IDE 配置。详见 [CLI 与 IDE](/docs/cli)。
 
 测试 `_test.go` 注册不进入生产 profile；instrumented build/run 通过 covertool 排除生成注册并保留原 `-toolexec`。IDE 不可变缓存位于 `~/.gbl/overlays/<checkout-hash>/`，无自动 GC；必须停止本 checkout 全部 Go/IDE/debug 读者后才可手工删本 hash。prepare/prepare-test、debug 准备或 IDE launch 重建；init 恢复集成但不填缓存。注解、覆盖率与编辑器细节见[注解路由与扫描](/docs/annotations)、[CLI 与 IDE 集成](/docs/cli)。

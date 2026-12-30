@@ -6,6 +6,8 @@
 
 ## 完整示例：main 加 controller 包
 
+本页示例面向 `v0.2.0`。发布前请按[官方示例](/docs/examples)使用配套源码和 CLI。下方命令安装的是已发布版本。
+
 使用 Go **1.27+**。GoLand 和 VS Code 的 GBL 插件可以自动安装 CLI 并配置用户 PATH。手动安装时执行以下命令。
 
 ```bash

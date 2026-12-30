@@ -19,7 +19,7 @@ GBL CLI 是独立的开发工具。它扫描活动源码中的注解，生成路
 
 ### 手动安装
 
-直接执行以下命令。手动安装和 `gbl init` 都不会修改 PATH。
+`@latest` 安装已发布的 CLI。`v0.2.0` 发布前，请按[官方示例](/docs/examples)从源码构建配套 CLI。发布后，将下方命令的 `@latest` 改为 `@v0.2.0` 即可固定版本。手动安装和 `gbl init` 都不会修改 PATH。
 
 ```bash
 go install github.com/gblgo/cli/cmd/gbl@latest

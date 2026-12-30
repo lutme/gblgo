@@ -107,6 +107,8 @@ Certificate/key paths must both be present or absent; supplying only one is inva
 
 ## Multi-stage container example
 
+This Dockerfile assumes published dependencies. Once `v0.2.0` is available, replace `@latest` with `@v0.2.0` to match the application modules. Until then, build in a [local workspace](/docs/examples).
+
 For an application with main at the module root that can disable cgo, first declare a real health endpoint with `@Get("/health")`:
 
 ```dockerfile

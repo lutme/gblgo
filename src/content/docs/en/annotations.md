@@ -6,6 +6,8 @@ Route handlers support `@Operation`, `@Description`, `@Tag`, `@Param`, `@Respons
 
 ## Complete example: main and a controller package
 
+These examples target `v0.2.0`. Until publication, use the matching source and CLI from the [examples guide](/docs/examples). The commands below install published versions.
+
 Use Go **1.27+**. The GBL plugins for GoLand and VS Code can install the CLI and set up your user PATH. For manual installation, run the following commands.
 
 ```bash
