@@ -11,7 +11,7 @@ Place this above the package declaration in one active non-test file:
 package controller
 ```
 
-Every selected route in the package shares `/v1`, including routes in other files. **Only one active non-test file per package may declare `@Group`**. Duplicates fail even with equal prefixes; do not repeat it in every file.
+Every route in the package shares `/v1`, including routes in other files. **Only one active non-test file per package may declare `@Group`**. Duplicates fail even with equal prefixes; do not repeat it in every file.
 
 | Prefix | Route annotation | Final path |
 | --- | --- | --- |
@@ -24,13 +24,9 @@ Both prefix and route need a leading `/` and at least one nonempty segment. Empt
 
 ## Scanning and metadata
 
-- Without `@Scan`, the CLI scans the entire active main package and eligible same-module non-main descendants below the application directory.
-- With `@Scan`, all main files still scan; other packages contribute routes only from matching files.
-- For packages contributing routes, the CLI reads `@Group` from **all active non-test files**, even when `@Scan` does not select the prefix file.
-- Files excluded by build tags / GOOS / GOARCH contribute neither routes nor Group metadata; neither do `_test.go` files.
-- Dependencies, nested modules, other main packages, and directories omitted by Go package selection are excluded. Directory and filename rules are strictly case-sensitive; `api/` has no special status.
+The CLI scans the entry package and recursively visits its importable non-main subpackages in the same module. It reads every active non-test file in each package. Files excluded by build tags, GOOS or GOARCH contribute neither routes nor prefixes.
 
-For example, `controller/prefix.go` declares `@Group("/v1")` while `@Scan("*Handler.go")` selects only `controller/UserHandler.go`: its routes still use `/v1`. Scan cannot hide a second active prefix declaration to evade duplicate errors. See [Annotations & Scanning](/docs/annotations).
+For example, declare `@Group("/v1")` in `controller/prefix.go` and `@Get("/users")` in `controller/users.go` in the same package. The final path is `/v1/users`. See [Annotated Routes & Scanning](/docs/annotations).
 
 ## No subpackage inheritance
 

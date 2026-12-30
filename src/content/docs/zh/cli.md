@@ -289,9 +289,9 @@ CLI run / test / build 的生成文件与 manifest 使用独立的 checkout 外�
 | `run init in the application's main package` | 当前目录是库包而不是 main 包；进入应用入口目录 |
 | 安装 CLI 失败 | 检查 `go version`、模块代理和安装目录权限。应用模块只需依赖框架 |
 | `.run` 文件未显示在 git status 中 | 检查 `.run/.gitignore`；默认忽略新生成的配置，不影响 IDE 使用 |
-| 缺少生成表或路由未选中 | 普通 go run . 会因缺表启动失败；改用 CLI，并检查 main 目录、Scan 与 build tags |
-| 目录或注解大小写错误 | 使用精确名称，Windows 也不放宽 Scan 拼写 |
-| internal 包错误 | main 必须按 Go 规则可导入该包，Scan 不绕过权限 |
+| 缺少生成表或路由未发现 | 从启动器所在的 main 包运行 GBL CLI，检查子包位置、模块边界和构建标签 |
+| 注解大小写错误 | 按提示使用准确的注解名称，例如 `@Get` |
+| internal 包未参与扫描 | 检查入口包能否按 Go 规则导入该包 |
 | 终端找不到 gbl | 打开受信任的 GBL 项目，等插件完成检查。更新 PATH 后重启终端或 IDE，仍有问题时检查 `go env GOBIN GOPATH` 和 PATH |
 | IDE 仍使用旧配置 | 使用 GBL 配置，VS Code 冲突时打开生成 workspace；自定义文件不会自动覆盖 |
 | Debug 找不到 Delve | 用 Go 扩展安装，或配置 GBL_DLV 的真实绝对路径 |

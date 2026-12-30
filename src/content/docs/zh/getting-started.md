@@ -196,7 +196,7 @@ gbl test ./...
 gbl build -trimpath -ldflags="-s -w" -o app .
 ```
 
-以上是两个独立操作。构建后直接运行 `./app`；Windows 使用 `-o app.exe` 和 `./app.exe`。二进制无需源码、CLI 或 DWARF。测试覆盖率、子包扫描与 `@Scan` 见[注解路由与扫描](/docs/annotations)和[CLI 与 IDE 集成](/docs/cli)。
+以上是两个独立操作。构建后直接运行 `./app`；Windows 使用 `-o app.exe` 和 `./app.exe`。二进制无需源码、CLI 或 DWARF。测试覆盖率与子包自动扫描见[注解路由与扫描](/docs/annotations)和[CLI 与 IDE 集成](/docs/cli)。
 
 ### 可选的 IDE 配置
 
@@ -224,7 +224,7 @@ gbl init --goland
 | --- | --- |
 | `go.mod file not found` | 在应用目录先执行 `go mod init` |
 | 端口被占用 | 停止自己的旧进程，或一次性配置其它端口 |
-| 缺少生成路由表或注解接口未选中 | 是否用 GBL CLI；检查 main 包目录、`@Scan` 与 build tags |
+| 缺少生成路由表或未发现注解接口 | 从 `func main()` 所在目录运行 GBL CLI，检查子包位置、模块边界和构建标签 |
 | JSON 字段一直为零值 | 字段是否导出；请求 key 是否精确匹配默认字段绑定名或可选的 `json` 标签指定名 |
 | 启动提示缺少参数名 | 为需要名字的业务/文件参数命名，不使用 `_`；重新执行 CLI |
 | named Go file 诊断 | 使用包目标，如 `.` 或 `./...`，不要传 `main.go` |

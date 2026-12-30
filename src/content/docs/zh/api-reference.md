@@ -21,12 +21,11 @@
 | `@Patch("/items/{id}")` | PATCH |
 | `@Delete("/items/{id}")` | DELETE |
 | `@Options("/items")` | 普通 OPTIONS，不改变外层 CORS 预检 |
-| `@Scan("controller", "*Handler.go")` | main 函数注释中限制额外同模块合格子包文件；main 全包始终扫描 |
 | `@Group("/v1")` | package 声明上的包级路径前缀 |
 
-路由注解直接写在普通、非泛型包函数上；外包 handler 必须导出，main/init/方法/匿名函数不能标路由。名称与 Scan 目录/文件匹配严格区分大小写；api 目录没有特殊地位。路由路径与包前缀必须有非空段，`/` 不支持。
+从 `func main()` 所在包运行 CLI。它会自动扫描整个入口包及同一模块内可导入的非 main 子包，无需指定目录或文件名。路由注解名称区分大小写，只能写在普通、非泛型包级函数上。子包的处理函数必须导出。`main`、`init`、方法和匿名函数不能声明路由。路由路径和包前缀必须包含非空段，不支持 `/`。
 
-一个包只能在一个活动非 test 文件中声明 `@Group`，全包已选路由共享前缀，子包不继承。即使该文件未被 `@Scan` 选中，仍读取全部活动非 test 文件中的 Group 元数据。没有分组句柄、分组中间件或 `@GroupUse`。
+每个包只能在一个参与构建的非测试文件中声明 `@Group`。同包所有路由共享前缀，子包不继承。没有分组句柄、分组中间件或 `@GroupUse`。
 
 CLI 生成含 method、path、handler 和参数名的 `RegisterRoutes([]Route{...})`，源码位于 checkout 外。**`RegisterRoutes` / `Route` 仅是生成协议，不是手动 API 流程。** 使用 CLI run / test / build；普通 Go 命令不扫描注解。不存在手动动词注册流程，也没有公开 New、Reset、Static 或多引擎构造器。
 

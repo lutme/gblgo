@@ -92,7 +92,7 @@ Annotations add no separate input-model system. `{id}` and `:id` share dynamic-s
 ### Comments and case sensitivity
 
 - Use `// @Get(...)` line comments attached to the function's own doc comment. A separating blank line can detach them and prevent discovery.
-- Names are strictly case-sensitive. Wrong-case known directives such as `@GET`, `@post`, and `@scan` report source locations and correct spelling.
+- Names are strictly case-sensitive. Wrong-case known directives such as `@GET` and `@post` report source locations and correct spelling.
 - Unknown annotations belong to other tools and are ignored. `@Summary` does not generate Swagger.
 - Route paths and package prefixes must be one double-quoted string with a leading `/` and a nonempty segment. Empty values, `/`, slash-only paths, and control characters such as CR, LF and NUL are invalid. Even with a package prefix, `@Get("/")` cannot select the prefix itself.
 - Dynamic parameters occupy a complete segment and use valid nonempty Go identifiers, not `_` or keywords. Names cannot repeat within a path.
@@ -113,67 +113,25 @@ Annotations add no separate input-model system. `{id}` and `:id` share dynamic-s
 
 The CLI checks annotation syntax, placement, handler visibility and basic path format. It rejects multiple return values and variadic handlers. Before listening, `gbl.Run()` checks complete paths, dynamic parameters, route conflicts, handler types and binding. Building or running tests that never call `Run()` can miss a route conflict.
 
-## Default discovery scope
+## Automatic discovery
 
-Without `@Scan`: **the entire active main package plus eligible importable non-main descendants below the application directory in the same module**. No required api folder or Controller / Handler suffix; `api/` has no special status.
+Run the GBL CLI in the directory containing `func main()`. The CLI scans **the entire main package** and recursively discovers importable non-main subpackages under that directory in the same module. No entry annotation, directory name or filename suffix is required.
 
-| Item | Default selection |
+Routes, declarative HTTP clients, request hooks, consumers, mappers and transaction functions share this scope. A handler can live in a separate file alongside the entry point.
+
+For example, running `gbl run .` from `cmd/server` gives the following results.
+
+| File | Discovery |
 |---|---|
-| Active main-package Go / cgo files | All scanned |
-| Same-module non-main descendants below the application directory | Recursively scanned |
-| `_test.go` | No application routes; main test identifiers can avoid generated import-alias conflicts |
-| Build-tag / GOOS / GOARCH excluded files | Not scanned; Go active-file selection applies |
-| Dependencies, nested modules, other main packages | Not scanned |
-| Internal packages main cannot import | Skipped by default |
-| vendor, testdata, hidden/underscore directories | Go `./...` package selection applies; not forcibly included |
+| `cmd/server/main.go`, `cmd/server/routes.go` | Both belong to the entry package |
+| `cmd/server/orders/store.go`, `cmd/server/orders/http/list.go` | Both belong to subpackages discovered recursively |
+| `cmd/worker/main.go`, `controller/user.go` | Outside the entry directory |
+| `cmd/server/tools/main.go` | Skipped as a separate main package |
+| `cmd/server/orders/store_test.go` | Test files contribute no application registrations |
 
-The application directory is the main package directory where you invoke the CLI. If main lives in `cmd/server`, a sibling controller directory at the module root is not automatically scanned. Scope is not the whole repository; `../` cannot escape it.
+Go build tags, GOOS, GOARCH and the package rules for `./...` apply. The CLI skips dependencies, nested modules and `internal` packages the entry package cannot import. Test builds reserve main-package test identifiers to avoid generated import alias conflicts.
 
-## @Scan: limit additional package files
-
-Use at most one `@Scan` in the active main package's `func main()` documentation with at least one double-quoted rule. Rules are ORed and overlapping files scan once. **The entire main package is always scanned**. Other eligible same-module packages contribute routes only from matching files.
-
-Replace `main.go` above; the correctly cased controller directory must exist:
-
-```go
-package main
-
-import "github.com/gblgo/gbl"
-
-// @Scan("controller", "*Handler.go")
-func main() {
-    gbl.Run()
-}
-
-// @Get("/health")
-func health() string { return "ok" }
-```
-
-### Rule table
-
-| Rule | Selection |
-|---|---|
-| `"controller"` | Active Go files in controller and all descendants |
-| `"hello.go"` | Exactly named hello.go files at any depth |
-| `"*Handler.go"` | Files ending in Handler.go at any depth |
-| `"api_*.go"` | Go files starting with api_ at any depth |
-| `"api/*.go"` | Direct Go files inside api, not deeper directories |
-| `"api/**/*.go"` | Go files in api and at any descendant depth |
-| `"internal/**/*Controller.go"` | Matching files in internal and descendants |
-| `"module/*/Bill*.go"` | Bill-prefixed files one directory level below module |
-| `"*.go"` or `"."` | All otherwise eligible extra package files, not just main's directory |
-
-`*` matches zero or more characters within a segment. `**` must occupy an entire directory segment and matches zero or more directory levels. This is not full shell glob syntax: `?` and `[abc]` have no special wildcard meaning.
-
-### Cross-platform and failure rules
-
-- Paths are relative to main. Use `/` even on Windows, not backslashes, drive letters, absolute paths, empty values, or `..` segments.
-- One leading `./` and a trailing `/` are supported. Directory and filename matching is **strictly case-sensitive even on Windows**.
-- Fixed directory prefixes must exist with exact spelling; `Controller` cannot replace `controller`.
-- Filename/wildcard patterns may match zero files, unlike missing fixed directories.
-- Rules do not override Go active-file, module, package-selection, or internal import restrictions.
-- Inaccessible internal packages are skipped by default; explicitly selecting an annotated handler there is an error.
-- Route annotations are validated only in selected files. Package `@Group` metadata has a separate all-active-file rule.
+Legacy directory and filename filters no longer apply. Review previously excluded declarations before upgrading, especially routes and consumers. Give independent services separate entry directories.
 
 ## @Group: package path prefixes
 
@@ -184,7 +142,7 @@ Place the annotation above the package declaration:
 package controller
 ```
 
-Declare `@Group` in **only one active non-test file per package**. Every selected route in that package shares the prefix; subpackages do not inherit it. Duplicate declarations fail even with equal values. When `@Scan` excludes the prefix file, the CLI still reads Group metadata from all active non-test files in the package; build-excluded files contribute none.
+Declare `@Group` in **only one active non-test file per package**. The prefix applies to every route in the package. Subpackages do not inherit it. Duplicate declarations fail even with identical prefixes.
 
 It is only a path prefix: no group handle, group middleware, or `@GroupUse`. Inject global policies in main through `gbl.Use` and `gbl.RegisterPanicProcessor`. See [Route Groups](/docs/groups) for complete examples.
 

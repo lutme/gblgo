@@ -21,12 +21,11 @@ Use `@Async` on a custom task submitter and `@Worker` on a long-lived worker loo
 | `@Patch("/items/{id}")` | PATCH |
 | `@Delete("/items/{id}")` | DELETE |
 | `@Options("/items")` | Ordinary OPTIONS, not outer CORS preflight |
-| `@Scan("controller", "*Handler.go")` | Main-function comment selecting additional eligible same-module package files; the entire main package always scans |
 | `@Group("/v1")` | Package path prefix above the package declaration |
 
-Route annotations belong directly to ordinary non-generic package functions. Handlers outside main must be exported; main/init/methods/anonymous functions cannot be route declarations. Directive names and Scan directory/filename matching are strictly case-sensitive; api has no special status. Route paths and package prefixes need a nonempty segment; `/` is unsupported.
+Run the CLI from the package containing `func main()`. It automatically scans the entry package and its importable non-main subpackages in the same module. No naming convention is required. Route annotations are case-sensitive and belong on ordinary non-generic package functions. Export handlers outside main. The CLI rejects routes on `main`, `init`, methods and anonymous functions. Paths and prefixes require a nonempty segment, so `/` is unsupported.
 
-Only one active non-test file per package may declare `@Group`. All selected package routes share it; subpackages do not inherit it. Group metadata is read from all active non-test files even if `@Scan` excludes its declaration file. There is no group handle, group middleware, or `@GroupUse`.
+Only one active non-test file per package may declare `@Group`. All routes in that package share its prefix. Subpackages do not inherit it. There is no group handle, group middleware or `@GroupUse`.
 
 The CLI generates `RegisterRoutes([]Route{...})` containing method, path, handler, and parameter names outside the checkout. **`RegisterRoutes` / `Route` are only a generated protocol, not a manual API workflow.** Use CLI run / test / build; plain Go commands do not scan annotations. There is no manual verb-registration workflow or public New, Reset, Static, or multi-engine constructor.
 

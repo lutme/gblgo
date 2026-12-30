@@ -289,9 +289,9 @@ The next `prepare` / `prepare-test`, debug preparation (including IDE pre-launch
 | `run init in the application's main package` | The current directory is a library package; enter the application entry directory |
 | CLI installation fails | Check `go version`, module proxy access and permissions on the installation directory |
 | .run files absent from git status | Check .run/.gitignore; generated configurations are ignored by default without affecting IDE use |
-| Missing generated table or unselected route | Plain go run . fails without the table; use CLI and check main directory, Scan, and build tags |
-| Directory/annotation case error | Exact spelling, even on Windows |
-| Internal-package error | Main must be allowed to import it under Go rules; Scan cannot bypass this |
+| Missing generated table or route | Run the GBL CLI from the entry package. Check the subpackage location, module boundary and build tags |
+| Incorrect annotation case | Use the spelling in the diagnostic, such as `@Get` |
+| Internal package skipped | Check whether Go allows the entry package to import it |
 | Terminal cannot find gbl | Open a trusted GBL project and wait for the automatic check. Restart the terminal or IDE after a PATH update. If needed, check `go env GOBIN GOPATH` and PATH |
 | IDE uses old configuration | Select GBL; open the generated VS Code workspace on conflict; custom files are not automatically replaced |
 | Delve missing | Install through the extension or set GBL_DLV to its real absolute path |

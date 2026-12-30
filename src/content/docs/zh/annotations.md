@@ -92,7 +92,7 @@ func ping() string { return "pong" }
 ### 注释与大小写
 
 - 使用 `// @Get(...)` 行注释，使它属于函数自己的 doc comment；分隔空行可能使注释脱离声明，不被识别。
-- 名字严格区分大小写：`@GET`、`@post`、`@scan` 等已知指令的错误大小写会报告源码位置与正确拼写。
+- 名字严格区分大小写：`@GET`、`@post` 等已知指令的错误大小写会报告源码位置与正确拼写。
 - 未知注解属于其他工具，会被忽略；`@Summary` 不会生成 Swagger。
 - 路由路径和包前缀必须是单个双引号字符串，有前导 `/` 和非空段；空值、`/`、仅斜线及 CR、LF、NUL 等控制字符不合法。即使有包前缀，也不能用 `@Get("/")` 表示前缀本身。
 - 动态参数必须占完整段，使用合法非空 Go 标识符，不是 `_` 或关键字；同一路径不能重复参数名。
@@ -113,67 +113,25 @@ func ping() string { return "pong" }
 
 CLI 检查注解格式、声明位置、函数可见性和路径基本格式，并拒绝多返回值或可变参数的处理器。`gbl.Run()` 在监听端口前校验完整路径、动态参数、路由冲突、处理器类型及参数绑定。只构建程序或运行未调用 `Run()` 的测试，都可能无法发现路由冲突。
 
-## 默认扫描范围
+## 自动扫描范围
 
-没有 `@Scan` 时扫描：**整个活动 main 包 + 应用目录下同模块中合格、可导入的非 main 子包及其后代**。不要求 api 目录，也不要求 Controller / Handler 文件后缀；`api/` 没有特殊地位。
+从 `func main()` 所在目录运行 GBL CLI。CLI 会扫描**启动器所在的整个 main 包**，再递归扫描该目录下同一模块内、入口包可以导入的非 main 子包。无需给启动函数添加注解，也无需约定目录名或文件名后缀。
 
-| 项目 | 默认选择 |
+路由、声明式 HTTP 客户端、请求钩子、消费者、Mapper 和事务函数共用这一范围。即使路由与 `func main()` 分属两个文件，CLI 也能发现它们。
+
+例如，从 `cmd/server` 运行 `gbl run .` 时，以下文件的处理方式不同。
+
+| 文件 | 处理方式 |
 |---|---|
-| main 包活动 Go / cgo 文件 | 全部扫描 |
-| 同模块、应用目录内的非 main 子包 | 递归扫描 |
-| `_test.go` | 不声明应用路由；main 测试标识符可用于避免生成 import 别名冲突 |
-| build tags / GOOS / GOARCH 排除的文件 | 不扫描，遵循 Go 活动文件选择 |
-| 依赖、嵌套模块、其他 main 包 | 不扫描 |
-| main 无权导入的 internal 包 | 默认跳过 |
-| vendor、testdata、隐藏/下划线目录等 | 遵循 Go 的 `./...` 包选择，不强行纳入 |
+| `cmd/server/main.go`、`cmd/server/routes.go` | 同属入口包，全部扫描 |
+| `cmd/server/orders/store.go`、`cmd/server/orders/http/list.go` | 递归扫描子包，文件名不限 |
+| `cmd/worker/main.go`、`controller/user.go` | 位于入口目录以外，跳过 |
+| `cmd/server/tools/main.go` | 独立的 main 包，跳过 |
+| `cmd/server/orders/store_test.go` | 测试文件不参与应用注册 |
 
-“应用目录”是执行 CLI 的 main 包目录。若入口在 `cmd/server`，模块根目录的兄弟 `controller` 不会自动扫描；范围不是整个仓库，不能用 `../` 逃出应用目录。
+CLI 遵循 Go 的构建标签、GOOS、GOARCH 和 `./...` 包选择规则。依赖、嵌套模块和入口包无权导入的 `internal` 包不参与发现。测试构建会保留 main 包中的测试标识符，避免生成的导入别名冲突。
 
-## @Scan：限制额外子包文件
-
-最多一条 `@Scan`，放在活动 main 包的 `func main()` 文档注释中，至少一个双引号规则。规则之间是“或”，重叠文件只扫一次。**main 全包始终扫描，不受规则排除**；其他同模块合格子包只从匹配文件贡献路由。
-
-替换前面 `main.go`；要求已有正确大小写的 controller 目录：
-
-```go
-package main
-
-import "github.com/gblgo/gbl"
-
-// @Scan("controller", "*Handler.go")
-func main() {
-    gbl.Run()
-}
-
-// @Get("/health")
-func health() string { return "ok" }
-```
-
-### 规则表
-
-| 规则 | 选择范围 |
-|---|---|
-| `"controller"` | controller 目录及所有后代的活动 Go 文件 |
-| `"hello.go"` | 任意深度中精确命名的 hello.go |
-| `"*Handler.go"` | 任意深度、以 Handler.go 结尾的文件 |
-| `"api_*.go"` | 任意深度、api_ 开头的 Go 文件 |
-| `"api/*.go"` | api 直接子文件，不含更深目录 |
-| `"api/**/*.go"` | api 本层及任意深度的 Go 文件 |
-| `"internal/**/*Controller.go"` | internal 本层及后代中匹配文件 |
-| `"module/*/Bill*.go"` | module 下恰好一级目录里的 Bill 开头文件 |
-| `"*.go"` 或 `"."` | 所有额外合格子包 Go 文件，不是仅 main 本层 |
-
-`*` 匹配一个路径段内的零或多个字符；`**` 必须独占一个目录段，匹配零或多级目录。不是完整 shell glob：`?`、`[abc]` 没有特殊通配语义。
-
-### 跨平台与失败规则
-
-- 路径相对 main 包目录，Windows 也使用 `/`；不要使用反斜杠、盘符、绝对路径、空值或 `..` 段。
-- 支持一个前导 `./` 和末尾 `/`；目录与文件匹配**在 Windows 也严格区分大小写**。
-- 固定目录前缀必须存在且拼写准确；`Controller` 不能代替 `controller`。
-- 文件名/通配模式可以匹配零文件，这不等于缺失固定目录错误。
-- 规则不覆盖 Go 活动文件、模块、包选择和 internal 可导入性限制。
-- 默认跳过不可导入 internal；显式选中其中的注解 handler 会报错。
-- 路由注解只在选中文件中校验；包级 `@Group` 元数据另有全活动文件规则。
+旧版的目录和文件名过滤注释已失效。升级时请检查之前被排除的声明，尤其是路由和消费者。多个服务可以各自使用独立的入口目录。
 
 ## @Group：包级路径前缀
 
@@ -184,7 +142,7 @@ func health() string { return "ok" }
 package controller
 ```
 
-**一个包仅在一个活动非 test 文件中声明 `@Group`**。包内全部已选路由共享前缀，子包不继承；重复声明即使相同也报错。`@Scan` 未选中声明前缀的文件时，CLI 仍从该包全部活动非 test 文件读取 Group 元数据；build 排除文件不贡献元数据。
+每个包只能在一个参与构建的非测试文件中声明 `@Group`。前缀作用于同包所有路由，子包不继承。重复声明即使前缀相同也会报错。
 
 它只是路径前缀，没有分组句柄、分组中间件或 `@GroupUse`。全局策略在 main 中通过 `gbl.Use` 和 `gbl.RegisterPanicProcessor` 代码注入。完整例子见 [路由分组](/docs/groups)。
 

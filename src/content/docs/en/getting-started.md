@@ -196,7 +196,7 @@ gbl test ./...
 gbl build -trimpath -ldflags="-s -w" -o app .
 ```
 
-These are independent operations. Run `./app` after building; Windows uses `-o app.exe` and `./app.exe`. The binary needs no source, CLI, or DWARF. See [Annotated Routes & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli) for coverage, subpackage discovery, and `@Scan`.
+These are independent operations. Run `./app` after building; Windows uses `-o app.exe` and `./app.exe`. The binary needs no source, CLI, or DWARF. See [Annotated Routes & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli) for coverage and automatic subpackage discovery.
 
 ### Optional editor setup
 
@@ -224,7 +224,7 @@ Plain `gbl init` prints usage. Rerun the application after route changes.
 | --- | --- |
 | `go.mod file not found` | Run `go mod init` in the application directory |
 | Port already in use | Stop your old process or set another port once |
-| Missing generated table or unselected route | Use GBL CLI; check the main package directory, `@Scan`, and build tags |
+| Missing generated table or route | Run the GBL CLI from the directory containing `func main()`. Check subpackage locations, module boundaries and build tags |
 | JSON fields stay zero | Export fields; request keys must exactly match default field binding names or names specified by optional `json` tags |
 | Startup reports missing argument names | Name required business/file arguments instead of `_`, then rerun the CLI |
 | Named Go file diagnostic | Use a package target such as `.` or `./...`, not `main.go` |

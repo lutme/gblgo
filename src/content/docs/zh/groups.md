@@ -11,7 +11,7 @@
 package controller
 ```
 
-同包所有已选路由共享 `/v1`，包括其他文件中的路由。**每个包仅允许一个活动非 test 文件声明 `@Group`**；重复声明即使前缀相同也报错。无需在每个文件重复标注。
+同包所有路由共享 `/v1`，包括其他文件中的路由。**每个包仅允许一个活动非 test 文件声明 `@Group`**；重复声明即使前缀相同也报错。无需在每个文件重复标注。
 
 | 前缀 | 路由注解 | 最终路径 |
 | --- | --- | --- |
@@ -24,13 +24,9 @@ package controller
 
 ## 扫描与元数据
 
-- 无 `@Scan` 时，CLI 扫描整个活动 main 包，以及应用目录下同模块合格的非 main 子包。
-- 有 `@Scan` 时，main 全包仍扫描；其他包只有匹配文件贡献路由。
-- 对贡献路由的包，CLI 从**全部活动非 test 文件**读取 `@Group`，即使声明前缀的文件未被 `@Scan` 选中。
-- build tags / GOOS / GOARCH 排除的文件不贡献路由或 Group 元数据，`_test.go` 也不贡献。
-- 依赖、嵌套模块、其他 main 包以及 Go 包选择排除的目录不纳入；目录和文件规则严格区分大小写，`api/` 没有特殊地位。
+CLI 从启动器所在的 main 包开始，递归扫描同一模块内可导入的非 main 子包。它会读取每个包中所有参与构建的非测试文件。构建标签、GOOS 和 GOARCH 排除的文件不提供路由或前缀。
 
-例如 `controller/prefix.go` 声明 `@Group("/v1")`，而 `@Scan("*Handler.go")` 只选中 `controller/UserHandler.go`：其路由仍使用 `/v1`。不能靠 Scan 排除另一个活动前缀声明来避开重复错误。详细选择规则见[注解路由与扫描](/docs/annotations)。
+例如，在 `controller/prefix.go` 声明 `@Group("/v1")`，在同包的 `controller/users.go` 声明 `@Get("/users")`，最终路径为 `/v1/users`。详见[注解路由与扫描](/docs/annotations)。
 
 ## 子包不继承
 
