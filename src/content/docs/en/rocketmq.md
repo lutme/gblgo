@@ -107,6 +107,12 @@ The adapter gives one endpoint list to the SDK for each role. The SDK reconnects
 
 Run `gbl run . --gbl.profiles.active=cluster` in both services of the [order and stock example](https://github.com/gblgo/examples/tree/main/microservices/rocketmq). Stop one proxy, submit a new order and verify that `/stock` eventually shows one deduction for it.
 
+### Verify Broker failover
+
+Use [RocketMQ Controller mode](https://rocketmq.apache.org/docs/deploymentOperations/03autofailover/) to manage the Broker role. GBL receives only Proxy addresses. In the [order and stock example](https://github.com/gblgo/examples/tree/main/microservices/rocketmq), RocketMQ 5.5.1 ran with two Proxies and three in-sync Brokers in one group. The NameServer hosted one Controller. It stayed online throughout.
+
+With the consumer stopped, the producer received confirmation for order 88. After stopping the active Broker, `getSyncStateSet` showed a new master and a higher epoch. The restarted consumer processed 88 using the original ledger. Publishing 89 twice left three unique orders across four publications and stock at 997. Check `Stock event processed` for `applied=false` on a duplicate. The local ledger covers one consumer instance.
+
 ## Configuration reference
 
 All keys are relative to `gbl.cloud.rocketmq`. Declare at least one outbound topic or one consumer.

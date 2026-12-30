@@ -107,6 +107,12 @@ gbl:
 
 在[订单和库存示例](https://github.com/gblgo/examples/tree/main/microservices/rocketmq)两个目录分别执行 `gbl run . --gbl.profiles.active=cluster`。停掉一个 Proxy 后，发送另一个订单，确认 `/stock` 最终只扣减一次。
 
+### 验证 Broker 切主
+
+由 [RocketMQ Controller](https://rocketmq.apache.org/docs/deploymentOperations/03autofailover/) 管理 Broker 角色，GBL 只配置 Proxy 地址。[订单与库存示例](https://github.com/gblgo/examples/tree/main/microservices/rocketmq)实测使用 RocketMQ 5.5.1、两个 Proxy 和同组的三个同步 Broker。单个 Controller 与 NameServer 同进程，验收期间保持在线。
+
+暂停消费者，确认订单 88 发布成功后停止主 Broker。用 `getSyncStateSet` 核对新主地址和递增的任期。消费者复用原库存文件启动后处理了 88。订单 89 再发布两次，最终共发布四次、三个唯一订单、库存 997。重复消息的 `Stock event processed` 日志显示 `applied=false`。本地账本只覆盖单实例消费者。
+
 ## 配置参考
 
 以下键位于 `gbl.cloud.rocketmq` 下。启动时至少声明一个发送主题或一个消费者。
