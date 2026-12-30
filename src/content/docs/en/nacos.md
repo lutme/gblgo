@@ -92,8 +92,8 @@ gbl:
     nacos:
       server-addrs:
         - 127.0.0.1:8848
-        - 127.0.0.1:8849
-        - 127.0.0.1:8850
+        - 127.0.0.1:8858
+        - 127.0.0.1:8868
       discovery:
         enabled: true
         register: false
@@ -103,9 +103,15 @@ gbl:
         data-id: inventory-service.yaml
 ```
 
-Supply HTTP addresses from one cluster. Allow the gRPC port of each server, e.g. 9849 for 8849. The Nacos SDK handles selection and reconnection. `discovery.cluster` names the application instance group. This example discovers services only. To advertise an instance, set `gbl.application.name` and enable `discovery.register`.
+Supply HTTP addresses from one cluster. Allow the gRPC port of each server, e.g. 9858 for 8858. The Nacos SDK handles selection and reconnection. `discovery.cluster` names the application instance group. This example discovers services only. To advertise an instance, set `gbl.application.name` and enable `discovery.register`.
 
 In each of the three Go services in the [official example](https://github.com/gblgo/examples/tree/main/microservices/alibaba), run `gbl run . --gbl.profiles.active=cluster`. Publish `remote.yaml` as `inventory-service.yaml` in `GBL_DEMO` before starting inventory. With one endpoint offline, verify the order-to-user call and publish a new stock value. Check `/stock` for the update.
+
+### Verify a Nacos leader change
+
+Reserve distinct ports on each host. Nacos 3.2.4 uses HTTP, client gRPC (HTTP + 1000), peer gRPC (HTTP + 1001) and JRaft (HTTP − 1000). For example, adjacent HTTP ports 8848 and 8849 would both require 9849. The [three-service example](https://github.com/gblgo/examples/tree/main/microservices/alibaba) uses 8848, 8858 and 8868. See the [Nacos deployment guide](https://nacos.io/en/docs/latest/manual/admin/deployment/deployment-cluster/).
+
+In a local three-process cluster, stopping the `nacos_config` leader moved the group from term 1 to term 2. The stock service applied 42 → 73 during the outage and 88 after the node rejoined. The order service discovered a new user-service address on port 9803 without a restart.
 
 ## Configuration reference
 

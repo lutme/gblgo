@@ -92,8 +92,8 @@ gbl:
     nacos:
       server-addrs:
         - 127.0.0.1:8848
-        - 127.0.0.1:8849
-        - 127.0.0.1:8850
+        - 127.0.0.1:8858
+        - 127.0.0.1:8868
       discovery:
         enabled: true
         register: false
@@ -103,9 +103,15 @@ gbl:
         data-id: inventory-service.yaml
 ```
 
-填写同一集群的 HTTP 地址。每个节点的 gRPC 端口为 HTTP 端口加 1000，例如 8849 对应 9849。节点选择和重连由 Nacos SDK 管理。`discovery.cluster` 表示业务实例所属集群。上例只发现服务，发布实例时还要配置 `gbl.application.name` 并启用 `discovery.register`。
+填写同一集群的 HTTP 地址。每个节点的 gRPC 端口为 HTTP 端口加 1000，例如 8858 对应 9858。节点选择和重连由 Nacos SDK 管理。`discovery.cluster` 表示业务实例所属集群。上例只发现服务，发布实例时还要配置 `gbl.application.name` 并启用 `discovery.register`。
 
 在[官方示例](https://github.com/gblgo/examples/tree/main/microservices/alibaba)的三个 Go 服务目录分别运行 `gbl run . --gbl.profiles.active=cluster`。先将 `remote.yaml` 发布到 `GBL_DEMO` 下的 `inventory-service.yaml`。停掉一个入口后，检查订单服务仍能调用用户服务，并再次发布库存配置，确认 `/stock` 出现新值。
+
+### 验证 Nacos 选主
+
+同机多节点要错开 HTTP、客户端 gRPC（HTTP + 1000）、节点间 gRPC（HTTP + 1001）和 JRaft（HTTP − 1000）端口。连续的 8848 和 8849 会同时占用 9849。[三服务示例](https://github.com/gblgo/examples/tree/main/microservices/alibaba)改用 8848、8858、8868。参见 [Nacos 部署最佳实践](https://nacos.io/docs/v3.2/manual/admin/deployment/deployment-best-practices/)。
+
+本机三个 Nacos 3.2.4 进程实测，停掉 `nacos_config` 组主节点后，任期从 1 变为 2。库存配置从 42 刷新至 73，节点重新加入后再刷新至 88。用户服务换到 9803 端口，订单服务无需重启就发现了新地址。
 
 ## 配置参考
 
