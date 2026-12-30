@@ -158,13 +158,17 @@ Optional modules have separate guides for [Zap](/docs/zap), [JWT and Casbin](/do
 
 ## Moving from a workspace to versioned modules
 
-| Local validation | Tested version |
+| Local validation | Version |
 | --- | --- |
-| GBL, Boot, Cloud, Client, four Alibaba adapters and four Contrib modules | `v0.1.0-rc.1` |
-| CLI | `v0.1.1-rc.1` |
+| GBL, Boot, Cloud, Client, four Alibaba adapters and eleven Contrib modules | `v0.2.0` |
+| CLI | `v0.2.0` |
 | MySQL AT | MySQL 8.0.46, Seata Server 2.6.0, Seata Go SDK v2.2.0 |
 
-The Go versions are local candidates pending publication. The first isolated build covered the original six examples with the workspace disabled and a fresh cache. The five additional modules use the shared workspace for local builds. SQLite tests covered mappers, SQL and local transactions. PostgreSQL 17.7 checks covered independent reporting, rotation across two streaming standbys, lag, reader fallback, promotion and reconnection. The two-service test covered tracing, rate limits, circuit breaking and metrics. MySQL AT was tested separately.
+`v0.2.0` is the [planned release](https://github.com/gblgo/examples/tree/main/microservices#planned-module-tags). The module tags are still pending. All 11 examples pin their GBL dependencies to this version. Until publication, use matching sources and follow the [workspace instructions](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts).
+
+All 31 modules passed isolated builds and `go mod verify` with `GOWORK=off` and no local replacements. The builds used a local file proxy for the candidate modules. Installation from the public Go proxy remains a separate release check.
+
+Earlier SQLite tests covered mappers, SQL and local transactions. PostgreSQL 17.7 checks covered independent reporting, rotation across two streaming standbys, lag, reader fallback, promotion and reconnection. The two-service test covered tracing, rate limits, circuit breaking and metrics. MySQL AT was tested separately.
 
 1. During development, use matching sources and check that `go env GOWORK` points to the shared `go.work` file. A standalone Web project needs only the core.
 2. Once the versions are published, pin the CLI and the modules your application imports. Remove sibling-directory replacements, disable the workspace and run `go mod tidy` and `go mod verify`. Review and commit the application's `go.mod` and `go.sum`.

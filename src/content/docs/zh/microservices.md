@@ -158,13 +158,17 @@ func reserve(order Order) error {
 
 ## 从工作区切换到独立模块
 
-| 本地验收对象 | 实测版本 |
+| 本地验收对象 | 版本 |
 | --- | --- |
-| GBL、Boot、Cloud、Client、4 个 Alibaba 适配器和 4 个 Contrib 模块 | `v0.1.0-rc.1` |
-| CLI | `v0.1.1-rc.1` |
+| GBL、Boot、Cloud、Client、4 个 Alibaba 适配器和 11 个 Contrib 模块 | `v0.2.0` |
+| CLI | `v0.2.0` |
 | MySQL AT | MySQL 8.0.46、Seata Server 2.6.0、Seata Go SDK v2.2.0 |
 
-表中 Go 模块版本来自本地候选包，尚未发布。首轮关闭工作区并使用独立缓存的构建覆盖了原有 6 个示例模块。新增 5 个模块使用共享工作区构建。数据库示例通过 SQLite 验证 Mapper、SQL 和本地事务，另用 PostgreSQL 17.7 验证独立报表库、双备轮询、回放延迟、备库离线回主、主库提升和应用重连。双服务示例验证链路、限流、熔断和指标。MySQL AT 是单独的实机联调。
+`v0.2.0` 是[计划发布的版本](https://github.com/gblgo/examples/tree/main/microservices#planned-module-tags)，目前尚未发布。11 个示例引用的 GBL 模块均已统一到该版本。发布前请按[官方示例的工作区说明](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts)使用配套源码。
+
+31 个模块均已通过独立构建和 `go mod verify`，使用 `GOWORK=off`、隔离缓存和本机文件模块源，没有本地 `replace`。发布后仍需从公开模块源验证安装。
+
+此前的数据库示例通过 SQLite 验证 Mapper、SQL 和本地事务，另用 PostgreSQL 17.7 验证独立报表库、双备轮询、回放延迟、备库离线回主、主库提升和应用重连。双服务示例验证链路、限流、熔断和指标。MySQL AT 是单独的实机联调。
 
 1. 开发时使用配套源码和工作区根目录的 `go.work`。运行 `go env GOWORK` 确认选中了该文件。普通 Web 项目只引入核心即可。
 2. 版本发布后，在独立应用中固定需要的模块和 CLI 版本。先移除应用中指向同级源码的 `replace`，再关闭工作区并执行 `go mod tidy` 和 `go mod verify`。检查并提交应用的 `go.mod`、`go.sum`。

@@ -4,7 +4,7 @@ The [examples repository](https://github.com/gblgo/examples/tree/main/microservi
 
 ## Run your first service
 
-1. Use Go 1.27 or later. The examples currently depend on local candidate modules. Place matching checkouts of `gbl`, `cloud`, `cloud-alibaba`, `contrib`, `cli` and `examples` under one parent directory.
+1. Use Go 1.27 or later. All 11 examples target `v0.2.0`. Until the modules are published, place matching checkouts of `gbl`, `cloud`, `cloud-alibaba`, `contrib`, `cli` and `examples` under one parent directory.
 2. From that directory, follow the [workspace instructions](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts) to configure `go.work` and build the local CLI. Keep the `github.com/gblgo/...` module paths when using a fork.
 3. In the same PowerShell session, run the following commands. Check that `GOWORK` points to the shared file and `gbl` resolves to the binary you just built.
 
@@ -40,7 +40,7 @@ Open the [order endpoint](http://127.0.0.1:9821/orders/42) from another terminal
 
 ## Troubleshooting
 
-- **Candidate module unavailable**. Run `go env GOWORK` in the application directory. If it prints `off` or an empty line, check the workspace, local version replacements and the example module entry.
+- **Cannot resolve a `v0.2.0` module**. Run `go env GOWORK` in the application directory. If it prints `off` or an empty line, check the workspace, local version replacements and the example module entry.
 - **Routes missing**. Run `gbl run .` in the service directory containing `main.go` so the CLI scans annotations and generates proxies. Launch each service separately.
 - **Unexpected port or configuration**. Check for `application.yaml` in the process working directory, then inspect environment variables such as `GBL_PROFILES_ACTIVE` and `GBL_SERVER_PORT`. Use distinct ports for each process.
 
