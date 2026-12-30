@@ -124,6 +124,12 @@ gbl:
       read-from-replicas: true
 ```
 
+### Verify Redis Cluster promotion
+
+Use `CLUSTER KEYSLOT gbl:demo:users:42` and `CLUSTER NODES` to locate the primary and replica for the [example key](https://github.com/gblgo/examples/tree/main/microservices/redis). Write the key and confirm replication before stopping the owner in a disposable [Redis Cluster](https://redis.io/docs/latest/operate/oss_and_stack/management/scaling/).
+
+In a six-process run with the community Windows MSYS2 build of Redis 8.12.2, slot 6145 moved from port 7001 to its replica at 7003. The application stayed up. A primary read returned `user-42`, deletion returned `1` and a subsequent primary read returned 404. Refilling succeeded and the original owner rejoined as a replica. Addresses and election time vary. Check replication before failover because recent writes can be lost.
+
 ## Replica reads and consistency
 
 By default `read-from-replicas` is off and all commands use the primary. Enabling it sends ordinary reads to replicas when available. Writes and deletions always use the primary. Sentinel and Cluster let go-redis discover replicas and use the primary if none are available. Fixed deployments require `replica-addrs` when the option is enabled.
