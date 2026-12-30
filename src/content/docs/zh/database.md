@@ -1,6 +1,6 @@
 # 数据库、Mapper 与事务
 
-只需要增删改查时，声明 `var users orm.BaseMapper[User, int64]`，直接调用 `users.GetById(id)`。要加自定义 SQL，把变量类型换成下方的 `UserMapper`。数据库连接由 Boot 在启动时初始化，GORM 和 Mapper 复用同一个连接池，停机时统一释放。
+只需要增删改查时，声明 `var users orm.BaseMapper[User, int64]`，直接调用 `users.GetById(id)`。要加自定义 SQL，把变量类型换成下方的 `UserMapper`。Boot 在启动时创建连接池，GORM 和 Mapper 按数据源及读写策略共用这些连接池，停机时统一释放。
 
 ## 接入 GORM
 
@@ -71,15 +71,114 @@ func main() { gbl.Run() }
 - SQL 通过同名参数绑定值。用 `@Select` 查询，写入用 `@Insert`、`@Update`、`@Delete`。写入可返回影响行数，零行本身不算 SQL 错误。
 - 自定义方法声明 `error` 时，调用方决定如何处理。省略 `error` 时，执行失败会触发 panic。
 
+## 命名数据源和只读副本
+
+Boot 统一管理 `database/sql` 连接池。[health](https://github.com/alexliesenfeld/health) 在就绪检查时探测主库，每 10 秒检查副本。`database.ReadDB()` 使用 [dbresolver/v2](https://pkg.go.dev/github.com/bxcodec/dbresolver/v2) 的轮询策略选择健康副本。全部副本离线时，新读取回到主库。GBL 记录状态变化，日志省略连接串，失败的 SQL 不会自动重放。
+
+顶层 `driver` 和 `dsn` 定义默认数据源 `default`。只配置这两项时仍然使用单个连接池。添加 `replicas` 即可让普通读取轮询健康副本。`sources` 下的每个名称表示一个独立数据库，必须指定自己的 `dsn`，可指定 `driver` 和 `replicas`。
+
+```yaml
+gbl:
+  datasource:
+    enabled: true
+    driver: mysql
+    dsn: "${MYSQL_PRIMARY_DSN}"
+    replicas:
+      - "${MYSQL_REPLICA_1_DSN}"
+      - "${MYSQL_REPLICA_2_DSN}"
+    max-open-conns: 8
+    max-idle-conns: 2
+    sources:
+      reporting:
+        dsn: "${REPORTING_DSN}"
+  orm:
+    gorm:
+      enabled: true
+```
+
+提前在数据库服务器上配置复制，并给副本连接使用只读账号。`${...}` 引用完整的环境变量值。每个数据源单独维护读写池，未指定驱动时继承默认驱动。连接限制按池计算。所有主库必须通过启动和就绪检查。副本在启动时也会接受检查。
+
+`database.DB()` 返回当前数据源的主库，`database.ReadDB()` 按策略选择读连接。每次操作重新获取连接池，交给 Boot 关闭。`database.WithSource("reporting", fn)` 仅在回调的同步调用链内切换数据源，退出时恢复。`database.WithPrimary(fn)` 强制读主。原生 SQL 事务使用 `BeginTx` 返回的 `*sql.Tx` 执行全部语句，直接调用连接池无法加入已有 GORM 事务。
+
+## PostgreSQL 多数据源与主从读写分离
+
+[PostgreSQL 示例](https://github.com/gblgo/examples/tree/main/microservices/database/postgres)用同一个 Mapper 查询业务库 `gbl_main` 和独立报表库 `gbl_reports`。业务库写入用户 42，报表库预置用户 9001、9002。复制追平后，`/count` 和 `/sql/count` 都返回 `1`，`/reporting/count` 返回 `2`。
+
+| 配置 | 连接串 | 普通读取 |
+| --- | --- | --- |
+| `postgres-multi` | `PG_PRIMARY_DSN`、`PG_REPORTING_DSN` | 默认读业务主库，在 `WithSource("reporting", …)` 中读报表库 |
+| `postgres-cluster` | 再加 `PG_REPLICA_1_DSN`、`PG_REPLICA_2_DSN` | 业务查询轮询两个健康备库，报表库仍然独立 |
+
+先按示例准备数据库、表和只读账号。集群模式需提前配置 [PostgreSQL 流复制](https://www.postgresql.org/docs/17/warm-standby.html#STREAMING-REPLICATION)。使用 `_ "github.com/gblgo/contrib/orm/gorm/postgres"` 和以下配置。只需多数据源时，去掉整个 `replicas` 段。
+
+```yaml
+gbl:
+  datasource:
+    enabled: true
+    driver: pgx
+    dsn: "${PG_PRIMARY_DSN}"
+    replicas:
+      - "${PG_REPLICA_1_DSN}"
+      - "${PG_REPLICA_2_DSN}"
+    sources:
+      reporting:
+        dsn: "${PG_REPORTING_DSN}"
+  orm:
+    gorm:
+      enabled: true
+```
+
+用环境变量传入完整 pgx 连接串。示例中主库和报表库使用 `target_session_attrs=primary`，备库用 `target_session_attrs=standby`。密码可通过私有 `PGPASSFILE` 提供。进入 `examples/microservices/database`，按场景选择一条命令启动。
+
+```sh
+gbl run -tags=postgres_demo . --gbl.profiles.active=postgres-multi
+gbl run -tags=postgres_demo . --gbl.profiles.active=postgres-cluster
+```
+
+`postgres_demo` 会开放 `GET /postgres/route/{target}`，仅在隔离环境启用。`source` 是当前 GBL 数据源，`database`、`node`、`port` 和 `standby` 由执行查询的 PostgreSQL 返回。未配置 `cluster_name` 时节点名可为空。
+
+| target | 路由依据 | 示例集群中的结果 |
+| --- | --- | --- |
+| `mapper`、`sql` | `@Select`、`database.ReadDB()` | 连续访问同一路径，在 15433 和 15434 间轮询，`standby=true` |
+| `primary`、`transaction` | `WithPrimary`、`@Transactional` | 业务主库 15432 |
+| `reporting` | `WithSource` | 报表库 15435 |
+
+**写后立即读取**　PostgreSQL 17.7 实测暂停两个备库的 WAL 回放后，`PATCH /users/42/Grace` 在事务内改名并读到 Grace，`GET /users/42/primary` 也读到 Grace。`GET /users/42` 仍返回 Ada，恢复回放并追平后才返回 Grace。健康检查只探测连通性，无法保证数据已追平。
+
+**备库离线**　停一台并等到离线日志后，两种读取都走另一台。两台都离线并被探测到后，新查询回到主库。恢复并重新探测成功后，两台备库继续分担读取。这里验证了应用侧读库回退，主库提升由数据库或部署平台负责。
+
+## GORM 与 Mapper 的自动路由
+
+配置副本后，适配器自动安装 [GORM DBResolver](https://gorm.io/zh_CN/docs/dbresolver.html)。插件按操作类型分配读写，与原生 SQL 共享 Boot 连接池和健康副本选择策略。无需再注册一个 DBResolver。需要写后立即可见时用 `database.WithPrimary`。手动开启事务时从新获取的 `orm.DB()` 主库会话开始。
+
+运行官方示例后，可对比 `/count` 的 Mapper 查询和 `/sql/count` 的原生查询。
+
+引入 `github.com/gblgo/contrib/database`，并在 `gbl.datasource` 中配置主库、`replicas` 和可选的 `sources`。每种驱动都要导入对应的 GORM 方言。同一个 Mapper 可以在不同数据源上复用，目标库需具备匹配的表结构。
+
+```go
+var count int64
+err := database.WithSource("reporting", func() error {
+    var err error
+    count, err = users.Count()
+    return err
+})
+```
+
+`Find`、`First`、`Count`、BaseMapper 查询和普通 `@Select` 默认走健康副本。写入、`Exec`、锁定查询、CTE 和复杂多语句 SQL 保持在主库。`Raw` 只对普通 `SELECT` 做读路由。带副作用的查询请使用 `Exec` 或 `database.WithPrimary`。复制可能延迟，写后立即查询请用 `database.WithPrimary`。
+
+`@Transactional` 和 `orm.Transaction` 固定使用当前主库，事务内切换到其他数据源会报错。Seata 全局事务及携带受信任 XID 的分支使用默认 MySQL 或 PostgreSQL 主库，不允许在命名库上开启全局事务。不要跨请求缓存 `orm.DB()`。见[官方示例](https://github.com/gblgo/examples/tree/main/microservices/database)的 MySQL `cluster` 配置。
+
 ## 哪些错误会触发回滚
 
 `@Transactional` 包裹普通包级函数。最后一个返回值是非空 `error`，或函数发生 panic 时，事务回滚。panic 会继续向上传递。业务处理掉错误并正常返回时框架尝试提交，数据库仍可能拒绝已中止的事务。
 
 同步调用的 Mapper 和 `orm.DB()` 使用当前事务。嵌套本地事务使用 GORM 保存点。异步任务不继承该事务。直接从 `database.DB()` 取得的原生连接池不会自动加入 GORM 本地事务。
 
-## 跨服务写入与 Seata AT
+## 跨服务写入与 Seata
 
-配置协调器、使用 `seata.Global` 和 `seata.Branch` 或排查 `ErrOutcome` 时，参见 [Seata AT 分布式事务](/docs/seata)。
+以下是 MySQL AT 示例。PostgreSQL AT 使用 `pgx` 方言和参数化 Mapper SQL，避免带双引号的表名。XA 使用 `mode: xa`，无需 `undo_log`。TCC 和 Saga 由业务负责补偿。
+
+配置协调器、使用 `seata.Global` 和 `seata.Branch` 或排查 `ErrOutcome` 时，参见 [Seata 分布式事务](/docs/seata)。
 
 两个服务都导入 `_ "github.com/gblgo/cloud-alibaba/seata"` 并启用 Seata。每个参与的 MySQL 库都要创建 `undo_log`。在前面的配置中合并以下 `cloud` 段。示例假设已有订单 Mapper 和声明式库存客户端。
 
@@ -107,4 +206,4 @@ func placeOrder(id int64, quantity int) error {
 
 只有 `participants` 中的服务会收到自动传递的 `TX_XID`。库存服务在经过身份验证的内部入口配置 `accept-xid: true`。官方 SDK 的资源标识可能包含连接信息，注意日志脱敏。此处验证的是 MySQL AT 跨库写入，消息投递一致性由业务决定。
 
-[SQLite 与 MySQL 示例](https://github.com/gblgo/examples/tree/main/microservices/database) · [Seata 双库示例和建表脚本](https://github.com/gblgo/examples/tree/main/microservices/seata)
+[SQLite、MySQL 与 PostgreSQL 示例](https://github.com/gblgo/examples/tree/main/microservices/database) · [Seata 双库示例和建表脚本](https://github.com/gblgo/examples/tree/main/microservices/seata)
