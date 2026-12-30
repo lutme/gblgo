@@ -87,13 +87,33 @@ curl -i -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:982
 
 Register each topic once. A consumer-only service that uses no adapter symbols should keep a blank import of the adapter.
 
+## Multiple RocketMQ proxies
+
+Set `endpoints` to distinct Proxy gRPC addresses in one cluster. Use either the list or the existing `endpoint`. This producer and its consumers use the same address list. Keep the consumer group and `@Consumer` on the receiving side.
+
+```yaml
+gbl:
+  cloud:
+    rocketmq:
+      enabled: true
+      endpoints:
+        - 127.0.0.1:8081
+        - 127.0.0.1:8082
+      topics: [GBL_Orders]
+      timeout: 10s
+```
+
+The adapter gives one endpoint list to the SDK for each role. The SDK reconnects as needed. GBL submits each send once. Failover can delay delivery or cause transient errors. Check the outcome after a timeout, reuse the business key for any retry and deduplicate on consumption. GBL logs adapter startup and delivery warnings. The SDK retains its own internal logging.
+
+Run `gbl run . --gbl.profiles.active=cluster` in both services of the [order and stock example](https://github.com/gblgo/examples/tree/main/microservices/rocketmq). Stop one proxy, submit a new order and verify that `/stock` eventually shows one deduction for it.
+
 ## Configuration reference
 
 All keys are relative to `gbl.cloud.rocketmq`. Declare at least one outbound topic or one consumer.
 
 | Key | Default and constraints |
 | --- | --- |
-| `enabled`, `endpoint` | Off by default. Supply a single Proxy `host:port` when enabled |
+| `enabled`, `endpoint`, `endpoints` | Off by default. Supply a Proxy `host:port` or a list of proxies when enabled. |
 | `topics` | Unique outbound topic allowlist. Omit for a consumer-only service |
 | `group` | Required with consumers. One consumer group per process. Omit for a producer-only service |
 | `namespace` | Optional, empty by default |

@@ -82,13 +82,38 @@ curl -fsS http://127.0.0.1:9804/stock
 | 改为 `-1` | 校验失败，日志出现 `keeping previous configuration`，仍返回 `12` |
 | 发布新的有效数量 | 恢复更新。演示结束后可还原 `42` |
 
+## Nacos 集群入口
+
+配置中心和注册发现都读取 `gbl.cloud.nacos.server-addrs`。单地址仍可用 `server-addr`。两种配置只能选一种，列表不可为空或包含重复项。使用配置中心时，启动地址和凭据必须在本地提供。
+
+```yaml
+gbl:
+  cloud:
+    nacos:
+      server-addrs:
+        - 127.0.0.1:8848
+        - 127.0.0.1:8849
+        - 127.0.0.1:8850
+      discovery:
+        enabled: true
+        register: false
+      config:
+        enabled: true
+        group: GBL_DEMO
+        data-id: inventory-service.yaml
+```
+
+填写同一集群的 HTTP 地址。每个节点的 gRPC 端口为 HTTP 端口加 1000，例如 8849 对应 9849。节点选择和重连由 Nacos SDK 管理。`discovery.cluster` 表示业务实例所属集群。上例只发现服务，发布实例时还要配置 `gbl.application.name` 并启用 `discovery.register`。
+
+在[官方示例](https://github.com/gblgo/examples/tree/main/microservices/alibaba)的三个 Go 服务目录分别运行 `gbl run . --gbl.profiles.active=cluster`。先将 `remote.yaml` 发布到 `GBL_DEMO` 下的 `inventory-service.yaml`。停掉一个入口后，检查订单服务仍能调用用户服务，并再次发布库存配置，确认 `/stock` 出现新值。
+
 ## 配置参考
 
 以下各项位于 `gbl.cloud.nacos` 下。
 
 | 键 | 默认值与约束 |
 | --- | --- |
-| `server-addr` | 启用任一功能时必填，单个 `host:port`。SDK 还会连接该端口加 1000 的 gRPC 地址 |
+| `server-addr`、`server-addrs` | 二选一。单地址或地址列表。每个节点都需要开放 HTTP 端口及其加 1000 的 gRPC 端口 |
 | `namespace` | 默认留空。私有命名空间使用标识符 |
 | `username`, `password` | 默认空。可用 `GBL_CLOUD_NACOS_USERNAME` 和 `GBL_CLOUD_NACOS_PASSWORD` 注入 |
 | `config.enabled`, `discovery.enabled` | 均为 `false`，按需单独开启 |

@@ -87,13 +87,33 @@ curl -i -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:982
 
 同一主题只能注册一次。纯消费者若不直接使用包内符号，保留适配器的匿名导入。
 
+## 多个 RocketMQ Proxy
+
+`endpoints` 填写同一集群中互不重复的 Proxy gRPC 地址。单入口仍可用 `endpoint`，两者互斥。下面是生产者配置，消费端使用同一组地址，保留消费组和 `@Consumer` 声明。
+
+```yaml
+gbl:
+  cloud:
+    rocketmq:
+      enabled: true
+      endpoints:
+        - 127.0.0.1:8081
+        - 127.0.0.1:8082
+      topics: [GBL_Orders]
+      timeout: 10s
+```
+
+适配器把列表交给一个 SDK 客户端处理每种角色的连接和重连。每条消息只提交一次，切换期间可能短暂报错或延迟投递。发送超时后先核对业务结果，重试要沿用业务键，消费端按业务键去重。GBL 记录适配器启动、接收和投递告警，SDK 内部日志保留原有行为。
+
+在[订单和库存示例](https://github.com/gblgo/examples/tree/main/microservices/rocketmq)两个目录分别执行 `gbl run . --gbl.profiles.active=cluster`。停掉一个 Proxy 后，发送另一个订单，确认 `/stock` 最终只扣减一次。
+
 ## 配置参考
 
 以下键位于 `gbl.cloud.rocketmq` 下。启动时至少声明一个发送主题或一个消费者。
 
 | 键 | 默认值与约束 |
 | --- | --- |
-| `enabled`, `endpoint` | 默认关闭。启用时必须提供单个 Proxy 的 `host:port` |
+| `enabled`、`endpoint`、`endpoints` | 默认关闭。开启时提供一个 Proxy 的 `host:port` 或一组 Proxy 地址，二选一 |
 | `topics` | 允许发送的主题列表，禁止重复。只消费时省略 |
 | `group` | 有消费者时必填，一个进程共用一个消费组。只发送时省略 |
 | `namespace` | 可选，默认空 |

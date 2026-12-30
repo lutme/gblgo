@@ -82,13 +82,38 @@ curl -fsS http://127.0.0.1:9804/stock
 | Publish `-1` | Validation fails, the log reports `keeping previous configuration`, and the value stays at `12` |
 | Publish a valid quantity | Updates resume. Restore `42` after the demo |
 
+## Nacos server lists
+
+Both configuration and naming read `gbl.cloud.nacos.server-addrs`. Use either this nonempty list of distinct endpoints or the original `server-addr`. Supply bootstrap addresses and credentials locally when using remote configuration.
+
+```yaml
+gbl:
+  cloud:
+    nacos:
+      server-addrs:
+        - 127.0.0.1:8848
+        - 127.0.0.1:8849
+        - 127.0.0.1:8850
+      discovery:
+        enabled: true
+        register: false
+      config:
+        enabled: true
+        group: GBL_DEMO
+        data-id: inventory-service.yaml
+```
+
+Supply HTTP addresses from one cluster. Allow the gRPC port of each server, e.g. 9849 for 8849. The Nacos SDK handles selection and reconnection. `discovery.cluster` names the application instance group. This example discovers services only. To advertise an instance, set `gbl.application.name` and enable `discovery.register`.
+
+In each of the three Go services in the [official example](https://github.com/gblgo/examples/tree/main/microservices/alibaba), run `gbl run . --gbl.profiles.active=cluster`. Publish `remote.yaml` as `inventory-service.yaml` in `GBL_DEMO` before starting inventory. With one endpoint offline, verify the order-to-user call and publish a new stock value. Check `/stock` for the update.
+
 ## Configuration reference
 
 The following keys are relative to `gbl.cloud.nacos`.
 
 | Key | Default and constraints |
 | --- | --- |
-| `server-addr` | Required for either feature. Supply one `host:port`. The SDK also connects to the gRPC port at port + 1000 |
+| `server-addr`, `server-addrs` | Supply one address or a list. Each server needs its HTTP port and the corresponding gRPC port at port + 1000. |
 | `namespace` | Empty by default. Use the namespace identifier for a private namespace |
 | `username`, `password` | Empty by default. Supply `GBL_CLOUD_NACOS_USERNAME` and `GBL_CLOUD_NACOS_PASSWORD` when required |
 | `config.enabled`, `discovery.enabled` | Both default to `false`. Enable each independently |
