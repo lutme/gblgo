@@ -123,3 +123,7 @@ func download(key string, dst io.Writer) error {
 `storage.Stat(key)` 还会返回内容类型、ETag 和修改时间。`storage.Delete(key)` 删除指定对象。`storage.PresignPut(key, ttl)` 生成临时上传地址。签名时长支持 1 秒至 7 天。预签名地址等同于临时凭据，避免写入日志。
 
 对象键使用 UTF-8，最多 1023 字节，禁止空路径段、反斜杠、点路径段和换行。示例额外限制文件名和前缀。实际服务应先验证调用方对具体对象的权限。
+
+## 验证 MinIO 的预签名读写
+
+本机 MinIO 实测先上传 `hello`（5 字节），通过预签名 GET 下载，再用预签名 PUT 将同一个对象覆盖为 `GBL 海蓝`（UTF-8 编码 10 字节）。应用和预签名 GET 均能读到新内容，删除后 SDK 返回 `NoSuchKey`。请使用专用私有桶，避免把签名链接写入日志。操作步骤见[官方示例](https://github.com/gblgo/examples/tree/main/microservices/storage)。

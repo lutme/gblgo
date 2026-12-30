@@ -123,3 +123,7 @@ func download(key string, dst io.Writer) error {
 `storage.Stat(key)` also returns the content type, ETag and modification time. `storage.Delete(key)` removes the object. `storage.PresignPut(key, ttl)` creates an upload link. Set a lifetime between one second and seven days. Treat signed URLs as credentials and keep them out of logs.
 
 Use UTF-8 keys up to 1023 bytes. Empty path segments, backslashes, dot segments and line breaks are rejected. The demo further restricts names and prefixes. In a deployed service, authorize access to each object before performing an operation.
+
+## Verify signed reads and writes on MinIO
+
+The local MinIO exercise uploaded `hello` (5 bytes), downloaded it through a signed GET, then overwrote the same key through a signed PUT with `GBL 海蓝` (10 UTF-8 bytes). Both the application and the signed GET returned the new content. After deletion the SDK reported `NoSuchKey`. Use a disposable private bucket and keep the signed links out of logs. See the [MinIO example](https://github.com/gblgo/examples/tree/main/microservices/storage) for the PowerShell commands.
