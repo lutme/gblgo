@@ -35,6 +35,8 @@ Publish the remote document in the matching group before running `gbl run .`. A 
 | [Database and GORM](/docs/database) | Use `sources` for independent databases and `replicas` for read-only nodes. Transactions stay on the selected primary. See the [PostgreSQL example with two standbys and reporting](https://github.com/gblgo/examples/tree/main/microservices/database/postgres). |
 | [Seata](/docs/seata) | MySQL and PostgreSQL AT/XA, TCC actions, Saga compensation and native Raft discovery |
 
+The [failover exercises](https://github.com/gblgo/examples/tree/main/microservices/) use independent processes on a single host. They cover a Nacos configuration leader change, RocketMQ Broker promotion, [MySQL reader fallback and PostgreSQL promotion](/docs/database), Seata Raft elections and [Redis Cluster slot takeover](/docs/redis). Check actual service responses and stored data after election. A successful health probe alone cannot confirm the business outcome.
+
 ## Declarative calls and request headers
 
 Declare the interface and package variable in one file. Business functions call `users.GetUser(id)` directly. This example assumes a `User` type and imports for `net/http` and `github.com/gblgo/cloud/client`.
@@ -162,7 +164,7 @@ Optional modules have separate guides for [Zap](/docs/zap), [JWT and Casbin](/do
 | CLI | `v0.1.1-rc.1` |
 | MySQL AT | MySQL 8.0.46, Seata Server 2.6.0, Seata Go SDK v2.2.0 |
 
-The Go versions are local candidates pending publication. The first isolated build covered the original six examples with the workspace disabled and a fresh cache. The five additional modules use the shared workspace for local builds. SQLite tests covered mappers, SQL and local transactions. PostgreSQL 17.7 checks covered independent reporting, rotation across two streaming standbys, lag, fallback to the primary and recovery. The two-service test covered tracing, rate limits, circuit breaking and metrics. MySQL AT was tested separately.
+The Go versions are local candidates pending publication. The first isolated build covered the original six examples with the workspace disabled and a fresh cache. The five additional modules use the shared workspace for local builds. SQLite tests covered mappers, SQL and local transactions. PostgreSQL 17.7 checks covered independent reporting, rotation across two streaming standbys, lag, reader fallback, promotion and reconnection. The two-service test covered tracing, rate limits, circuit breaking and metrics. MySQL AT was tested separately.
 
 1. During development, use matching sources and check that `go env GOWORK` points to the shared `go.work` file. A standalone Web project needs only the core.
 2. Once the versions are published, pin the CLI and the modules your application imports. Remove sibling-directory replacements, disable the workspace and run `go mod tidy` and `go mod verify`. Review and commit the application's `go.mod` and `go.sum`.
