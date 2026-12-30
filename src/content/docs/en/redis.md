@@ -4,7 +4,7 @@ Call `GET /users/42` twice. The first request loads a name and caches it for one
 
 ## Connect to one Redis instance
 
-Start a Redis instance. In a copy of the [Redis example](https://github.com/gblgo/examples/tree/main/microservices/redis) in the [local workspace](/docs/examples), use the following `application.yaml` and `main.go`. The adapter manages one shared go-redis/v9 pool per process for a single endpoint. It does not handle Redis Cluster or Redis Sentinel failover.
+Import `github.com/gblgo/contrib/cache/redis` and enable `gbl.cache.redis.enabled`. Existing single-address configurations default to `standalone`. Start a Redis instance in the [local workspace](/docs/examples). The snippet below reports the data source in JSON. The [official example](https://github.com/gblgo/examples/tree/main/microservices/redis) uses plain text and adds endpoints for primary reads and deletion.
 
 ```yaml
 gbl:
@@ -68,28 +68,121 @@ curl -fsS http://127.0.0.1:9823/users/42
 curl -fsS http://127.0.0.1:9823/users/42
 ```
 
-## Configuration and pool limits
+## Choose a deployment
 
-All keys are relative to `gbl.cache.redis`.
+Replace the `gbl.cache.redis` section above with one of these configurations and keep `gbl.server`. Use `host:port` endpoints. Sentinel and Cluster use `addrs`. Remove any `addr` and `replica-addrs` values, including environment overrides.
 
-| Key | Default | Behavior |
+### Fixed primary and replicas
+
+Configure replication on Redis first. Set `addr` to the primary and list its replicas in `replica-addrs`. Replica reads rotate through these endpoints. If roles change, update the addresses and restart.
+
+```yaml
+gbl:
+  cache:
+    redis:
+      enabled: true
+      mode: standalone
+      addr: 127.0.0.1:6379
+      replica-addrs:
+        - 127.0.0.1:6380
+        - 127.0.0.1:6381
+      read-from-replicas: true
+```
+
+### Redis Sentinel
+
+Use Sentinel addresses in `addrs` and the monitored group in `master-name`. The client discovers the primary and replicas and follows promotions. Requests may fail briefly during failover.
+
+```yaml
+gbl:
+  cache:
+    redis:
+      enabled: true
+      mode: sentinel
+      master-name: mymaster
+      addrs:
+        - 127.0.0.1:26379
+        - 127.0.0.1:26380
+        - 127.0.0.1:26381
+      read-from-replicas: true
+```
+
+### Redis Cluster
+
+Supply at least one seed in `addrs`, preferably several. The application must reach the addresses advertised by the cluster. Keys route by hash slot. Cluster requires `db: 0`.
+
+```yaml
+gbl:
+  cache:
+    redis:
+      enabled: true
+      mode: cluster
+      addrs:
+        - 127.0.0.1:7000
+        - 127.0.0.1:7001
+        - 127.0.0.1:7002
+      read-from-replicas: true
+```
+
+## Replica reads and consistency
+
+By default `read-from-replicas` is off and all commands use the primary. Enabling it sends ordinary reads to replicas when available. Writes and deletions always use the primary. Sentinel and Cluster let go-redis discover replicas and use the primary if none are available. Fixed deployments require `replica-addrs` when the option is enabled.
+
+**Replication is asynchronous.** A replica may miss a recent write or still return a deleted value. A miss returns `redis.Nil` immediately. Use `GetPrimary` to verify a write without waiting for replication.
+
+```go
+if err := redis.Set("user:{42}:name", "Ava", time.Minute); err != nil {
+    return err
+}
+name, err := redis.GetPrimary("user:{42}:name")
+```
+
+| API | Behavior |
+| --- | --- |
+| `redis.Get(key)` | Reads a string using the configured policy. On replica transport failure, tries the primary once if the request is still active. |
+| `redis.GetPrimary(key)` | Reads the primary directly with the same result type as `Get`. |
+| `redis.Set(key, value, ttl)` | Writes to the primary. Positive TTLs expire, zero persists, negative values are rejected. |
+| `redis.Del(keys...)` | Returns the number removed. Cluster keys must share a slot, e.g. `user:{42}:name` and `user:{42}:email`. |
+| `redis.PrimaryClient()` | Shared go-redis `UniversalClient` for writes, primary reads and pipelines in every mode. |
+| `redis.ReadClient()` | Selects a native client for read-only calls. Native commands bypass the helper's additional transport fallback. |
+| `redis.Client()` | Preserves the native `*redis.Client` return type for standalone and Sentinel. Cluster returns `redis.ErrClusterMode`. |
+
+Helpers inherit the request context. Only `errors.Is(err, redis.Nil)` indicates a miss. For `redis.ErrUnavailable`, check the switch and when the client is accessed. Handle authentication failures, command errors and cancellation separately. Leave shared clients open for Boot.
+
+## Connection pools and logs
+
+| Setting | Default | Behavior |
 | --- | --- | --- |
-| `enabled` | `false` | Create and check the pool at startup |
-| `addr` | `127.0.0.1:6379` | One `host:port` without scheme or credentials |
-| `username`, `password` | Empty | Supply credentials through the environment if required |
-| `db` | `0` | Nonnegative database index |
-| `pool-size` | `16` | Positive pool size and active connection limit |
-| `min-idle` | `0` | Minimum idle connections, at most `pool-size` |
+| `enabled` | `false` | Enable the adapter |
+| `mode` | `standalone` | Choose `standalone`, `sentinel` or `cluster` |
+| `addr` | `127.0.0.1:6379` | Standalone primary, including fixed replication |
+| `username`, `password` | Empty | Data node credentials |
+| `sentinel-username`, `sentinel-password` | Empty | Sentinel credentials only |
+| `db` | `0` | Nonnegative logical database index |
+| `pool-size`, `min-idle` | `16`, `0` | Active connection limit and minimum idle connections per pool. The latter cannot exceed the former. |
 | `timeout` | `3s` | Positive timeout for dialing, reads, writes, pool waits and PING |
-| `tls` | `false` | Use TLS 1.2 or newer and verify the configured host |
+| `tls` | `false` | TLS 1.2 or newer with certificate verification for every contacted host, including Sentinel |
 
-Use `GBL_CACHE_REDIS_USERNAME` and `GBL_CACHE_REDIS_PASSWORD` for credentials. The shared client becomes available after a successful startup PING. Boot runs PING for health checks and closes the pool during shutdown.
+Use `GBL_CACHE_REDIS_USERNAME` and `GBL_CACHE_REDIS_PASSWORD` for data nodes. Set `GBL_CACHE_REDIS_SENTINEL_USERNAME` and `GBL_CACHE_REDIS_SENTINEL_PASSWORD` for Sentinel.
 
-## API and errors
+Replica reads add separate pools. Cluster maintains pools per node. Boot pings the primary or every known Cluster primary at startup and on readiness probes. Optional replicas do not block startup. Boot closes all pools on shutdown. Restart to change settings. The GBL logger handles adapter and go-redis diagnostics. Redis servers manage their own logs.
 
-- `redis.Get(key)` returns `(string, error)`. Only `errors.Is(err, redis.Nil)` indicates a miss.
-- `redis.Set(key, value, ttl)` returns an `error`. A positive TTL sets an expiration, zero persists the value, and negative values are rejected. Encode structured values as JSON first.
-- `n, err := redis.Del(keys...)` reports how many keys were removed. After committing a database update, delete the corresponding cache key so the next read can refill it.
-- `client, err := redis.Client()` returns the native client for pipelines and other commands. Inspect the remaining lifetime with `client.TTL(c.Context(), key).Result()`. Leave `Close` to Boot.
+## Run the official example
 
-The helpers use the current request context. For `redis.ErrUnavailable`, check the switch and when the client is accessed. For `redis: ping` at startup, check connectivity, credentials and TLS. The adapter disables automatic SDK retries. If a write times out, check its outcome before retrying.
+In [microservices/redis](https://github.com/gblgo/examples/tree/main/microservices/redis), prepare the corresponding Redis deployment and update the addresses. Pick one startup command.
+
+```bash
+gbl run .
+gbl run . --gbl.profiles.active=replica
+gbl run . --gbl.profiles.active=sentinel
+gbl run . --gbl.profiles.active=cluster
+```
+
+```bash
+curl -i http://127.0.0.1:9823/users/42
+curl -i http://127.0.0.1:9823/users/42/primary
+curl -i -X DELETE http://127.0.0.1:9823/users/42
+curl -i http://127.0.0.1:9823/users/42/primary
+```
+
+The first request fills a missing key for one minute. The primary read should return `user-42`. Deletion returns `1` and the last primary read returns HTTP 404. To check replica routing, wait for replication, repeat ordinary reads and compare the increase in `cmdstat_get` from `INFO commandstats` on each node.

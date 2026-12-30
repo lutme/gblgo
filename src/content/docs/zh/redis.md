@@ -1,10 +1,10 @@
-# Redis 单机缓存
+# Redis 缓存
 
 连续请求两次 `GET /users/42`。第一次从业务数据源读取并缓存一分钟，第二次直接读缓存。下面的示例用固定名称模拟业务数据源，通过 `source` 字段区分两次读取。
 
 ## 接入单个 Redis 实例
 
-准备一个可用的 Redis 实例。在[配套工作区](/docs/examples)的 [Redis 示例](https://github.com/gblgo/examples/tree/main/microservices/redis)目录中使用以下 `application.yaml` 和 `main.go`。适配器管理一个进程共享的 go-redis/v9 连接池，支持单个地址。集群和 Redis Sentinel 故障转移不在该适配器的支持范围内。
+导入 `github.com/gblgo/contrib/cache/redis` 并开启 `gbl.cache.redis.enabled`。旧版单地址配置默认使用 `standalone`。在[配套工作区](/docs/examples)中准备一个 Redis 实例，下面的独立示例用 `source` 说明缓存是否命中。[官方示例](https://github.com/gblgo/examples/tree/main/microservices/redis)保留纯文本响应，另提供强制读主和删除接口。
 
 ```yaml
 gbl:
@@ -68,28 +68,121 @@ curl -fsS http://127.0.0.1:9823/users/42
 curl -fsS http://127.0.0.1:9823/users/42
 ```
 
-## 配置与连接池
+## 切换部署方式
 
-所有键都位于 `gbl.cache.redis` 下。
+使用以下任意一份配置替换上例的 `gbl.cache.redis` 部分，保留 `gbl.server`。所有地址采用 `host:port` 格式。哨兵和集群使用 `addrs`，请移除原有的 `addr`、`replica-addrs` 及对应环境变量。
 
-| 键 | 默认值 | 说明 |
+### 固定主从
+
+在 Redis 侧先配置好复制关系。`addr` 指向主节点，`replica-addrs` 列出副本。开启读写分离后，每次读取轮询这些地址。角色发生变化时需要手动修改配置并重启。
+
+```yaml
+gbl:
+  cache:
+    redis:
+      enabled: true
+      mode: standalone
+      addr: 127.0.0.1:6379
+      replica-addrs:
+        - 127.0.0.1:6380
+        - 127.0.0.1:6381
+      read-from-replicas: true
+```
+
+### Redis Sentinel 哨兵
+
+`addrs` 填哨兵地址，`master-name` 必须与哨兵监控的组名相同。客户端从哨兵发现主从节点，切主后自动跟随。切换期间可能出现短暂的请求错误。
+
+```yaml
+gbl:
+  cache:
+    redis:
+      enabled: true
+      mode: sentinel
+      master-name: mymaster
+      addrs:
+        - 127.0.0.1:26379
+        - 127.0.0.1:26380
+        - 127.0.0.1:26381
+      read-from-replicas: true
+```
+
+### Redis Cluster 集群
+
+`addrs` 至少指定一个种子节点，建议列出多个。应用需要能访问集群公布的地址。客户端按键所在的哈希槽路由，集群模式限定 `db: 0`。
+
+```yaml
+gbl:
+  cache:
+    redis:
+      enabled: true
+      mode: cluster
+      addrs:
+        - 127.0.0.1:7000
+        - 127.0.0.1:7001
+        - 127.0.0.1:7002
+      read-from-replicas: true
+```
+
+## 读写分离与一致性
+
+`read-from-replicas` 默认关闭，读写都走主节点。开启后普通读优先走副本，写入和删除始终走主节点。哨兵和集群由 go-redis 选择可用副本，没有可用副本时可读主节点。固定主从开启此选项时必须提供 `replica-addrs`。
+
+**副本复制存在延迟。** 刚写入的值可能尚未出现在副本上，刚删除的值也可能短暂可见。未命中会直接返回 `redis.Nil`。需要立即确认写入结果时用 `GetPrimary`。
+
+```go
+if err := redis.Set("user:{42}:name", "Ava", time.Minute); err != nil {
+    return err
+}
+name, err := redis.GetPrimary("user:{42}:name")
+```
+
+| API | 行为 |
+| --- | --- |
+| `redis.Get(key)` | 按策略读字符串。副本连接出现网络错误且请求仍有效时，回主节点再读一次。 |
+| `redis.GetPrimary(key)` | 强制读主，返回值与 `Get` 相同。 |
+| `redis.Set(key, value, ttl)` | 写入主节点。正数设置过期时间，零永久保存，负数报错。 |
+| `redis.Del(keys...)` | 返回删除的键数。集群多键须在同一槽，例如 `user:{42}:name` 和 `user:{42}:email`。 |
+| `redis.PrimaryClient()` | 获取跨模式的 go-redis `UniversalClient`，用于写入、主库读取和流水线。 |
+| `redis.ReadClient()` | 选择一个原生客户端，仅用于读取。直接调用不经过 `Get` 的额外回退逻辑。 |
+| `redis.Client()` | 保留单机和哨兵的原生 `*redis.Client` 返回类型。集群返回 `redis.ErrClusterMode`。 |
+
+快捷方法继承请求上下文。仅用 `errors.Is(err, redis.Nil)` 判断未命中。遇到 `redis.ErrUnavailable` 请检查开关和调用时机。认证失败、命令错误、请求取消均不能当作缓存未命中处理。不要关闭共享客户端。
+
+## 连接池与日志
+
+| 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `enabled` | `false` | 启动时创建并检查连接池 |
-| `addr` | `127.0.0.1:6379` | 单个 `host:port`，不带协议或凭据 |
-| `username`, `password` | 空 | 需要认证时通过环境变量注入 |
+| `enabled` | `false` | 启用适配器 |
+| `mode` | `standalone` | 支持 `standalone`、`sentinel`、`cluster` |
+| `addr` | `127.0.0.1:6379` | 单机或固定主从的主节点 |
+| `username`、`password` | 空 | 数据节点凭据 |
+| `sentinel-username`、`sentinel-password` | 空 | 仅用于哨兵认证 |
 | `db` | `0` | 非负逻辑库编号 |
-| `pool-size` | `16` | 正整数，同时限制活动连接数 |
-| `min-idle` | `0` | 最小空闲数，不能超过 `pool-size` |
-| `timeout` | `3s` | 建连、读、写、等待连接和 PING 的超时，必须为正 |
-| `tls` | `false` | 启用后最低 TLS 1.2，使用地址中的主机名验证证书 |
+| `pool-size`、`min-idle` | `16`、`0` | 每个连接池的活动连接上限和最小空闲数，后者不能超过前者 |
+| `timeout` | `3s` | 建连、读写、等待连接和 PING 的超时，必须为正 |
+| `tls` | `false` | 最低 TLS 1.2，逐个验证所连接节点的证书，含哨兵 |
 
-凭据可通过 `GBL_CACHE_REDIS_USERNAME` 和 `GBL_CACHE_REDIS_PASSWORD` 提供。首次 PING 成功后才能获取共享客户端。Boot 用 PING 做健康检查，停机时统一关闭连接池。
+数据节点使用 `GBL_CACHE_REDIS_USERNAME`、`GBL_CACHE_REDIS_PASSWORD` 注入凭据。哨兵使用 `GBL_CACHE_REDIS_SENTINEL_USERNAME`、`GBL_CACHE_REDIS_SENTINEL_PASSWORD`。
 
-## API 与错误处理
+读写分离会增加独立连接池，集群按节点建池。Boot 启动和就绪检查会 PING 主节点，集群检查所有已知主节点。副本不阻塞启动。Boot 停机时关闭所有池，修改配置后重启生效。适配器和 go-redis 诊断走 GBL 日志，Redis 服务端日志由服务端管理。
 
-- `redis.Get(key)` 返回 `(string, error)`。只有 `errors.Is(err, redis.Nil)` 才表示未命中。
-- `redis.Set(key, value, ttl)` 返回 `error`。正数指定有效期，零表示持久保存，负数会被拒绝。复杂对象可先编码成 JSON。
-- `n, err := redis.Del(keys...)` 返回实际删除的键数。数据库更新成功后可删除对应缓存键，供下一次读取回填。
-- `client, err := redis.Client()` 返回原生客户端，可用 `client.TTL(c.Context(), key).Result()` 查看剩余时间，也可执行流水线命令。由 Boot 负责 `Close`。
+## 运行官方示例
 
-快捷方法使用当前请求上下文。遇到 `redis.ErrUnavailable`，检查组件开关和调用时机。若启动时出现 `redis: ping`，先确认地址、认证和 TLS。适配器关闭了 SDK 自动重试，写入超时时应先核实状态再决定是否重试。
+进入 [microservices/redis](https://github.com/gblgo/examples/tree/main/microservices/redis)，准备对应的 Redis 环境，修改地址后任选一条启动命令。
+
+```bash
+gbl run .
+gbl run . --gbl.profiles.active=replica
+gbl run . --gbl.profiles.active=sentinel
+gbl run . --gbl.profiles.active=cluster
+```
+
+```bash
+curl -i http://127.0.0.1:9823/users/42
+curl -i http://127.0.0.1:9823/users/42/primary
+curl -i -X DELETE http://127.0.0.1:9823/users/42
+curl -i http://127.0.0.1:9823/users/42/primary
+```
+
+普通查询会在未命中时回填一分钟。第二次请求读主节点，应得到 `user-42`。删除返回 `1`，最后读主返回 404。验证读写分离时，等待数据同步后重复普通查询，比较各节点 `INFO commandstats` 的 `cmdstat_get` 增量。
