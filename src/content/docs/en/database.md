@@ -117,6 +117,7 @@ gbl:
     enabled: true
     driver: pgx
     dsn: "${PG_PRIMARY_DSN}"
+    conn-max-lifetime: 30s
     replicas:
       - "${PG_REPLICA_1_DSN}"
       - "${PG_REPLICA_2_DSN}"
@@ -145,7 +146,15 @@ The `postgres_demo` tag exposes `GET /postgres/route/{target}`. Enable it only i
 
 **Read after write**  With WAL replay paused on both PostgreSQL 17.7 standbys, `PATCH /users/42/Grace` read Grace inside the transaction. `GET /users/42/primary` also returned Grace. `GET /users/42` still returned Ada until replay resumed and caught up. Health checks measure connectivity and cannot guarantee fresh data.
 
-**Standby outage**  After the first outage log, both read paths used the remaining standby. Once both were marked unavailable, new reads used the primary. Successful probes restored rotation as the standbys came back. This exercise covered reader fallback. The database or deployment platform manages primary promotion.
+**Standby outage**  After the first outage log, both read paths used the remaining standby. Once both were marked unavailable, new reads used the primary. Successful probes restored rotation as the standbys came back. The promotion exercise below covers a separate failure.
+
+## MySQL replica routing and PostgreSQL promotion
+
+**MySQL 8.0.46.** The [cluster example](https://github.com/gblgo/examples/tree/main/microservices/database) used one source and two `super_read_only` replicas with GTID auto-positioning. With no other traffic, four calls to `/count` and then four to `/sql/count` each split 2+2. Pausing each applier preserved Ada on the replicas while the transaction and forced primary read returned Grace. After the next health check, one offline replica shifted all reads to the other. With both offline, new reads used the primary. After restart and GTID catch-up, the 2+2 split returned. Use the [status queries](https://github.com/gblgo/examples/blob/main/microservices/database/mysql/replication-status.sql) to check the result. The MySQL source stayed online.
+
+**PostgreSQL 17.7.** In the [promotion exercise](https://github.com/gblgo/examples/tree/main/microservices/database/postgres), the pgx primary DSN listed both candidates with `target_session_attrs=primary`. After stopping port 15432, PostgreSQL promoted 15433 and the remaining standby followed it. The same GBL process read the new primary, committed an update and inserted a row. Both reached 15434. GBL never promotes a database or replays a failed write.
+
+pgx checks roles at connection time. A former standby can serve reads over an existing connection after promotion. The sample sets `conn-max-lifetime: 30s` and gives the first reader a second standby candidate. Both read paths converged on 15434 after pool renewal. This limit applies to every pool in the example. Size it for your deployment. For strict reader isolation, use a role-aware database endpoint and drain old sessions.
 
 ## Automatic routing for GORM and mappers
 

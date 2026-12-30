@@ -117,6 +117,7 @@ gbl:
     enabled: true
     driver: pgx
     dsn: "${PG_PRIMARY_DSN}"
+    conn-max-lifetime: 30s
     replicas:
       - "${PG_REPLICA_1_DSN}"
       - "${PG_REPLICA_2_DSN}"
@@ -145,7 +146,15 @@ gbl run -tags=postgres_demo . --gbl.profiles.active=postgres-cluster
 
 **写后立即读取**　PostgreSQL 17.7 实测暂停两个备库的 WAL 回放后，`PATCH /users/42/Grace` 在事务内改名并读到 Grace，`GET /users/42/primary` 也读到 Grace。`GET /users/42` 仍返回 Ada，恢复回放并追平后才返回 Grace。健康检查只探测连通性，无法保证数据已追平。
 
-**备库离线**　停一台并等到离线日志后，两种读取都走另一台。两台都离线并被探测到后，新查询回到主库。恢复并重新探测成功后，两台备库继续分担读取。这里验证了应用侧读库回退，主库提升由数据库或部署平台负责。
+**备库离线**　停一台并等到离线日志后，两种读取都走另一台。两台都离线并被探测到后，新查询回到主库。恢复并重新探测成功后，两台备库继续分担读取。主库故障的处理见下方提升演练。
+
+## MySQL 从库路由与 PostgreSQL 主库提升
+
+**MySQL 8.0.46**　[集群示例](https://github.com/gblgo/examples/tree/main/microservices/database)采用 GTID 自动定位，一主两从，从库开启 `super_read_only`。无其他请求时，`/count` 和 `/sql/count` 各请求四次，两条路径各自按 2+2 分配。暂停回放后，从库仍为 Ada，事务和强制读主返回 Grace。健康检查识别掉线后，单从离线时只读另一台，双从离线时新查询回主。重启并追平 GTID 后恢复 2+2 分配。可用[状态查询脚本](https://github.com/gblgo/examples/blob/main/microservices/database/mysql/replication-status.sql)复核。此场景中 MySQL 主库持续在线。
+
+**PostgreSQL 17.7**　[提升演练](https://github.com/gblgo/examples/tree/main/microservices/database/postgres)使用 pgx 多地址连接串和 `target_session_attrs=primary`。停止 15432 后，由 PostgreSQL 将 15433 提升为新主库，并让剩余备库跟随新主。原 GBL 进程连上新主库后完成了事务更新和新增，两次写入均复制到 15434。GBL 不执行选主或失败写入重放。
+
+pgx 仅在新建连接时检查角色，已经升主的节点可能通过旧连接继续承担读流量。示例为第一个读池提供备用地址，并设置 `conn-max-lifetime: 30s`。连接更新后两条读路径都转到 15434。此参数作用于示例的全部连接池，生产环境请按负载调整。严格隔离读流量时还需按角色路由的数据库入口及旧连接排空。
 
 ## GORM 与 Mapper 的自动路由
 
