@@ -2,7 +2,7 @@
 
 The development modules support Nacos configuration, service discovery and HTTP calls to and from Spring Cloud Alibaba. Applications that import only the GBL core keep their existing dependencies. Use matching workspace checkouts and a local CLI build until the modules are released together. See the [running example](https://github.com/gblgo/examples/tree/main/microservices/alibaba).
 
-[Nacos discovery and config](/docs/nacos) · [Sentinel traffic control](/docs/sentinel) · [Redis caching](/docs/redis) · [Seata AT transactions](/docs/seata) · [RocketMQ messaging](/docs/rocketmq) · [OpenTelemetry tracing](/docs/opentelemetry) · [Prometheus metrics](/docs/prometheus)
+[Nacos discovery and config](/docs/nacos) · [Sentinel traffic control](/docs/sentinel) · [Redis caching](/docs/redis) · [Seata transactions](/docs/seata) · [RocketMQ messaging](/docs/rocketmq) · [OpenTelemetry tracing](/docs/opentelemetry) · [Prometheus metrics](/docs/prometheus)
 
 ## Enable components
 
@@ -25,6 +25,15 @@ gbl:
 ```
 
 Publish the remote document in the matching group before running `gbl run .`. A consumer can set `discovery.register: false` to omit its own registration. Import Cloud Client, enable `gbl.cloud.client.enabled` and declare `@Client("user-service")` to generate a typed proxy. Static addresses win for configured names. The first call for another name opens a shared subscription.
+
+## Multi-node deployments
+
+| Component | Configuration and behavior |
+| --- | --- |
+| [Nacos](/docs/nacos) | Replace `server-addr` with `server-addrs` for both configuration and discovery. |
+| [RocketMQ](/docs/rocketmq) | Replace `endpoint` with `endpoints` to connect producers and consumers to proxies in one cluster. |
+| [Database and GORM](/docs/database) | Use `sources` for independent databases and `replicas` for read-only nodes. Transactions stay on the selected primary. See the [PostgreSQL example with two standbys and reporting](https://github.com/gblgo/examples/tree/main/microservices/database/postgres). |
+| [Seata](/docs/seata) | MySQL and PostgreSQL AT/XA, TCC actions, Saga compensation and native Raft discovery |
 
 ## Declarative calls and request headers
 
@@ -139,7 +148,7 @@ Successful handling triggers acknowledgment. Decode errors, handler errors, pani
 
 ## Redis cache
 
-Import `github.com/gblgo/contrib/cache/redis`, enable `gbl.cache.redis.enabled` and set `gbl.cache.redis.addr`. Use `redis.Get(key)`, `redis.Set(key, value, time.Minute)` and `redis.Del(key)`. Identify misses with `errors.Is(err, redis.Nil)`. For native commands `redis.Client()` returns the shared client and an error. Boot owns the health checks and shutdown. See the [Redis example](https://github.com/gblgo/examples/tree/main/microservices/redis).
+Import `github.com/gblgo/contrib/cache/redis`, enable `gbl.cache.redis.enabled` and select standalone, Sentinel or Cluster with `mode`. Enable `read-from-replicas` with fixed replicas, Sentinel or Cluster. Use `redis.Get` for ordinary reads, `redis.GetPrimary` after a write, and `redis.Set` and `redis.Del` for mutations. See [Redis routing and configuration](/docs/redis) and the [official example](https://github.com/gblgo/examples/tree/main/microservices/redis).
 
 ## Other integrations
 
@@ -153,7 +162,7 @@ Optional modules have separate guides for [Zap](/docs/zap), [JWT and Casbin](/do
 | CLI | `v0.1.1-rc.1` |
 | MySQL AT | MySQL 8.0.46, Seata Server 2.6.0, Seata Go SDK v2.2.0 |
 
-The Go versions are local candidates pending publication. The first isolated build covered the original six examples with the workspace disabled and a fresh cache. The five additional modules use the shared workspace for local builds. SQLite tests covered mappers, SQL and local transactions. The two-service test covered tracing, rate limits, circuit breaking and metrics. MySQL AT was tested separately.
+The Go versions are local candidates pending publication. The first isolated build covered the original six examples with the workspace disabled and a fresh cache. The five additional modules use the shared workspace for local builds. SQLite tests covered mappers, SQL and local transactions. PostgreSQL 17.7 checks covered independent reporting, rotation across two streaming standbys, lag, fallback to the primary and recovery. The two-service test covered tracing, rate limits, circuit breaking and metrics. MySQL AT was tested separately.
 
 1. During development, use matching sources and check that `go env GOWORK` points to the shared `go.work` file. A standalone Web project needs only the core.
 2. Once the versions are published, pin the CLI and the modules your application imports. Remove sibling-directory replacements, disable the workspace and run `go mod tidy` and `go mod verify`. Review and commit the application's `go.mod` and `go.sum`.

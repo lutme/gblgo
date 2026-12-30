@@ -2,7 +2,7 @@
 
 工作区版支持 Nacos 配置中心、服务注册发现和 HTTP 双向调用。仅使用 GBL 核心的应用无需引入 Nacos。以下模块尚未作为一组发布，开发环境使用配套源码和本地 CLI。完整命令见[微服务示例](https://github.com/gblgo/examples/tree/main/microservices/alibaba)。
 
-[Nacos 服务发现与配置](/docs/nacos) · [Sentinel 限流与熔断](/docs/sentinel) · [Redis 缓存](/docs/redis) · [Seata AT 事务](/docs/seata) · [RocketMQ 消息](/docs/rocketmq) · [OpenTelemetry 追踪](/docs/opentelemetry) · [Prometheus 指标](/docs/prometheus)
+[Nacos 服务发现与配置](/docs/nacos) · [Sentinel 限流与熔断](/docs/sentinel) · [Redis 缓存](/docs/redis) · [Seata 分布式事务](/docs/seata) · [RocketMQ 消息](/docs/rocketmq) · [OpenTelemetry 追踪](/docs/opentelemetry) · [Prometheus 指标](/docs/prometheus)
 
 ## 启用组件
 
@@ -25,6 +25,15 @@ gbl:
 ```
 
 先在 Nacos 对应分组发布配置，再用 `gbl run .` 启动。只需要发现下游时可设置 `discovery.register: false`。调用方启用 `gbl.cloud.client.enabled`，引入 Cloud Client，通过 `@Client("user-service")` 生成代理。静态地址按服务名优先，其他名称首次调用时建立共享订阅。
+
+## 多节点部署
+
+| 组件 | 配置与行为 |
+| --- | --- |
+| [Nacos](/docs/nacos) | 用 `server-addrs` 替换 `server-addr`，配置中心和注册发现共用节点列表 |
+| [RocketMQ](/docs/rocketmq) | 用 `endpoints` 替换 `endpoint`，生产者和消费者连接同一集群的多个 Proxy |
+| [Database 与 GORM](/docs/database) | `sources` 定义独立数据库，`replicas` 定义只读副本，事务固定在当前主库。见 [PostgreSQL 一主两备与独立报表库示例](https://github.com/gblgo/examples/tree/main/microservices/database/postgres) |
+| [Seata](/docs/seata) | MySQL 和 PostgreSQL 的 AT/XA、TCC 预留与确认、Saga 状态机补偿、官方 Raft 注册中心 |
 
 ## 声明式调用与请求头
 
@@ -137,9 +146,9 @@ func reserve(order Order) error {
 
 处理函数成功返回后确认消息。解码失败、处理出错、panic 或超时均不确认。Broker 可能重复投递，业务侧应使用订单号等稳定键防止重复扣减。可在处理函数首参添加 `context.Context`，用 `rocketmq.FromContext(ctx)` 读取投递次数等信息。参见[失败重投和重启去重示例](https://github.com/gblgo/examples/tree/main/microservices/rocketmq)。
 
-## Redis 单体缓存
+## Redis 缓存
 
-引入 `github.com/gblgo/contrib/cache/redis`，开启 `gbl.cache.redis.enabled` 并设置 `gbl.cache.redis.addr`。使用 `redis.Get(key)`、`redis.Set(key, value, time.Minute)`、`redis.Del(key)`。用 `errors.Is(err, redis.Nil)` 区分未命中和读写错误。`redis.Client()` 返回共享的 go-redis 客户端和错误。Boot 负责连接检查和释放，见 [Redis 示例](https://github.com/gblgo/examples/tree/main/microservices/redis)。
+引入 `github.com/gblgo/contrib/cache/redis`，开启 `gbl.cache.redis.enabled`。通过 `mode` 选择单机、哨兵或集群。固定主从、哨兵和集群都可开启 `read-from-replicas`。普通读取用 `redis.Get`，写后立即读用 `redis.GetPrimary`，写入和删除用 `redis.Set` 和 `redis.Del`。详见 [Redis 配置与读写路由](/docs/redis)和[官方示例](https://github.com/gblgo/examples/tree/main/microservices/redis)。
 
 ## 其他集成
 
@@ -153,7 +162,7 @@ func reserve(order Order) error {
 | CLI | `v0.1.1-rc.1` |
 | MySQL AT | MySQL 8.0.46、Seata Server 2.6.0、Seata Go SDK v2.2.0 |
 
-表中 Go 模块版本来自本地候选包，尚未发布。首轮关闭工作区并使用独立缓存的构建覆盖了原有 6 个示例模块。新增 5 个模块使用共享工作区构建。数据库示例通过 SQLite 验证 Mapper、SQL 和本地事务，双服务示例验证链路、限流、熔断和指标。MySQL AT 是单独的实机联调。
+表中 Go 模块版本来自本地候选包，尚未发布。首轮关闭工作区并使用独立缓存的构建覆盖了原有 6 个示例模块。新增 5 个模块使用共享工作区构建。数据库示例通过 SQLite 验证 Mapper、SQL 和本地事务，另用 PostgreSQL 17.7 验证独立报表库、双备轮询、回放延迟、备库离线回主与恢复。双服务示例验证链路、限流、熔断和指标。MySQL AT 是单独的实机联调。
 
 1. 开发时使用配套源码和工作区根目录的 `go.work`。运行 `go env GOWORK` 确认选中了该文件。普通 Web 项目只引入核心即可。
 2. 版本发布后，在独立应用中固定需要的模块和 CLI 版本。先移除应用中指向同级源码的 `replace`，再关闭工作区并执行 `go mod tidy` 和 `go mod verify`。检查并提交应用的 `go.mod`、`go.sum`。

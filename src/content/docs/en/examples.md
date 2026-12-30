@@ -22,17 +22,18 @@ Open the [order endpoint](http://127.0.0.1:9821/orders/42) from another terminal
 | Source and instructions | Guide | Requirements |
 | --- | --- | --- |
 | [Zap + Lumberjack](https://github.com/gblgo/examples/tree/main/microservices/logging) | [Log rotation and redaction](/docs/zap) | No external service |
-| [JWT + Casbin](https://github.com/gblgo/examples/tree/main/microservices/security) | [Login and role policies](/docs/security) | Local key pair |
+| [JWT + Casbin](https://github.com/gblgo/examples/tree/main/microservices/security) | [File and database authorization policies](/docs/security) | Local key pair |
 | [OSS / MinIO](https://github.com/gblgo/examples/tree/main/microservices/storage) | [Object operations and signed URLs](/docs/storage) | A test bucket on one provider |
-| [Swagger UI](https://github.com/gblgo/examples/tree/main/microservices/swagger) | [Interactive API docs](/docs/swagger) | No external service |
+| [Swagger UI](https://github.com/gblgo/examples/tree/main/microservices/swagger) | [OpenAPI validation and shared models](/docs/swagger) | No external service |
 | [GoLand / VS Code](https://github.com/gblgo/examples/tree/main/microservices/ide) | [Group debugging](/docs/ide) | Two local processes |
-| [Database / GORM](https://github.com/gblgo/examples/tree/main/microservices/database) | [Mappers and transactions](/docs/database) | CGO and a C compiler for SQLite |
-| [Redis](https://github.com/gblgo/examples/tree/main/microservices/redis) | [Cache hits and expiry](/docs/redis) | Standalone Redis |
-| [Nacos](https://github.com/gblgo/examples/tree/main/microservices/alibaba) | [Configuration and discovery](/docs/nacos) · [Go/Java calls](/docs/microservices) | Nacos, plus Java for interop |
+| [Database / GORM](https://github.com/gblgo/examples/tree/main/microservices/database) | [Native SQL, DBResolver and transactions](/docs/database) | CGO and a C compiler for SQLite |
+| [PostgreSQL](https://github.com/gblgo/examples/tree/main/microservices/database/postgres) | [Multiple sources, standby reads, lag and fallback](/docs/database) | Business and reporting databases, plus two streaming standbys for the cluster profile |
+| [Redis](https://github.com/gblgo/examples/tree/main/microservices/redis) | [Replica reads, primary reads and deletion](/docs/redis) | Standalone, fixed replicas, Sentinel or Cluster |
+| [Nacos](https://github.com/gblgo/examples/tree/main/microservices/alibaba) | [Multi-server configuration and discovery](/docs/nacos) · [Go/Java calls](/docs/microservices) | Nacos, plus Java for interop |
 | [Sentinel / OTel / Prometheus](https://github.com/gblgo/examples/tree/main/microservices/governance) | [Traffic control](/docs/sentinel) · [Tracing](/docs/opentelemetry) · [Metrics](/docs/prometheus) | Static addresses, optional collector |
 | [Custom queue](https://github.com/gblgo/examples/tree/main/microservices/governance/order-service) | [`@Async` and `@Worker`](/docs/async) | Reuse both governance services |
-| [RocketMQ](https://github.com/gblgo/examples/tree/main/microservices/rocketmq) | [Redelivery and deduplication](/docs/rocketmq) | RocketMQ 5.x and Proxy |
-| [Seata AT](https://github.com/gblgo/examples/tree/main/microservices/seata) | [Cross-database rollback](/docs/seata) | Seata Server and MySQL 8 |
+| [RocketMQ](https://github.com/gblgo/examples/tree/main/microservices/rocketmq) | [Multiple proxies and deduplication](/docs/rocketmq) | RocketMQ 5.x and Proxy |
+| [Seata](https://github.com/gblgo/examples/tree/main/microservices/seata) | [AT, XA, TCC, Saga and Raft](/docs/seata) | Seata Server. AT/XA also require MySQL or PostgreSQL. Raft requires NamingServer |
 | [Nacos + Seata](https://github.com/gblgo/examples/tree/main/microservices/seata/nacos) | [Config reload](/docs/nacos) · [Transactions](/docs/seata) | Nacos, Seata Server and MySQL 8 |
 | [Docker / Kubernetes](https://github.com/gblgo/examples/tree/main/microservices/governance/deploy) | [Probes and rolling updates](/docs/deployment) | Docker or a Kubernetes cluster |
 

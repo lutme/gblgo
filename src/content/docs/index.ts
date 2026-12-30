@@ -111,7 +111,7 @@ export const areas: DocArea[] = [
         sections: [
           section('async', '异步任务与请求上下文', 'Async Tasks & Request Context'),
           section('rocketmq', 'RocketMQ 消息发送与消费', 'RocketMQ Messaging'),
-          section('seata', 'Seata AT 分布式事务', 'Seata AT Transactions'),
+          section('seata', 'Seata 分布式事务', 'Seata Transactions'),
         ],
       },
       {
@@ -131,7 +131,7 @@ export const areas: DocArea[] = [
       {
         title: label('数据与存储', 'Data & storage'),
         sections: [
-          section('redis', 'Redis 单机缓存', 'Redis Caching'),
+          section('redis', 'Redis 缓存', 'Redis Caching'),
           section('database', '数据库、Mapper 与事务', 'Databases, Mappers & Transactions'),
           section('storage', '对象存储 OSS 与 MinIO', 'Object Storage with OSS & MinIO'),
         ],
