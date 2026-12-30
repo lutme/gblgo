@@ -129,4 +129,22 @@ g, alice, reader
 
 ## 更新权限
 
+配置 `gbl.security.casbin.policy: database` 后使用 [Casbin 官方 GORM 适配器](https://github.com/casbin/gorm-adapter)。适配器复用默认主库连接池，单独创建 GORM 会话，关闭自动迁移。即使请求切换到其他数据源，权限仍从默认主库加载。只需启用 `gbl.datasource`，无需额外启用业务 GORM 组件。支持 MySQL、PostgreSQL、SQLite 和 SQL Server。请给应用已有 `casbin_rule` 表的读取权限，排序和角色关联由 Casbin 处理。
+
+```yaml
+gbl:
+  datasource:
+    enabled: true
+    driver: sqlite
+    dsn: "file:.local/policy.db?mode=ro"
+  security:
+    casbin:
+      enabled: true
+      model: model.conf
+      policy: database
+      exclude: [/login]
+```
+
+[安全示例](https://github.com/gblgo/examples/tree/main/microservices/security) 提供 `database` 配置。准备签名密钥、登录密码和策略表后，执行 `gbl run . --gbl.profiles.active=database`，复用文件策略的验证步骤。
+
 启用[共享数据源](/docs/database)并设置 `policy: database` 后，Casbin 按 `id` 从现有 `casbin_rule` 表读取 `ptype` 和 `v0` 至 `v5`。应用负责建表和写入策略。文件或数据库变更后调用 `casbin.Reload()`，失败时继续使用上一次成功加载的规则。若要限制用户只能读取自己的订单，还需按订单归属做业务校验，可调用 `casbin.Enforce(subject, object, action)` 并先处理错误。

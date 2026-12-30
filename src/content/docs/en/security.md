@@ -129,4 +129,22 @@ The annotation uses `/orders/:id`, so the policy must use `/orders/:id`. If you 
 
 ## Update policies
 
+Use the [Casbin GORM adapter](https://github.com/casbin/gorm-adapter) with `gbl.security.casbin.policy: database`. It reuses the default primary pool even when a request selects another source. The adapter creates its own GORM session and leaves automatic migration off. You only need `gbl.datasource`. Enabling the business GORM component is optional. Supported dialects are MySQL, PostgreSQL, SQLite and SQL Server. Grant the application read access to an existing `casbin_rule` table. Casbin handles ordering and role links.
+
+```yaml
+gbl:
+  datasource:
+    enabled: true
+    driver: sqlite
+    dsn: "file:.local/policy.db?mode=ro"
+  security:
+    casbin:
+      enabled: true
+      model: model.conf
+      policy: database
+      exclude: [/login]
+```
+
+The [security example](https://github.com/gblgo/examples/tree/main/microservices/security) includes a `database` profile. Prepare the signing keys, passwords and table first. Run `gbl run . --gbl.profiles.active=database` and repeat the file policy checks.
+
 Enable the [shared datasource](/docs/database) and set `policy: database` to read `ptype` and `v0` through `v5` from the existing `casbin_rule` table ordered by `id`. The application owns schema migrations and policy writes. Call `casbin.Reload()` after file or database changes. A failed reload keeps the last working policy. To restrict orders to their owners, add a business-level ownership check. You can call `casbin.Enforce(subject, object, action)` and handle its error before using the result.
