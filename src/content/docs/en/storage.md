@@ -1,10 +1,26 @@
 # Object storage with Alibaba Cloud OSS and MinIO
 
-The [object storage example](https://github.com/gblgo/examples/tree/main/microservices/storage) exposes the same HTTP routes for text uploads, downloads, metadata, temporary links and deletion on either provider. [Prepare the workspace](/docs/examples) and a dedicated, existing test bucket. This walkthrough overwrites and deletes `gbl-demo/hello.txt`.
+The [official example](https://github.com/gblgo/examples/tree/main/microservices/storage) serves two route groups in one process. OSS and MinIO each own their SDK, credentials, connections and bucket. Use either or both. The package you call selects the service.
 
-## Choose a provider
+## Import the modules you need
 
-Open PowerShell 7 in `examples/microservices/storage`. The base `application.yaml` selects MinIO by default. Choose one profile below and stop the current process before switching.
+| Service | Import | Configuration | Example route |
+| --- | --- | --- | --- |
+| Alibaba Cloud OSS | `github.com/gblgo/contrib/storage/oss` | `gbl.storage.oss` | `/oss/objects/{name}` |
+| MinIO | `github.com/gblgo/contrib/storage/minio` | `gbl.storage.minio` | `/minio/objects/{name}` |
+
+Use the [source workspace](/docs/examples) until the two `v0.3.0` tags are published. After publication, run the commands for the modules you need.
+
+```sh
+go get github.com/gblgo/contrib/storage/oss@v0.3.0
+go get github.com/gblgo/contrib/storage/minio@v0.3.0
+```
+
+When migrating from `v0.2.0`, remove the parent `github.com/gblgo/contrib/storage` import and change the adapter imports from blank to regular imports. Replace calls like `storage.Put` with `oss.Put` or `minio.Put`. Qualify `ObjectInfo` and `ErrUnavailable` with the same package. Keep the existing YAML sections, remove the old parent workspace entry and run `go mod tidy` and `go mod verify` after publication. Until migration, keep the old parent and the adapters you use pinned together at `v0.2.0`.
+
+## Run the example
+
+Open PowerShell 7 in `examples/microservices/storage`. Use dedicated test buckets. The example overwrites and deletes `gbl-demo/hello.txt`. The example's `application.yaml` preselects the `minio` profile. You can also choose `oss` or `both`. Stop the current process before switching.
 
 ```yaml
 gbl:
@@ -14,7 +30,7 @@ gbl:
     port: 9823
 ```
 
-You can import both adapters. Enabling both fails startup. With neither enabled, operations on valid keys return `storage.ErrUnavailable`.
+For a valid key, a disabled adapter returns its own `oss.ErrUnavailable` or `minio.ErrUnavailable`. Its example routes return HTTP 503 without switching buckets.
 
 ### Local MinIO
 
@@ -64,12 +80,21 @@ gbl run .
 
 For temporary credentials also set `OSS_SESSION_TOKEN`. The SDK selects the endpoint from the region. A custom `endpoint` accepts a hostname or an HTTP(S) origin. Set `path-style: true` for compatible endpoints that require the bucket in the path.
 
-## Verify the requests
+### Enable OSS and MinIO together
 
-Connect directly over loopback. In a second PowerShell 7 terminal run the requests below. The script shows only the field names of the signed links.
+Set both sets of credentials and the OSS bucket in one terminal. Start the application once. The `application-both.yaml` profile enables both `oss` and `minio` under `gbl.storage`. Each client's reads, writes and deletes target its own bucket, even for identical keys.
 
 ```powershell
-$url = 'http://127.0.0.1:9823/objects/hello.txt'
+$env:GBL_PROFILES_ACTIVE = 'both'
+gbl run .
+```
+
+## Verify the requests
+
+Connect directly over loopback. In a second PowerShell 7 terminal run the requests below. The script shows only the field names of the signed links. These requests use MinIO. Replace `/minio/` with `/oss/` for OSS. With both enabled, upload different values to each bucket, delete one and check that the other still downloads.
+
+```powershell
+$url = 'http://127.0.0.1:9823/minio/objects/hello.txt'
 Invoke-RestMethod $url -Method Put -ContentType 'application/json' -Body '{"text":"hello"}'
 Invoke-RestMethod "$url/metadata"
 $links = Invoke-RestMethod "$url/links"
@@ -80,47 +105,45 @@ Invoke-RestMethod $url -Method Delete
 
 | Endpoint | Expected response |
 | --- | --- |
-| `PUT /objects/hello.txt` | `uploaded` |
-| `GET /objects/hello.txt/metadata` | `Key` is `gbl-demo/hello.txt` and `Size` is 5 bytes |
-| `GET /objects/hello.txt/links` | `get` and `put`, each valid for five minutes |
-| `GET /objects/hello.txt` | `hello` |
-| `DELETE /objects/hello.txt` | `deleted` |
+| `PUT /minio/objects/hello.txt` | `uploaded` |
+| `GET /minio/objects/hello.txt/metadata` | `Key` is `gbl-demo/hello.txt` and `Size` is 5 bytes |
+| `GET /minio/objects/hello.txt/links` | `get` and `put`, each valid for five minutes |
+| `GET /minio/objects/hello.txt` | `hello` |
+| `DELETE /minio/objects/hello.txt` | `deleted` |
 
 Startup checks configuration and credentials locally. The first operation contacts the storage service. For a `502`, check bucket name, endpoint, region and permissions. If interrupted, remove the demo object. Stop with Ctrl+C and close the terminals.
 
 ## Use storage in your application
 
-Keep the blank import for the provider you use. The functions below take a key you have already authorized. Supply the exact size in bytes or omit the third argument for an unknown length. Close the download stream after reading.
+This example uploads to OSS and streams a copy from OSS into MinIO. For a single service, import only its package. Authorize the key first. Supply the exact byte count when known, or omit it for a stream of unknown length. Close the download stream after reading.
 
 ```go
 import (
     "io"
     "time"
 
-    "github.com/gblgo/contrib/storage"
-    _ "github.com/gblgo/contrib/storage/minio"
-    _ "github.com/gblgo/contrib/storage/oss"
+    "github.com/gblgo/contrib/storage/minio"
+    "github.com/gblgo/contrib/storage/oss"
 )
 
 func upload(key string, src io.Reader, size int64) (string, error) {
-    if err := storage.Put(key, src, size); err != nil {
+    if err := oss.Put(key, src, size); err != nil {
         return "", err
     }
-    return storage.PresignGet(key, 5*time.Minute)
+    return oss.PresignGet(key, 5*time.Minute)
 }
 
-func download(key string, dst io.Writer) error {
-    src, err := storage.Get(key)
+func copyToMinIO(key string) error {
+    src, err := oss.Get(key)
     if err != nil {
         return err
     }
     defer src.Close()
-    _, err = io.Copy(dst, src)
-    return err
+    return minio.Put(key, src)
 }
 ```
 
-`storage.Stat(key)` also returns the content type, ETag and modification time. `storage.Delete(key)` removes the object. `storage.PresignPut(key, ttl)` creates an upload link. Set a lifetime between one second and seven days. Treat signed URLs as credentials and keep them out of logs.
+Each package exposes `Put`, `Get`, `Stat`, `Delete`, `PresignGet` and `PresignPut`. Metadata has type `oss.ObjectInfo` or `minio.ObjectInfo`. Signed links last one second to seven days. Keep them out of logs.
 
 Use UTF-8 keys up to 1023 bytes. Empty path segments, backslashes, dot segments and line breaks are rejected. The demo further restricts names and prefixes. In a deployed service, authorize access to each object before performing an operation.
 

@@ -1,10 +1,26 @@
 # 阿里云 OSS 与 MinIO 对象存储
 
-[对象存储示例](https://github.com/gblgo/examples/tree/main/microservices/storage)用同一组 HTTP 接口上传和下载文本、查看元数据、生成临时链接及删除对象。请先准备[配套工作区](/docs/examples)和一个已创建的专用测试桶。验证过程会覆盖并删除 `gbl-demo/hello.txt`。
+[官方示例](https://github.com/gblgo/examples/tree/main/microservices/storage)在同一进程内提供两组对象接口。OSS 和 MinIO 分别管理自己的 SDK、凭据、连接和存储桶，可以单独使用，也可以同时启用。调用哪个包，就访问哪个存储服务。
 
-## 选择存储服务
+## 直接引入需要的模块
 
-在 `examples/microservices/storage` 目录打开 PowerShell 7。`application.yaml` 默认使用 MinIO，按需选择下面一个配置启动。切换前先停止当前进程。
+| 存储服务 | 导入路径 | 配置段 | 示例接口 |
+| --- | --- | --- | --- |
+| 阿里云 OSS | `github.com/gblgo/contrib/storage/oss` | `gbl.storage.oss` | `/oss/objects/{name}` |
+| MinIO | `github.com/gblgo/contrib/storage/minio` | `gbl.storage.minio` | `/minio/objects/{name}` |
+
+两个模块的 `v0.3.0` 标签尚未发布，现阶段请使用[源码工作区](/docs/examples)。发布后，按需执行下面的命令。
+
+```sh
+go get github.com/gblgo/contrib/storage/oss@v0.3.0
+go get github.com/gblgo/contrib/storage/minio@v0.3.0
+```
+
+从 `v0.2.0` 迁移时，移除公共包 `github.com/gblgo/contrib/storage` 的导入，将适配器的匿名导入改为普通导入。把 `storage.Put` 等调用改为 `oss.Put` 或 `minio.Put`，同时更新 `ObjectInfo`、`ErrUnavailable` 的包名。保留原有 YAML 配置段，删除工作区里的公共模块条目，发布后执行 `go mod tidy` 和 `go mod verify`。暂不迁移的项目可继续将公共包和使用的适配器一起固定在 `v0.2.0`。
+
+## 运行示例
+
+在 `examples/microservices/storage` 目录使用 PowerShell 7。准备专用测试桶，示例会覆盖并删除 `gbl-demo/hello.txt`。示例的 `application.yaml` 预选了 `minio` 配置，也可以选择 `oss` 或 `both`。切换前先停止当前进程。
 
 ```yaml
 gbl:
@@ -14,7 +30,7 @@ gbl:
     port: 9823
 ```
 
-两个适配器都可以匿名导入，同时启用会导致启动失败。没有启用任何适配器时，使用有效对象键调用存储接口会返回 `storage.ErrUnavailable`。
+未启用的模块对有效对象键返回自己的 `oss.ErrUnavailable` 或 `minio.ErrUnavailable`。示例中对应的接口返回 HTTP 503，不会自动切换到另一个桶。
 
 ### 本地 MinIO
 
@@ -64,12 +80,21 @@ gbl run .
 
 临时凭据还需设置 `OSS_SESSION_TOKEN`。SDK 根据地域选择服务地址。自定义 `endpoint` 可填主机名或完整的 HTTP(S) 地址。兼容端点若要求桶名位于路径中，添加 `path-style: true`。
 
-## 验证读写
+### 同时启用 OSS 和 MinIO
 
-服务仅允许本机回环直连。打开第二个 PowerShell 7 终端执行以下请求。脚本仅显示预签名链接的字段名。
+在同一个终端准备上面两组环境变量，然后只启动一次。`application-both.yaml` 在 `gbl.storage` 下分别启用了 `oss` 与 `minio`。两个客户端可以使用相同的对象键，读写和删除分别作用于各自的桶。
 
 ```powershell
-$url = 'http://127.0.0.1:9823/objects/hello.txt'
+$env:GBL_PROFILES_ACTIVE = 'both'
+gbl run .
+```
+
+## 验证读写
+
+服务仅允许本机回环直连。打开第二个 PowerShell 7 终端执行以下请求。脚本仅显示预签名链接的字段名。 以下请求使用 MinIO。验证 OSS 时，将地址中的 `/minio/` 换成 `/oss/`。双开时可在两边写入不同内容，删除一边的对象后验证另一边仍可下载。
+
+```powershell
+$url = 'http://127.0.0.1:9823/minio/objects/hello.txt'
 Invoke-RestMethod $url -Method Put -ContentType 'application/json' -Body '{"text":"hello"}'
 Invoke-RestMethod "$url/metadata"
 $links = Invoke-RestMethod "$url/links"
@@ -80,47 +105,45 @@ Invoke-RestMethod $url -Method Delete
 
 | 接口 | 预期结果 |
 | --- | --- |
-| `PUT /objects/hello.txt` | `uploaded` |
-| `GET /objects/hello.txt/metadata` | `Key` 为 `gbl-demo/hello.txt`，`Size` 为 5 字节 |
-| `GET /objects/hello.txt/links` | `get` 和 `put`，有效期为五分钟 |
-| `GET /objects/hello.txt` | `hello` |
-| `DELETE /objects/hello.txt` | `deleted` |
+| `PUT /minio/objects/hello.txt` | `uploaded` |
+| `GET /minio/objects/hello.txt/metadata` | `Key` 为 `gbl-demo/hello.txt`，`Size` 为 5 字节 |
+| `GET /minio/objects/hello.txt/links` | `get` 和 `put`，有效期为五分钟 |
+| `GET /minio/objects/hello.txt` | `hello` |
+| `DELETE /minio/objects/hello.txt` | `deleted` |
 
 启动阶段检查配置和凭据，首次操作会访问存储服务。若返回 `502`，检查桶名、地址、地域和权限。若中断操作，请清理示例对象。按 Ctrl+C 停止并关闭终端。
 
 ## 在自己的应用中使用
 
-按需保留对应的匿名导入。以下函数接收已完成授权的对象键。上传长度按字节计算，未知时可省略第三个参数。读取后应及时关闭下载流。
+下面演示直接上传到 OSS，并将 OSS 对象流式复制到 MinIO。单独使用时，只导入需要的包。调用前先校验业务权限。传入已知的字节数，未知长度可省略。下载后关闭读取流。
 
 ```go
 import (
     "io"
     "time"
 
-    "github.com/gblgo/contrib/storage"
-    _ "github.com/gblgo/contrib/storage/minio"
-    _ "github.com/gblgo/contrib/storage/oss"
+    "github.com/gblgo/contrib/storage/minio"
+    "github.com/gblgo/contrib/storage/oss"
 )
 
 func upload(key string, src io.Reader, size int64) (string, error) {
-    if err := storage.Put(key, src, size); err != nil {
+    if err := oss.Put(key, src, size); err != nil {
         return "", err
     }
-    return storage.PresignGet(key, 5*time.Minute)
+    return oss.PresignGet(key, 5*time.Minute)
 }
 
-func download(key string, dst io.Writer) error {
-    src, err := storage.Get(key)
+func copyToMinIO(key string) error {
+    src, err := oss.Get(key)
     if err != nil {
         return err
     }
     defer src.Close()
-    _, err = io.Copy(dst, src)
-    return err
+    return minio.Put(key, src)
 }
 ```
 
-`storage.Stat(key)` 还会返回内容类型、ETag 和修改时间。`storage.Delete(key)` 删除指定对象。`storage.PresignPut(key, ttl)` 生成临时上传地址。签名时长支持 1 秒至 7 天。预签名地址等同于临时凭据，避免写入日志。
+两个包各自提供 `Put`、`Get`、`Stat`、`Delete`、`PresignGet` 和 `PresignPut`。元数据类型分别是 `oss.ObjectInfo` 和 `minio.ObjectInfo`。预签名有效期为 1 秒到 7 天，避免将临时链接写入日志。
 
 对象键使用 UTF-8，最多 1023 字节，禁止空路径段、反斜杠、点路径段和换行。示例额外限制文件名和前缀。实际服务应先验证调用方对具体对象的权限。
 
