@@ -73,6 +73,18 @@ func preview(input User) User {
 	return input
 }
 
+type UserPage struct {
+	Items []User `doc:"当前页用户"`
+	Total int64  `doc:"用户总数" example:"1"`
+}
+
+// @Operation("查看用户列表")
+// @Tag("用户")
+// @Get("/users")
+func listUsers() UserPage {
+	return UserPage{Items: []User{{Id: 1001, Username: "张三", Active: true}}, Total: 1}
+}
+
 // @Hidden
 // @Get("/health")
 func health() string { return "ok" }
@@ -114,6 +126,10 @@ gbl: route [POST /swagger/health] conflicts with a reserved Swagger endpoint (gb
 保留范围随配置变化。例如，把 `path` 改为 `/docs/ui`、`document-path` 改为 `/docs/spec.json` 后，原来的 `/swagger` 和 `/openapi.json` 就能用于业务路由。设置 `gbl.swagger.enabled: false` 会解除全部保留。
 
 ## 查看与验证
+
+[kin-openapi](https://github.com/getkin/kin-openapi) 根据 Go 类型生成模型、解析本地引用，并在 Boot 提供 Swagger UI 前校验 OpenAPI 3.0.3 文档。GBL 负责映射路由注解、绑定名称及 `doc`、`example` 标签。省略 JSON 标签时，`UserInput` 的请求字段为 `id`，`User` 的响应字段为 `Id`。`@Param` 只覆盖当前接口的字段说明。文档无效时启动失败，通过时日志会记录路径数和模型数。
+
+打开 [Swagger 示例](https://github.com/gblgo/examples/tree/main/microservices/swagger) 的 `/openapi.json`。`GET /users` 的响应引用 `UserPage`，其中 `Items.items` 指向 `#/components/schemas/User`。对比 `POST /users/preview`，两个接口复用同一响应模型。
 
 执行 `gbl run .` 后打开 [Swagger UI](http://127.0.0.1:9824/swagger)，选择 **Try it out**，或在另一个 Bash 终端执行以下请求。
 

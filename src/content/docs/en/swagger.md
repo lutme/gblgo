@@ -73,6 +73,18 @@ func preview(input User) User {
 	return input
 }
 
+type UserPage struct {
+	Items []User `doc:"Users on this page"`
+	Total int64  `doc:"Total users" example:"1"`
+}
+
+// @Operation("List users")
+// @Tag("Users")
+// @Get("/users")
+func listUsers() UserPage {
+	return UserPage{Items: []User{{Id: 1001, Username: "Alex", Active: true}}, Total: 1}
+}
+
 // @Hidden
 // @Get("/health")
 func health() string { return "ok" }
@@ -114,6 +126,10 @@ gbl: route [POST /swagger/health] conflicts with a reserved Swagger endpoint (gb
 The reservations follow the configuration. For example, setting `path` to `/docs/ui` and `document-path` to `/docs/spec.json` frees `/swagger` and `/openapi.json` for application routes. Setting `gbl.swagger.enabled: false` releases both reservations.
 
 ## Inspect and verify
+
+[kin-openapi](https://github.com/getkin/kin-openapi) generates schemas from Go types, resolves local references and validates the OpenAPI 3.0.3 document before Boot serves Swagger UI. GBL maps route annotations, binding names, `doc` and `example` tags. A field without a JSON tag can appear as `id` in `UserInput` and `Id` in `User`. An operation's `@Param` override stays local to that operation. A malformed document aborts startup. On success the log reports path and schema counts.
+
+Open `/openapi.json` in the [Swagger example](https://github.com/gblgo/examples/tree/main/microservices/swagger). The response for `GET /users` references `UserPage`, whose `Items.items` points to `#/components/schemas/User`. Compare it with `POST /users/preview`, which uses the same response model.
 
 Run `gbl run .` and open [Swagger UI](http://127.0.0.1:9824/swagger). Select **Try it out** or send these requests from a second Bash terminal.
 
