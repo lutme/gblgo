@@ -110,7 +110,6 @@ export const areas: DocArea[] = [
         title: label('异步与事务', 'Tasks & transactions'),
         sections: [
           section('async', '异步任务与请求上下文', 'Async Tasks & Request Context'),
-          section('rocketmq', 'RocketMQ 消息发送与消费', 'RocketMQ Messaging'),
           section('seata', 'Seata 分布式事务', 'Seata Transactions'),
         ],
       },
@@ -126,7 +125,7 @@ export const areas: DocArea[] = [
   {
     id: 'plugins',
     title: label('插件生态', 'Plugins'),
-    description: label('集成数据存储和身份认证，配置开发工具。', 'Data stores, access control and developer tools.'),
+    description: label('集成消息队列、数据存储和身份认证，配置开发工具。', 'Messaging, data stores, access control and developer tools.'),
     groups: [
       {
         title: label('数据与存储', 'Data & storage'),
@@ -139,6 +138,7 @@ export const areas: DocArea[] = [
       {
         title: label('应用集成', 'Integrations'),
         sections: [
+          section('rocketmq', 'RocketMQ 消息发送与消费', 'RocketMQ Messaging'),
           section('zap', 'Zap 日志与文件轮转', 'Zap & Log Rotation'),
           section('security', 'JWT 认证与 Casbin 授权', 'JWT & Casbin'),
           section('swagger', 'Swagger UI 与 OpenAPI', 'Swagger UI & OpenAPI'),

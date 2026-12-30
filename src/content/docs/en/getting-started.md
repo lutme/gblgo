@@ -2,7 +2,7 @@
 
 Start with a runnable annotated-route application, then add query, path, JSON, and middleware handling. Every complete program uses current APIs and requires Go 1.27+.
 
-These examples target `v0.2.0`. Until publication, use the matching source and CLI from the [examples guide](/docs/examples). The commands below install published versions.
+The basic examples use the published `v0.2.0` modules. For [Contrib RocketMQ](/docs/rocketmq), follow the [examples guide](/docs/examples) to select the matching CLI.
 
 Use Go **1.27+**. The GBL plugins for GoLand and VS Code can install the CLI and set up your user PATH. For manual installation, run the following commands.
 

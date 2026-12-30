@@ -2,7 +2,7 @@
 
 本节先建立一个可运行的注解路由应用，再演示 query、路径、JSON 和中间件。所有完整程序都使用当前 API，要求 Go 1.27+。
 
-本页示例面向 `v0.2.0`。发布前请按[官方示例](/docs/examples)使用配套源码和 CLI。下方命令安装的是已发布版本。
+基础示例使用已发布的 `v0.2.0`。使用 [Contrib RocketMQ](/docs/rocketmq) 时，请按[官方示例](/docs/examples)选择配套的 CLI。
 
 使用 Go **1.27+**。GoLand 和 VS Code 的 GBL 插件可以自动安装 CLI 并配置用户 PATH。手动安装时执行以下命令。
 

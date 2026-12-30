@@ -256,7 +256,7 @@ A custom Logger panic enters emergency diagnostics and exits the process, rather
 
 ## CLI entry point
 
-Until `v0.2.0` is published, [build the matching CLI locally](/docs/examples). The following command installs a published version.
+The following command installs the latest published CLI. For `@Consumer` with [Contrib RocketMQ](/docs/rocketmq), [build the CLI locally](/docs/examples) until `v0.2.1` is published.
 
 Install the standalone CLI with `go install github.com/gblgo/cli/cmd/gbl@latest`. Use `gbl run`, `gbl test` and `gbl build` from the main package. Optional editor setup uses `gbl init --vscode` or `gbl init --goland`. See [CLI & IDE](/docs/cli).
 

@@ -19,7 +19,7 @@ GBL CLI 是独立的开发工具。它扫描活动源码中的注解，生成路
 
 ### 手动安装
 
-`@latest` 安装已发布的 CLI。`v0.2.0` 发布前，请按[官方示例](/docs/examples)从源码构建配套 CLI。发布后，将下方命令的 `@latest` 改为 `@v0.2.0` 即可固定版本。手动安装和 `gbl init` 都不会修改 PATH。
+`@latest` 安装最新已发布的 CLI。Contrib RocketMQ 需要新版 `@Consumer` 生成器，CLI `v0.2.1` 发布前请从[源码工作区](/docs/examples)构建。新版 CLI 会根据项目导入选择新旧适配器，只有注解时再检查 `go.mod`。手动安装和 `gbl init` 都不会修改 PATH。
 
 ```bash
 go install github.com/gblgo/cli/cmd/gbl@latest

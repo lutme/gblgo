@@ -6,7 +6,7 @@ Route handlers support `@Operation`, `@Description`, `@Tag`, `@Param`, `@Respons
 
 ## Complete example: main and a controller package
 
-These examples target `v0.2.0`. Until publication, use the matching source and CLI from the [examples guide](/docs/examples). The commands below install published versions.
+The basic examples use the published `v0.2.0` modules. For [Contrib RocketMQ](/docs/rocketmq), follow the [examples guide](/docs/examples) to select the matching CLI.
 
 Use Go **1.27+**. The GBL plugins for GoLand and VS Code can install the CLI and set up your user PATH. For manual installation, run the following commands.
 
@@ -150,7 +150,7 @@ It is only a path prefix: no group handle, group middleware, or `@GroupUse`. Inj
 
 ## @Consumer message handling
 
-Import the RocketMQ adapter and use `@Consumer("Orders")` on a package function. Supported signatures are `func(T) error` and `func(context.Context, T) error`. Register each topic once. The CLI generates the subscription at build time. Export subpackage handlers and keep HTTP annotations on separate functions.
+Import `github.com/gblgo/contrib/mq/rocketmq`, configure `gbl.mq.rocketmq` and use `@Consumer("Orders")` on a package function. Supported signatures are `func(T) error` and `func(context.Context, T) error`. Register each topic once. The CLI generates the subscription at build time. Export subpackage handlers and keep HTTP annotations on separate functions.
 
 ## Duplicate routes
 

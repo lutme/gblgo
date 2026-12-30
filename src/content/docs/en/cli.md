@@ -19,7 +19,7 @@ GoLand keeps a manually pinned executable local to the project and leaves PATH u
 
 ### Install manually
 
-`@latest` installs the latest published CLI. Until `v0.2.0` is published, [build the matching CLI from source](/docs/examples). After publication, replace `@latest` with `@v0.2.0` to pin that version. Manual installation and `gbl init` leave PATH unchanged.
+`@latest` installs the latest published CLI. For Contrib RocketMQ, [build from source](/docs/examples) until CLI `v0.2.1` is available. The updated `@Consumer` generator follows application imports and checks `go.mod` for annotation-only consumers. Manual installation and `gbl init` leave PATH unchanged.
 
 ```bash
 go install github.com/gblgo/cli/cmd/gbl@latest

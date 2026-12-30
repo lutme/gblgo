@@ -6,7 +6,7 @@
 
 ## 完整示例：main 加 controller 包
 
-本页示例面向 `v0.2.0`。发布前请按[官方示例](/docs/examples)使用配套源码和 CLI。下方命令安装的是已发布版本。
+基础示例使用已发布的 `v0.2.0`。使用 [Contrib RocketMQ](/docs/rocketmq) 时，请按[官方示例](/docs/examples)选择配套的 CLI。
 
 使用 Go **1.27+**。GoLand 和 VS Code 的 GBL 插件可以自动安装 CLI 并配置用户 PATH。手动安装时执行以下命令。
 
@@ -150,7 +150,7 @@ package controller
 
 ## @Consumer 消息消费
 
-在引入 RocketMQ 适配器的项目中，为普通函数添加 `@Consumer("Orders")`。支持 `func(T) error` 或 `func(context.Context, T) error`，每个主题只注册一次。CLI 在构建时生成订阅注册。子包处理函数需要导出，不能与 HTTP 路由注解叠加。
+引入 `github.com/gblgo/contrib/mq/rocketmq` 并配置 `gbl.mq.rocketmq` 后，为普通函数添加 `@Consumer("Orders")`。支持 `func(T) error` 或 `func(context.Context, T) error`，每个主题只注册一次。CLI 在构建时生成订阅注册。子包处理函数需要导出，不能与 HTTP 路由注解叠加。
 
 ## 重复路由
 

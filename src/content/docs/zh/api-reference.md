@@ -256,7 +256,7 @@ func Print(msg string, keysAndValues ...any)
 
 ## CLI 入口
 
-`v0.2.0` 发布前，请按[官方示例](/docs/examples)构建配套 CLI。以下安装命令获取已发布版本。
+下方命令安装已发布的 CLI。使用 [Contrib RocketMQ](/docs/rocketmq) 的 `@Consumer` 时，CLI `v0.2.1` 发布前请先[从源码构建](/docs/examples)。
 
 使用 `go install github.com/gblgo/cli/cmd/gbl@latest` 安装独立 CLI，然后在应用 main 包目录使用 `gbl run`、`gbl test` 和 `gbl build`。`gbl init --vscode` 和 `gbl init --goland` 用于可选的 IDE 配置。详见 [CLI 与 IDE](/docs/cli)。
 

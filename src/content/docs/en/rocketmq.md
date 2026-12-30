@@ -2,6 +2,30 @@
 
 When the order service finishes publishing, the stock service may still be processing the message. First check delivery and acknowledgment in one process. Then use the two-service example to exercise deduplication.
 
+## Using the Contrib adapter
+
+RocketMQ is a [Contrib plugin](https://github.com/gblgo/contrib/tree/main/mq/rocketmq). It works in a standalone application with GBL and Boot. It does not require service discovery or a Cloud client.
+
+| Setting | Published Cloud Alibaba adapter | Contrib adapter |
+| --- | --- | --- |
+| Go import | `github.com/gblgo/cloud-alibaba/rocketmq` | `github.com/gblgo/contrib/mq/rocketmq` |
+| YAML section | `gbl.cloud.rocketmq` | `gbl.mq.rocketmq` |
+| Single proxy override | `GBL_CLOUD_ROCKETMQ_ENDPOINT` | `GBL_MQ_ROCKETMQ_ENDPOINT` |
+| Repository tag | `rocketmq/v0.2.0` | `mq/rocketmq/v0.2.0` (planned) |
+
+Existing applications can stay on the original tag. For a migration, switch the import, all profiles, command-line flags and environment variables together. Keep the topic and consumer group unchanged. Use one adapter per application. If all imports are generated, keep an explicit blank import so that `go mod tidy` retains the module.
+
+Until the new module and CLI `v0.2.1` are published, use the [source workspace](/docs/examples). CLI `v0.2.0` generates subscriptions for the old module. After publication, install the matching versions in the application directory.
+
+```sh
+go install github.com/gblgo/cli/cmd/gbl@v0.2.1
+go get github.com/gblgo/contrib/mq/rocketmq@v0.2.0
+go mod tidy
+go mod verify
+```
+
+The adapter logs its producer and consumer roles and subscription count through GBL at startup. The SDK and server retain their own log settings.
+
 ## Send a first message
 
 Start RocketMQ 5.x with a reachable Proxy gRPC port. Create a dedicated normal topic `GuideOrders` and consumer group `GuideStock`. In the [local workspace](/docs/examples), create a main package with the RocketMQ module and this `application.yaml`.
@@ -10,7 +34,7 @@ Start RocketMQ 5.x with a reachable Proxy gRPC port. Create a dedicated normal t
 gbl:
   server:
     port: 9821
-  cloud:
+  mq:
     rocketmq:
       enabled: true
       endpoint: 127.0.0.1:8081
@@ -32,7 +56,7 @@ import (
     "errors"
     "strconv"
 
-    "github.com/gblgo/cloud-alibaba/rocketmq"
+    "github.com/gblgo/contrib/mq/rocketmq"
     "github.com/gblgo/gbl"
 )
 
@@ -93,7 +117,7 @@ Set `endpoints` to distinct Proxy gRPC addresses in one cluster. Use either the 
 
 ```yaml
 gbl:
-  cloud:
+  mq:
     rocketmq:
       enabled: true
       endpoints:
@@ -115,7 +139,7 @@ With the consumer stopped, the producer received confirmation for order 88. Afte
 
 ## Configuration reference
 
-All keys are relative to `gbl.cloud.rocketmq`. Declare at least one outbound topic or one consumer.
+All keys are relative to `gbl.mq.rocketmq`. Declare at least one outbound topic or one consumer.
 
 | Key | Default and constraints |
 | --- | --- |
@@ -123,7 +147,7 @@ All keys are relative to `gbl.cloud.rocketmq`. Declare at least one outbound top
 | `topics` | Unique outbound topic allowlist. Omit for a consumer-only service |
 | `group` | Required with consumers. One consumer group per process. Omit for a producer-only service |
 | `namespace` | Optional, empty by default |
-| `access-key`, `secret-key` | Supply both or neither. Use `GBL_CLOUD_ROCKETMQ_ACCESS_KEY` and `GBL_CLOUD_ROCKETMQ_SECRET_KEY` |
+| `access-key`, `secret-key` | Supply both or neither. Use `GBL_MQ_ROCKETMQ_ACCESS_KEY` and `GBL_MQ_ROCKETMQ_SECRET_KEY` |
 | `workers` | Default `1`, range `1–128`. Each worker handles one delivery at a time |
 | `timeout` | Default `5s`, positive. Applies to startup waiting, publishing and acknowledgment |
 | `handler-timeout` | Default `15s`. Handlers should honor context cancellation |

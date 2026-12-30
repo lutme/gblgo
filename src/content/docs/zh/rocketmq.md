@@ -2,6 +2,30 @@
 
 订单服务提交消息后，库存服务可能还没处理它。先用一个进程验证发送、接收和确认，再运行双服务示例检查重复投递。
 
+## 使用 Contrib 插件
+
+RocketMQ 已迁入 [Contrib](https://github.com/gblgo/contrib/tree/main/mq/rocketmq)。单体应用只需 GBL、Boot 和 RocketMQ 插件即可收发消息，无需注册中心或 Cloud 客户端。
+
+| 配置项 | 已发布的 Cloud Alibaba 适配器 | Contrib 插件 |
+| --- | --- | --- |
+| Go 导入路径 | `github.com/gblgo/cloud-alibaba/rocketmq` | `github.com/gblgo/contrib/mq/rocketmq` |
+| YAML 配置段 | `gbl.cloud.rocketmq` | `gbl.mq.rocketmq` |
+| 单个 Proxy 地址覆盖 | `GBL_CLOUD_ROCKETMQ_ENDPOINT` | `GBL_MQ_ROCKETMQ_ENDPOINT` |
+| 仓库标签 | `rocketmq/v0.2.0` | `mq/rocketmq/v0.2.0`（待发布） |
+
+已有项目可以继续用旧版。迁移时同时更新导入路径、所有环境的 YAML、命令行参数和环境变量，保持原有主题与消费组。每个应用只选择一个适配器。如果只有 CLI 生成的订阅代码需要这个包，请保留匿名导入，避免 `go mod tidy` 移除依赖。
+
+新模块和 CLI `v0.2.1` 发布前请使用[源码工作区](/docs/examples)。CLI `v0.2.0` 会生成旧模块的订阅代码。新版本发布后，在应用目录执行以下命令。
+
+```sh
+go install github.com/gblgo/cli/cmd/gbl@v0.2.1
+go get github.com/gblgo/contrib/mq/rocketmq@v0.2.0
+go mod tidy
+go mod verify
+```
+
+启动时，适配器通过 GBL 记录生产者和消费者是否启用以及订阅数量。SDK 和服务端沿用各自的日志设置。
+
 ## 先跑通一条消息
 
 准备 RocketMQ 5.x 和可访问的 Proxy gRPC 端口。为本例单独创建普通主题 `GuideOrders` 及消费组 `GuideStock`。在[配套工作区](/docs/examples)中新建一个使用 RocketMQ 模块的主程序，配置 `application.yaml`。
@@ -10,7 +34,7 @@
 gbl:
   server:
     port: 9821
-  cloud:
+  mq:
     rocketmq:
       enabled: true
       endpoint: 127.0.0.1:8081
@@ -32,7 +56,7 @@ import (
     "errors"
     "strconv"
 
-    "github.com/gblgo/cloud-alibaba/rocketmq"
+    "github.com/gblgo/contrib/mq/rocketmq"
     "github.com/gblgo/gbl"
 )
 
@@ -93,7 +117,7 @@ curl -i -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:982
 
 ```yaml
 gbl:
-  cloud:
+  mq:
     rocketmq:
       enabled: true
       endpoints:
@@ -115,7 +139,7 @@ gbl:
 
 ## 配置参考
 
-以下键位于 `gbl.cloud.rocketmq` 下。启动时至少声明一个发送主题或一个消费者。
+以下键位于 `gbl.mq.rocketmq` 下。启动时至少声明一个发送主题或一个消费者。
 
 | 键 | 默认值与约束 |
 | --- | --- |
@@ -123,7 +147,7 @@ gbl:
 | `topics` | 允许发送的主题列表，禁止重复。只消费时省略 |
 | `group` | 有消费者时必填，一个进程共用一个消费组。只发送时省略 |
 | `namespace` | 可选，默认空 |
-| `access-key`, `secret-key` | 同时设置或同时省略。支持 `GBL_CLOUD_ROCKETMQ_ACCESS_KEY` 和 `GBL_CLOUD_ROCKETMQ_SECRET_KEY` |
+| `access-key`, `secret-key` | 同时设置或同时省略。支持 `GBL_MQ_ROCKETMQ_ACCESS_KEY` 和 `GBL_MQ_ROCKETMQ_SECRET_KEY` |
 | `workers` | 默认 `1`，范围 `1–128`。每个工作协程一次处理一条消息 |
 | `timeout` | 默认 `5s`，必须为正。用于启动等待、发送和确认 |
 | `handler-timeout` | 默认 `15s`，消费处理时限。处理函数应响应上下文取消 |
