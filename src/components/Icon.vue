@@ -21,6 +21,8 @@ const paths = {
   plugins: 'M3 5h6a3 3 0 1 1 6 0h4v5a3 3 0 1 1 0 6v5h-5a3 3 0 1 0-6 0H3v-6a3 3 0 1 0 0-6Z',
   enter: 'M20 5v10H4m5-5-5 5 5 5',
   play: 'M6 4v16l14-8Z',
+  pause: 'M8 5v14M16 5v14',
+  replay: 'M3 11a9 9 0 1 1 2.4 7M3 4v7h7',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2',
   list: 'M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1',
   terminal: 'M4 6l6 6-6 6m9 0h7',

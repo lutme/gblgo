@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import CodeBlock from '@/components/CodeBlock.vue'
 import Icon from '@/components/Icon.vue'
 import QuickstartSection from './QuickstartSection.vue'
 import ExamplesSection from './ExamplesSection.vue'
-import { middlewareCode, scenarios } from '@/content/samples'
+import BindingFlow from './BindingFlow.vue'
+import { middlewareCode } from '@/content/samples'
 
 const panels = { quickstart: 'quick', showcase: 'bind', onion: 'middleware', examples: 'apps' } as const
 const route = useRoute()
@@ -14,11 +15,6 @@ watch(() => route.hash, hash => {
   const key = hash.slice(1) as keyof typeof panels
   if (Object.hasOwn(panels, key)) active.value = key
 }, { immediate: true })
-
-const selected = ref(0)
-const demo = computed(() => scenarios[selected.value])
-const replay = ref(0)
-const stages = ['request', 'binding', 'handler', 'response']
 </script>
 
 <template>
@@ -35,31 +31,7 @@ const stages = ['request', 'binding', 'handler', 'response']
       </div>
       <QuickstartSection v-if="active === 'quickstart'" />
       <ExamplesSection v-else-if="active === 'examples'" />
-      <template v-else-if="active === 'showcase'">
-        <div class="choices">
-          <button v-for="(s, i) in scenarios" :key="s.id" :aria-pressed="selected === i" @click="selected = i">
-            {{ $t('showcase.scenarios.' + s.id) }}
-          </button>
-        </div>
-        <div class="lab-grid">
-          <div>
-            <p>{{ $t('showcase.sub') }}</p>
-            <ol :key="demo.id + replay">
-              <li v-for="(stage, i) in stages" :key="stage" :style="{ animationDelay: i * 0.52 + 's' }">
-                <strong>{{ $t('showcase.' + stage) }}</strong>
-                <p>{{ $t('showcase.steps.' + demo.id + '[' + i + ']') }}</p>
-              </li>
-            </ol>
-            <button class="link" @click="replay++"><Icon name="play" :size="16"/>{{ $t('showcase.run') }}</button>
-          </div>
-          <div class="stack">
-            <CodeBlock lang="http" :code="demo.request" :title="$t('showcase.request')" />
-            <CodeBlock :code="demo.code" title="handler.go" />
-            <CodeBlock lang="http" :code="demo.response" :title="$t('showcase.response')" />
-            <p>{{ $t('showcase.snippetNote') }} <RouterLink class="link" :to="demo.doc">{{ $t('showcase.docsCta') }}</RouterLink></p>
-          </div>
-        </div>
-      </template>
+      <BindingFlow v-else-if="active === 'showcase'" />
       <div v-else class="lab-grid">
         <div class="stack">
           <h3>{{ $t('onion.title') }}</h3>

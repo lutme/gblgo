@@ -267,18 +267,29 @@ export const middlewareCode = `gbl.Use(func(c *gbl.Context) {
     c.Next()
 })`
 
+export const bindingStages = ['request', 'binding', 'handler', 'response'] as const
+
 export interface Scenario {
   id: 'path' | 'json' | 'query' | 'form' | 'upload' | 'returns'
   code: string
   request: string
+  binding: string
+  handler: string
   response: string
+  // One-based handler.go line numbers for the successful path through each example.
+  lines: Record<typeof bindingStages[number], number[]>
   doc: string
 }
+
+const simpleHandler = { request: [1], binding: [2], handler: [3], response: [3] }
 
 export const scenarios: Scenario[] = [
   {
     id: 'path',
     doc: '/docs/routing',
+    lines: simpleHandler,
+    binding: 'id = "42"',
+    handler: '"user 42"',
     code: `// @Get("/user/:id")
 func user(id string) string {
     return "user " + id
@@ -293,6 +304,9 @@ user 42`,
   {
     id: 'json',
     doc: '/docs/json-binding',
+    lines: { request: [6], binding: [2, 3, 7], handler: [8, 9], response: [9] },
+    binding: 'u = User{Id: 1, Name: "ada"}',
+    handler: 'User{Id: 1, Name: "ADA"}',
     code: `type User struct {
     Id   int
     Name string
@@ -316,6 +330,9 @@ Content-Type: application/json; charset=utf-8
   {
     id: 'query',
     doc: '/docs/form-binding',
+    lines: simpleHandler,
+    binding: 'keyword = "gbl"\nlimit = 5',
+    handler: '"gbl:5"',
     code: `// @Get("/search")
 func search(keyword string, limit int) string {
     return fmt.Sprintf("%s:%d", keyword, limit)
@@ -330,6 +347,9 @@ gbl:5`,
   {
     id: 'form',
     doc: '/docs/form-binding',
+    lines: simpleHandler,
+    binding: 'name = "Ada"\ntags = []string{"go", "web"}',
+    handler: '"Ada: [go web]"',
     code: `// @Post("/profile")
 func profile(name string, tags []string) string {
     return fmt.Sprintf("%s: %v", name, tags)
@@ -347,6 +367,9 @@ Ada: [go web]`,
   {
     id: 'upload',
     doc: '/docs/uploads',
+    lines: { request: [1], binding: [2], handler: [3, 6], response: [6] },
+    binding: 'avatar.Filename = "photo.png"\navatar.Size = 24576',
+    handler: '"photo.png (24576 bytes)"',
     code: `// @Post("/upload")
 func upload(c *gbl.Context, avatar *multipart.FileHeader) string {
     if avatar == nil {
@@ -372,6 +395,9 @@ photo.png (24576 bytes)`,
   {
     id: 'returns',
     doc: '/docs/response-writer',
+    lines: simpleHandler,
+    binding: 'stats()',
+    handler: 'map[string]int{"routes": 7}',
     code: `// @Get("/stats")
 func stats() map[string]int {
     return map[string]int{"routes": 7}
