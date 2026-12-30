@@ -178,6 +178,8 @@ err := database.WithSource("reporting", func() error {
 
 以下是 MySQL AT 示例。PostgreSQL AT 使用 `pgx` 方言和参数化 Mapper SQL，避免带双引号的表名。XA 使用 `mode: xa`，无需 `undo_log`。TCC 和 Saga 由业务负责补偿。
 
+使用 Seata Go v2.2.0 时，XA 模式会禁用默认主库的连接复用，避免回滚状态影响后续分支。此策略覆盖空闲连接数和连接寿命设置，增加建连开销。
+
 配置协调器、使用 `seata.Global` 和 `seata.Branch` 或排查 `ErrOutcome` 时，参见 [Seata 分布式事务](/docs/seata)。
 
 两个服务都导入 `_ "github.com/gblgo/cloud-alibaba/seata"` 并启用 Seata。每个参与的 MySQL 库都要创建 `undo_log`。在前面的配置中合并以下 `cloud` 段。示例假设已有订单 Mapper 和声明式库存客户端。

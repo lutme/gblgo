@@ -126,6 +126,18 @@ Start each service with `gbl run . --gbl.profiles.active=cluster`. The SDK handl
 
 Boot readiness checks the SDK's metadata and resource registration state. It cannot prove quorum or the outcome of an interrupted transaction. Reconcile uncertain orders before retrying. Single-TC `file` mode still works. GBL rejects multiple static addresses for branch participants on this SDK version because phase-two replies can reach the wrong TC.
 
+### Verify each transaction mode after election
+
+**Before starting clients**, verify that all three TCs report the same term, leader and set of metadata endpoints. On cold start a leader can be visible before the followers. In a reproduced early shutdown, Seata Go v2.2.0 continued polling the stopped leader because the initial snapshot contained only its address. The [local PowerShell check](https://github.com/gblgo/examples/blob/main/microservices/seata/verify-raft.ps1) reads the official metadata API before client startup. For remote deployments check the same conditions via your authenticated control plane.
+
+Use `GBL_CLOUD_SEATA_CONFIG` to select the protected Raft configuration for each [example service](https://github.com/gblgo/examples/tree/main/microservices/seata). Keep its existing profile for PostgreSQL AT, PostgreSQL XA, MySQL XA or persistent Saga. TCC needs no additional profile. Wait for `Branch resources registered after a Raft leader change` on each resource manager before submitting new work.
+
+With Seata 2.6.0, NamingServer and Seata Go v2.2.0, all eight service processes re-registered through two leader changes without restarting. The former leader rejoined as a follower before the second outage. PostgreSQL AT and both XA pairs each retained orders 1, 3 and 5 with stock 4. Both AT undo logs drained. Each XA pair then rejected orders 7–10 and committed order 11, leaving stock 3. `XA RECOVER` and `pg_prepared_xacts` showed no prepared branches. The same rollback sequence passed with the stock service using a standalone `seata.Branch` pool for each database.
+
+Seata Go v2.2.0 can retain a rollback flag when an XA connection is reused. In the MySQL drill, repeated rollbacks left a branch `ACTIVE` and the next order returned 503. For `mode: xa`, GBL retires each connection on return to the shared default primary pool or standalone Seata pool. This overrides the idle count and lifetime for that pool and adds connection setup cost. The open connection limit still applies. A checked-out transaction keeps its connection. Replicas, named sources and other modes retain their pool settings.
+
+TCC confirmed odd orders and cancelled even ones. Persistent Saga recorded successful payments and released declined reservations. Verify `Saga release` and `Saga report acknowledged by TC` together. In this run the compensation column was NULL even after release. The exercise submitted work on either side of election and did not interrupt an in-flight transaction.
+
 ## Startup and participants
 
 Use this `application.yaml` in the order service. Match the name under `participants` to `@Client("stock-service")`.

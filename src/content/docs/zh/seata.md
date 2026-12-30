@@ -126,6 +126,18 @@ seata:
 
 Boot 就绪检查反映 SDK 元数据和资源登记状态，无法据此判断集群是否仍有多数节点，或中断的订单是否提交。结果不明确时先核账，避免重复下单。单 TC 的 `file` 模式仍然可用。由于此版本 SDK 可能将二阶段应答发到错误节点，分支参与方配置多个静态 TC 时会拒绝启动。
 
+### 验证各事务模式在选主后恢复
+
+**启动客户端前**，确认三个 TC 返回相同的任期、主节点和完整的元数据地址集合。冷启动时可能先看到主节点，再看到跟随节点。实测在成员未报齐时过早停主，Seata Go v2.2.0 仅缓存了旧主地址，持续向失效地址查询。[本地 PowerShell 检查脚本](https://github.com/gblgo/examples/blob/main/microservices/seata/verify-raft.ps1) 通过官方元数据接口核对这些条件。远程部署请通过已认证的管理平面进行相同检查。
+
+通过 `GBL_CLOUD_SEATA_CONFIG` 指向[各示例服务](https://github.com/gblgo/examples/tree/main/microservices/seata)独立保管的 Raft 配置，保留 PostgreSQL AT、PostgreSQL XA、MySQL XA 或持久化 Saga 的运行配置。TCC 无需额外运行配置。每个资源管理器都出现 `Branch resources registered after a Raft leader change` 后，再发新请求。
+
+三个 Seata 2.6.0 协调器与 NamingServer、Seata Go v2.2.0 联调时，原主节点先恢复为跟随节点，再停掉新主节点。连续两次切主，8 个业务进程均未重启，每次都完成重新登记。PostgreSQL AT 和两组 XA 各保留订单 1、3、5，库存为 4。AT 两库撤销日志均清空。两组 XA 随后各连续回滚订单 7 至 10，再成功提交订单 11，库存为 3。`XA RECOVER` 和 `pg_prepared_xacts` 均无遗留预备事务。另将库存服务切换为独立连接池，使用 `seata.Branch` 在两种数据库上复验，连续回滚和后续提交也均通过。
+
+Seata Go v2.2.0 复用 XA 连接时可能保留上一次的回滚标记。MySQL 实测连续回滚后分支仍为 `ACTIVE`，下一笔订单返回 503。配置 `mode: xa` 时，GBL 在连接归还时关闭它，范围仅限共享数据源的默认主库或 Seata 独立连接池。此策略覆盖该池的空闲连接数和连接寿命设置，增加建连开销。最大连接数仍生效，已借出的事务连接不会被中断。读库、命名数据源和其他模式保留原池配置。
+
+TCC 奇数订单确认、偶数订单取消。持久化 Saga 成功支付或在拒付后释放库存。此次释放成功后补偿状态列仍为 NULL，需同时核对 `Saga release` 和 `Saga report acknowledged by TC`。本轮验证切主前后分别发起的请求，未在事务执行中途停机。
+
 ## 启动配置与参与方
 
 订单服务的 `application.yaml` 如下。`participants` 里的名称要和 `@Client("stock-service")` 对应。
