@@ -4,7 +4,7 @@ The [examples repository](https://github.com/gblgo/examples/tree/main/microservi
 
 ## Run your first service
 
-1. Use Go 1.27 or later. All 11 examples target `v0.2.0`. Until the modules are published, place matching checkouts of `gbl`, `cloud`, `cloud-alibaba`, `contrib`, `cli` and `examples` under one parent directory.
+1. Use Go 1.27 or later. The [RocketMQ example](/docs/rocketmq) uses the new Contrib adapter. The [storage example](/docs/storage) uses independent OSS and MinIO clients. Until the new adapters and matching CLI are published, place matching checkouts of `gbl`, `cloud`, `cloud-alibaba`, `contrib`, `cli` and `examples` under one parent directory.
 2. From that directory, follow the [workspace instructions](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts) to configure `go.work` and build the local CLI. Keep the `github.com/gblgo/...` module paths when using a fork.
 3. In the same PowerShell session, run the following commands. Check that `GOWORK` points to the shared file and `gbl` resolves to the binary you just built.
 
@@ -23,7 +23,7 @@ Open the [order endpoint](http://127.0.0.1:9821/orders/42) from another terminal
 | --- | --- | --- |
 | [Zap + Lumberjack](https://github.com/gblgo/examples/tree/main/microservices/logging) | [Log rotation and redaction](/docs/zap) | No external service |
 | [JWT + Casbin](https://github.com/gblgo/examples/tree/main/microservices/security) | [File and database authorization policies](/docs/security) | Local key pair |
-| [OSS / MinIO](https://github.com/gblgo/examples/tree/main/microservices/storage) | [Object operations and signed URLs](/docs/storage) | A test bucket on one provider |
+| [OSS / MinIO](https://github.com/gblgo/examples/tree/main/microservices/storage) | [Object operations and signed URLs](/docs/storage) | Dedicated OSS or MinIO buckets, or both |
 | [Swagger UI](https://github.com/gblgo/examples/tree/main/microservices/swagger) | [OpenAPI validation and shared models](/docs/swagger) | No external service |
 | [GoLand / VS Code](https://github.com/gblgo/examples/tree/main/microservices/ide) | [Group debugging](/docs/ide) | Two local processes |
 | [Database / GORM](https://github.com/gblgo/examples/tree/main/microservices/database) | [Native SQL, DBResolver and transactions](/docs/database) | CGO and a C compiler for SQLite |
@@ -40,7 +40,8 @@ Open the [order endpoint](http://127.0.0.1:9821/orders/42) from another terminal
 
 ## Troubleshooting
 
-- **Cannot resolve a `v0.2.0` module**. Run `go env GOWORK` in the application directory. If it prints `off` or an empty line, check the workspace, local version replacements and the example module entry.
+- **Cannot resolve a local module**. Run `go env GOWORK` in the application directory. If it prints `off` or an empty line, check the workspace, local version replacements and the example module entry.
+- **Published module download or checksum failure**. For a temporary proxy 404, open a new PowerShell session and set `$env:GOPROXY = "https://proxy.golang.org|https://goproxy.cn"`. Retry with `go mod download github.com/gblgo/contrib/database@v0.2.0`. Keep `GOSUMDB=sum.golang.org` enabled. The proxy setting applies only to that session.
 - **Routes missing**. Run `gbl run .` in the service directory containing `main.go` so the CLI scans annotations and generates proxies. Launch each service separately.
 - **Unexpected port or configuration**. Check for `application.yaml` in the process working directory, then inspect environment variables such as `GBL_PROFILES_ACTIVE` and `GBL_SERVER_PORT`. Use distinct ports for each process.
 

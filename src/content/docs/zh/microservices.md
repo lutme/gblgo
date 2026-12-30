@@ -123,13 +123,13 @@ gbl:
 
 [双服务验收示例](https://github.com/gblgo/examples/tree/main/microservices/governance) 使用 Sentinel Go v1.0.4、OpenTelemetry Go v1.48.0 和 Prometheus client_golang v1.25.0。
 
-## RocketMQ 消息队列
+## RocketMQ 消息队列插件
 
-引入 `github.com/gblgo/cloud-alibaba/rocketmq`。先创建主题和消费组，再配置 Proxy 的 gRPC 地址。下面是同一进程收发消息的配置。仅发送时省略 `group`，仅消费时省略 `topics`。
+引入 `github.com/gblgo/contrib/mq/rocketmq`。先创建主题和消费组，再配置 Proxy 的 gRPC 地址。下面是同一进程收发消息的配置。仅发送时省略 `group`，仅消费时省略 `topics`。
 
 ```yaml
 gbl:
-  cloud:
+  mq:
     rocketmq:
       enabled: true
       endpoint: 127.0.0.1:8081
@@ -160,13 +160,13 @@ func reserve(order Order) error {
 
 | 本地验收对象 | 版本 |
 | --- | --- |
-| GBL、Boot、Cloud、Client、4 个 Alibaba 适配器和 11 个 Contrib 模块 | `v0.2.0` |
-| CLI | `v0.2.0` |
+| GBL、Boot、Cloud、Client、3 个 Alibaba 适配器和 11 个已发布的 Contrib 模块 | `v0.2.0` |
+| Contrib RocketMQ | `mq/rocketmq/v0.2.0`（待发布） |
+| 独立的 [OSS 和 MinIO 适配器](/docs/storage) | `storage/oss/v0.3.0` 和 `storage/minio/v0.3.0`（待发布） |
+| CLI | 已发布 `v0.2.0`，Contrib RocketMQ 请使用配套源码或发布后的 `v0.2.1` |
 | MySQL AT | MySQL 8.0.46、Seata Server 2.6.0、Seata Go SDK v2.2.0 |
 
-`v0.2.0` 是[计划发布的版本](https://github.com/gblgo/examples/tree/main/microservices#planned-module-tags)，目前尚未发布。11 个示例引用的 GBL 模块均已统一到该版本。发布前请按[官方示例的工作区说明](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts)使用配套源码。
-
-31 个模块均已通过独立构建和 `go mod verify`，使用 `GOWORK=off`、隔离缓存和本机文件模块源，没有本地 `replace`。发布后仍需从公开模块源验证安装。
+原版 31 个模块已在隔离环境完成构建和校验。新版 [RocketMQ 插件](/docs/rocketmq)、存储适配器与 CLI 发布前，按[官方示例](/docs/examples)使用源码工作区。旧版 Cloud Alibaba 适配器保持可用。
 
 此前的数据库示例通过 SQLite 验证 Mapper、SQL 和本地事务，另用 PostgreSQL 17.7 验证独立报表库、双备轮询、回放延迟、备库离线回主、主库提升和应用重连。双服务示例验证链路、限流、熔断和指标。MySQL AT 是单独的实机联调。
 

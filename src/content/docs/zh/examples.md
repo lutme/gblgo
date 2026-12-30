@@ -4,7 +4,7 @@
 
 ## 先跑通一个服务
 
-1. 准备 Go 1.27 或更高版本。11 个示例都引用计划发布的 `v0.2.0` 模块。发布前，请将 `gbl`、`cloud`、`cloud-alibaba`、`contrib`、`cli` 和 `examples` 的配套源码放在同一父目录。
+1. 准备 Go 1.27 或更高版本。[RocketMQ 示例](/docs/rocketmq)已使用 Contrib 插件。[对象存储示例](/docs/storage)分别引入 OSS 和 MinIO。新插件与配套 CLI 发布前，将 `gbl`、`cloud`、`cloud-alibaba`、`contrib`、`cli` 和 `examples` 的配套源码放在同一父目录。
 2. 在父目录按[工作区步骤](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts)配置 `go.work` 并构建本地 CLI。示例使用 `github.com/gblgo/...` 模块路径，使用自己的 fork 时也可保留这些路径。
 3. 在同一个 PowerShell 终端执行以下命令。确认 `GOWORK` 指向共享文件，`gbl` 来自刚构建的目录。
 
@@ -23,7 +23,7 @@ gbl run .
 | --- | --- | --- |
 | [Zap + Lumberjack](https://github.com/gblgo/examples/tree/main/microservices/logging) | [日志与脱敏](/docs/zap) | 无外部服务 |
 | [JWT + Casbin](https://github.com/gblgo/examples/tree/main/microservices/security) | [文件与数据库策略授权](/docs/security) | 本地生成密钥 |
-| [OSS / MinIO](https://github.com/gblgo/examples/tree/main/microservices/storage) | [读写和签名](/docs/storage) | 专用桶，选择一个后端 |
+| [OSS / MinIO](https://github.com/gblgo/examples/tree/main/microservices/storage) | [读写和签名](/docs/storage) | OSS 或 MinIO 专用桶，也可同时启用两者 |
 | [Swagger UI](https://github.com/gblgo/examples/tree/main/microservices/swagger) | [OpenAPI 校验与模型复用](/docs/swagger) | 无外部服务 |
 | [GoLand / VS Code](https://github.com/gblgo/examples/tree/main/microservices/ide) | [联合调试](/docs/ide) | 两个本地进程 |
 | [Database / GORM](https://github.com/gblgo/examples/tree/main/microservices/database) | [原生 SQL、DBResolver 与事务](/docs/database) | 默认 SQLite 需要 CGO 和 C 编译器 |
@@ -40,7 +40,8 @@ gbl run .
 
 ## 常见问题
 
-- **找不到 `v0.2.0` 模块**。在应用目录执行 `go env GOWORK`。如果输出 `off` 或为空，请检查工作区及本地版本替换，确认包含当前示例模块。
+- **找不到本地模块**。在应用目录执行 `go env GOWORK`。如果输出 `off` 或为空，请检查工作区及本地版本替换，确认包含当前示例模块。
+- **已发布模块下载或校验失败**。代理暂时返回 404 时，可在新的 PowerShell 终端设置 `$env:GOPROXY = "https://proxy.golang.org|https://goproxy.cn"`，执行 `go mod download github.com/gblgo/contrib/database@v0.2.0` 重试。保留 `GOSUMDB=sum.golang.org`。代理设置仅影响本次会话。
 - **路由未注册**。从含 `main.go` 的服务目录运行 `gbl run .`，由 CLI 扫描注解并生成代理。多服务示例按服务分别启动。
 - **端口或配置不生效**。确认进程工作目录有 `application.yaml`，再检查 `GBL_PROFILES_ACTIVE` 和 `GBL_SERVER_PORT` 等环境变量。不同进程需使用不同端口。
 

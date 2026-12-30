@@ -123,13 +123,13 @@ gbl:
 
 The [two-service test](https://github.com/gblgo/examples/tree/main/microservices/governance) uses Sentinel Go v1.0.4, OpenTelemetry Go v1.48.0 and Prometheus client_golang v1.25.0.
 
-## RocketMQ messages
+## RocketMQ messaging plugin
 
-Import `github.com/gblgo/cloud-alibaba/rocketmq`. Create the topic and group, then configure the Proxy gRPC endpoint. This example sends and consumes in one process. Omit `group` for a producer-only application or `topics` for a consumer-only application.
+Import `github.com/gblgo/contrib/mq/rocketmq`. Create the topic and group, then configure the Proxy gRPC endpoint. This example sends and consumes in one process. Omit `group` for a producer-only application or `topics` for a consumer-only application.
 
 ```yaml
 gbl:
-  cloud:
+  mq:
     rocketmq:
       enabled: true
       endpoint: 127.0.0.1:8081
@@ -160,13 +160,13 @@ Optional modules have separate guides for [Zap](/docs/zap), [JWT and Casbin](/do
 
 | Local validation | Version |
 | --- | --- |
-| GBL, Boot, Cloud, Client, four Alibaba adapters and eleven Contrib modules | `v0.2.0` |
-| CLI | `v0.2.0` |
+| GBL, Boot, Cloud, Client, three Alibaba adapters and eleven published Contrib modules | `v0.2.0` |
+| Contrib RocketMQ | `mq/rocketmq/v0.2.0` (pending) |
+| Independent [OSS and MinIO adapters](/docs/storage) | `storage/oss/v0.3.0` and `storage/minio/v0.3.0` (pending) |
+| CLI | `v0.2.0` published. Use the matching source or the upcoming `v0.2.1` for Contrib RocketMQ. |
 | MySQL AT | MySQL 8.0.46, Seata Server 2.6.0, Seata Go SDK v2.2.0 |
 
-`v0.2.0` is the [planned release](https://github.com/gblgo/examples/tree/main/microservices#planned-module-tags). The module tags are still pending. All 11 examples pin their GBL dependencies to this version. Until publication, use matching sources and follow the [workspace instructions](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts).
-
-All 31 modules passed isolated builds and `go mod verify` with `GOWORK=off` and no local replacements. The builds used a local file proxy for the candidate modules. Installation from the public Go proxy remains a separate release check.
+The original 31 modules passed isolated builds and checksum verification. Use the [example workspace](/docs/examples) until the new [RocketMQ plugin](/docs/rocketmq), storage adapters and CLI are published. The original Cloud Alibaba adapter remains available.
 
 Earlier SQLite tests covered mappers, SQL and local transactions. PostgreSQL 17.7 checks covered independent reporting, rotation across two streaming standbys, lag, reader fallback, promotion and reconnection. The two-service test covered tracing, rate limits, circuit breaking and metrics. MySQL AT was tested separately.
 
