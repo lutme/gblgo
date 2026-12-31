@@ -4,6 +4,19 @@
 
 With GBL core alone, the server uses its defaults or the complete configuration passed to `gbl.SetConfig` before startup. Use Boot for YAML, environment variables or remote configuration.
 
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+For YAML add `_ "github.com/gblgo/gbl/boot"` to the entry point. An adapter importing Boot already handles this. For `gbl.SetConfig` alone, use only the first command.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/gbl/boot@v0.2.0
+```
+
+Save the imports and configuration, run `go mod tidy` and `go mod verify`, then use `gbl run .` from the entry directory.
+
 ## Using application.yaml
 
 Add a blank import of `github.com/gblgo/gbl/boot` and keep `func main() { gbl.Run() }`. Adapters that use Boot typically import it transitively. Adding YAML alone cannot register Go components.

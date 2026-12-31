@@ -2,6 +2,19 @@
 
 下面给 [Boot 示例](/docs/boot-overview)增加一个审计组件。示例只记录启动与关闭日志，便于观察组件生命周期。
 
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+组件代码需要普通导入 `"github.com/gblgo/gbl/boot"` 调用 `boot.Register`。应用入口还要导入组件所在的包，下文使用 `_ "example.org/shop/internal/audit"`。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/gbl/boot@v0.2.0
+```
+
+保存导入与配置后执行 `go mod tidy`、`go mod verify`，再到入口目录运行 `gbl run .`。
+
 ## 注册适配器
 
 假设应用的模块名为 `example.org/shop`。创建 `internal/audit/audit.go`。

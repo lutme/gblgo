@@ -2,6 +2,20 @@
 
 The [orders and inventory example](https://github.com/gblgo/examples/tree/main/microservices/ide) contains two Go main packages. A request enters the orders service, which uses a generated HTTP client to call inventory. Static addresses let both processes run without Nacos.
 
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+These are application dependencies for two services. Both may import `_ "github.com/gblgo/gbl/boot"` to read YAML. Run the last command only in the caller and import `_ "github.com/gblgo/cloud/client"` there. See [static HTTP calls](/docs/microservices) for a complete pair of services. Install IDE extensions in the editor, outside `go.mod`.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/gbl/boot@v0.2.0
+go get github.com/gblgo/cloud/client@v0.2.0
+```
+
+Save the imports and configuration, run `go mod tidy` and `go mod verify`, then use `gbl run .` from the entry directory.
+
 ## Prepare the IDE
 
 Install Go 1.27 or later, follow the [CLI guide](/docs/cli) to install or update to `v0.2.1`, then choose an IDE plugin. Plugin and CLI releases are independent. Run `gbl -v` after a plugin upgrade to check the CLI version.

@@ -2,6 +2,20 @@
 
 [订单与库存示例](https://github.com/gblgo/examples/tree/main/microservices/ide)包含两个 Go 主程序。请求先到订单服务，生成的 HTTP 客户端再调用库存服务。两个进程使用静态地址，无需 Nacos。
 
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+下面是自建订单与库存两个服务所需的应用依赖。两个服务都可以用 `_ "github.com/gblgo/gbl/boot"` 读取 YAML。最后一行只在调用方执行，同时导入 `_ "github.com/gblgo/cloud/client"`。完整可运行的双服务代码见[静态地址调用](/docs/microservices)。IDE 扩展装在编辑器内，不进 `go.mod`。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/gbl/boot@v0.2.0
+go get github.com/gblgo/cloud/client@v0.2.0
+```
+
+保存导入与配置后执行 `go mod tidy`、`go mod verify`，再到入口目录运行 `gbl run .`。
+
 ## 准备 IDE
 
 安装 Go 1.27 或更高版本，按 [CLI 安装指引](/docs/cli)安装或更新到 `v0.2.1`，再选择一个 IDE 插件。插件和 CLI 各自发布，升级插件后可以在终端运行 `gbl -v` 核对 CLI 版本。

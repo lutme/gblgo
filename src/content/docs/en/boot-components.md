@@ -2,6 +2,19 @@
 
 Extend the [Boot example](/docs/boot-overview) with an audit component. It logs startup and shutdown so you can observe the component lifecycle.
 
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+Import `"github.com/gblgo/gbl/boot"` in the component to call `boot.Register`. Import the component package in your application entry point, shown below as `_ "example.org/shop/internal/audit"`.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/gbl/boot@v0.2.0
+```
+
+Save the imports and configuration, run `go mod tidy` and `go mod verify`, then use `gbl run .` from the entry directory.
+
 ## Register the adapter
 
 Assume the application module is `example.org/shop`. Create `internal/audit/audit.go`.

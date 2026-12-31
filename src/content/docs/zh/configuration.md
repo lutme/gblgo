@@ -4,6 +4,19 @@
 
 仅引入 GBL 核心时，服务使用默认值或启动前传给 `gbl.SetConfig` 的完整配置。需要 YAML、环境变量或远程配置时，可使用 Boot。
 
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+使用 YAML 时在入口导入 `_ "github.com/gblgo/gbl/boot"`。若已通过其他组件引入 Boot，无需重复导入。只使用 `gbl.SetConfig` 时仅执行第一行。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/gbl/boot@v0.2.0
+```
+
+保存导入与配置后执行 `go mod tidy`、`go mod verify`，再到入口目录运行 `gbl run .`。
+
 ## 使用 application.yaml
 
 在应用中匿名导入 `github.com/gblgo/gbl/boot`，保留 `func main() { gbl.Run() }`。引入使用 Boot 的适配器时通常已间接加载 Boot。仅创建 YAML 文件无法注册新的 Go 组件。
