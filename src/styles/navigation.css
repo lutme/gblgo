@@ -16,8 +16,7 @@
 
   /* Capture the final layout without replaying individual component entrances. */
   .page-transitions main :is(.reading article, .reading .toc, .directory header,
-    .directory .intro, .directory .section-header, .directory .chapters section,
-    .directory .areas a) {
+    .directory .catalog, .directory .chapters) {
     animation: none;
   }
 

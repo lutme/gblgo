@@ -11,6 +11,12 @@ import { areas, getSection } from '@/content/docs'
 
 const DocSearch = defineAsyncComponent(() => import('@/components/docs/DocSearch.vue'))
 const { y } = useWindowScroll()
+
+function backToTop() {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' })
+}
+
 const route = useRoute()
 const app = useAppStore()
 const { t } = useI18n()
@@ -31,13 +37,13 @@ watchEffect(() => {
   <AppHeader :class="{ overlay: route.name === 'home' && y < 24 }" />
   <main>
     <RouterView v-slot="{ Component, route: current }">
-      <!-- Keep the document layout mounted when only the article or its hash changes. -->
-      <component :is="Component" :key="current.name" />
+      <!-- Keep the directory and reader mounted when navigating within each view. -->
+      <component :is="Component" :key="areas.some(area => area.id === current.name) ? 'directory' : current.name" />
     </RouterView>
   </main>
   <AppFooter />
   <DocSearch v-if="app.searchOpen" />
-  <button v-if="y > 620" class="icon-btn back" :aria-label="t('common.backTop')" @click="y = 0">
+  <button v-if="y > 620" class="icon-btn back" :aria-label="t('common.backTop')" @click="backToTop">
     <Icon name="up" />
   </button>
 </template>

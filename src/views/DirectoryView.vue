@@ -1,56 +1,68 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { areas, sectionsIn, type DocArea } from '@/content/docs'
 import { useAppStore } from '@/stores/app'
-import AreaCards from '@/components/docs/AreaCards.vue'
-import ModuleMark from '@/components/docs/ModuleMark.vue'
 import Icon from '@/components/Icon.vue'
 
 defineProps<{ area?: DocArea }>()
 const app = useAppStore()
+const router = useRouter()
+
+function changeArea(event: Event) {
+  router.push((event.target as HTMLSelectElement).value)
+}
 </script>
 
 <template>
-  <section v-if="!area" class="directory">
+  <section class="directory" :data-area="area?.id">
+    <header class="container">
+      <h1>{{ area?.title[app.locale] ?? $t('nav.docs') }}</h1>
+      <p>{{ area?.description[app.locale] ?? $t('directory.intro') }}</p>
+    </header>
     <div class="container">
-      <header>
-        <h1>{{ $t('nav.docs') }}</h1>
-        <p>{{ $t('directory.intro') }}</p>
-        <button class="search" @click="app.searchOpen = true">
-          <Icon name="search" />{{ $t('directory.hint') }}<kbd>{{ app.shortcut }}</kbd>
-        </button>
-      </header>
-      <AreaCards show-count />
-      <h2>{{ $t('directory.featured') }}</h2>
-      <div class="popular">
-        <RouterLink v-for="item in areas" :key="item.id" :data-area="item.id" :to="'/docs/' + sectionsIn(item)[0].slug">
-          <Icon :name="item.id" />{{ sectionsIn(item)[0].title[app.locale] }}<Icon name="right" :size="16"/>
+      <nav :aria-label="$t('directory.all')">
+        <RouterLink to="/docs" exact-active-class="selected">{{ $t('directory.all') }}</RouterLink>
+        <RouterLink v-for="item in areas" :key="item.id" :to="'/docs/' + item.id" exact-active-class="selected">
+          {{ item.title[app.locale] }}
         </RouterLink>
-      </div>
-    </div>
-  </section>
-  <section v-else class="directory" :data-area="area.id">
-    <div class="container">
-      <RouterLink class="link back" to="/docs"><Icon name="left" :size="16" />{{ $t('nav.docs') }}</RouterLink>
-      <div class="intro">
-        <ModuleMark :area="area.id" />
-        <div>
-          <h1>{{ area.title[app.locale] }}</h1>
-          <p>{{ area.description[app.locale] }}</p>
-        </div>
-        <RouterLink class="button primary" :to="'/docs/' + sectionsIn(area)[0].slug">
-          {{ $t('directory.open') }}<Icon name="right" :size="18" />
-        </RouterLink>
-      </div>
-      <div class="section-header">
-        <h2>{{ $t('directory.contents') }}</h2>
-        <span>{{ $t('directory.count', { n: sectionsIn(area).length }) }}</span>
-      </div>
-      <div class="chapters">
-        <section v-for="(group, index) in area.groups" :key="group.title['en-US']">
-          <h3><b>0{{ index + 1 }}</b>{{ group.title[app.locale] }}</h3>
-          <RouterLink v-for="page in group.sections" :key="page.slug" :to="'/docs/' + page.slug">
-            {{ page.title[app.locale] }}<Icon name="chevron" :size="16" />
+      </nav>
+      <label class="picker">
+        <Icon :name="area?.id ?? 'book'" :size="18" />
+        <select :aria-label="$t('directory.all')" :value="$route.path" @change="changeArea">
+          <option value="/docs">{{ $t('directory.all') }}</option>
+          <option v-for="item in areas" :key="item.id" :value="'/docs/' + item.id">{{ item.title[app.locale] }}</option>
+        </select>
+        <Icon name="down" :size="16" />
+      </label>
+      <div v-if="!area" class="catalog">
+        <section v-for="item in areas" :key="item.id" :data-area="item.id" class="module">
+          <RouterLink class="summary" :to="'/docs/' + item.id">
+            <span class="symbol"><Icon :name="item.id" :size="25" /></span>
+            <h2>{{ item.title[app.locale] }}<Icon name="right" :size="20" /></h2>
+            <p>{{ item.description[app.locale] }}</p>
+            <span class="count">{{ $t('directory.count', { n: sectionsIn(item).length }) }}</span>
           </RouterLink>
+          <div class="links">
+            <RouterLink v-for="page in sectionsIn(item).slice(0, 3)" :key="page.slug" :to="'/docs/' + page.slug">
+              {{ page.title[app.locale] }}<Icon name="chevron" :size="16" />
+            </RouterLink>
+          </div>
+        </section>
+      </div>
+      <div v-else class="chapters">
+        <div class="section-header">
+          <h2>{{ $t('directory.contents') }}<span class="count">{{ $t('directory.count', { n: sectionsIn(area).length }) }}</span></h2>
+          <RouterLink class="link" :to="'/docs/' + sectionsIn(area)[0].slug">
+            {{ $t('directory.open') }}<Icon name="right" :size="16" />
+          </RouterLink>
+        </div>
+        <section v-for="(group, index) in area.groups" :key="group.title['en-US']">
+          <h3><span>0{{ index + 1 }}</span>{{ group.title[app.locale] }}</h3>
+          <div class="links">
+            <RouterLink v-for="page in group.sections" :key="page.slug" :to="'/docs/' + page.slug">
+              {{ page.title[app.locale] }}<Icon name="chevron" :size="16" />
+            </RouterLink>
+          </div>
         </section>
       </div>
     </div>
@@ -58,44 +70,68 @@ const app = useAppStore()
 </template>
 
 <style scoped>
-.directory header, .intro, .section-header { animation: lift-in var(--enter); }
-.chapters section, .directory :deep(.areas > a) { animation: lift-in var(--enter) backwards; }
-.chapters section:nth-child(2), .directory :deep(.areas > a:nth-child(2)) { animation-delay: 35ms; }
-.chapters section:nth-child(3), .directory :deep(.areas > a:nth-child(3)) { animation-delay: 70ms; }
-.chapters section:nth-child(4), .directory :deep(.areas > a:nth-child(4)) { animation-delay: 105ms; }
-.chapters a { transition: color 160ms; }
-.chapters a .icon { transition: translate var(--slide); }
-.chapters a:hover .icon { translate: 3px 0; }
-.directory { padding: 44px 0 80px; background: radial-gradient(ellipse 74% 380px at 50% -100px, var(--tint, var(--wash)), transparent); }
-header { text-align: center; margin: 28px auto 54px; }
-h1 { font-size: clamp(36px, 4vw, 54px); }
-p { color: var(--body); margin-top: 10px; }
-.search { display: flex; gap: 12px; align-items: center; width: min(490px, 100%); margin: 28px auto 0; box-shadow: var(--shadow); padding: 16px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; color: var(--muted); font-size: 15px; }
-.search:hover { border-color: var(--ocean); }
-kbd { margin-left: auto; }
-header + div + h2 { margin: 52px 0 20px; }
-.popular, .chapters { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 24px; }
-.popular a, .chapters section, .intro { border: 1px solid var(--line); background: var(--surface); border-radius: 16px; padding: 22px 26px; }
-.popular a, .chapters a, .intro, h3 { display: flex; align-items: center; gap: 12px; }
-.popular .icon, b, .popular a:hover, .chapters a:hover { color: var(--accent); }
-.icon:last-child { margin-left: auto; }
-.back { margin-bottom: 16px; }
-.intro { margin: 0 0 44px; padding: 36px; gap: 28px; background: linear-gradient(115deg, var(--tint), var(--surface)); }
-.mark { width: 88px; }
-.intro .button { margin-left: auto; }
-.section-header span { color: var(--muted); font-size: 14px; }
-.chapters { align-items: start; }
-.chapters a { padding-block: 12px; color: var(--body); border-bottom: 1px solid var(--line); font-size: 15px; }
-.chapters a:last-child { border: 0; padding-bottom: 2px; }
-h3 { font-size: 21px; margin-bottom: 10px; }
-b { font: 700 13px var(--font-mono); background: var(--tint); padding: 6px 8px; border-radius: 8px; }
-@media (max-width: 820px) {
-  .directory { padding: 23px 0 48px; }
-  .popular, .chapters { grid-template-columns: 1fr; }
-  .intro { padding: 24px; gap: 15px; flex-direction: column; align-items: start; margin: 0 0 32px; }
-  .intro .button { margin: 0; }
-  .mark { width: 50px; }
-  header { margin-bottom: 30px; }
-  kbd { display: none; }
+.directory { padding-bottom: 70px; }
+.container { max-width: 1140px; }
+header { padding: clamp(36px, 4vw, 58px) 0 18px; }
+.picker { display: none; }
+h1 { font-size: clamp(32px, 3.2vw, 44px); }
+p { font-size: 15px; color: var(--body); }
+header p { margin-top: 10px; text-wrap: pretty; }
+nav, h2, .symbol, .links a, h3 { display: flex; align-items: center; }
+nav { gap: clamp(18px, 3.2vw, 60px); border-bottom: 1px solid var(--line); color: var(--body); }
+nav a { white-space: nowrap; padding: 19px 0; font-weight: 500; font-size: 15px; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+nav a:hover, .selected { color: var(--accent, var(--ocean)); }
+.selected { border-color: currentColor; }
+.catalog { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 7%; }
+.module { padding: 40px 0 28px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; }
+.summary { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 17px; align-items: center; flex: 1; align-content: start; }
+.symbol { grid-row: 1 / 3; background: var(--tint); color: var(--accent); width: 50px; height: 50px; border-radius: 14px; justify-content: center; align-self: start; }
+.summary p { grid-column: 2 / -1; font-size: 14px; }
+.count { color: var(--muted); font: 400 13px/1.5 var(--font); letter-spacing: normal; white-space: nowrap; }
+.summary .count { grid-column: 3; grid-row: 1; }
+h2 { font-size: 23px; gap: 12px; }
+h2 .icon { color: var(--accent); }
+.summary:hover h2, .links a:hover { color: var(--accent); }
+.links { margin: 15px 0 0 67px; }
+.links a { color: var(--body); font-size: 15px; padding: 10px 0; gap: 14px; justify-content: space-between; }
+.links .icon { color: var(--muted); }
+.icon { transition: translate var(--slide); }
+.summary:hover h2 .icon, .links a:hover .icon { color: var(--accent); translate: 4px 0; }
+.chapters { padding-top: 40px; }
+.chapters section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 32px; border-top: 1px solid var(--line); padding-block: 26px; }
+.chapters .links { margin: 0; }
+.chapters .links a + a { border-top: 1px solid var(--line); }
+.chapters .link { color: var(--accent); }
+h3 { align-self: start; font-size: 19px; margin-top: 8px; gap: 14px; }
+h3 span { color: var(--accent); font: 500 15px var(--font-mono); }
+.catalog, .chapters { animation: lift-in var(--enter); }
+@media (max-width: 950px) {
+  .catalog { column-gap: 5%; }
+  .links { margin-left: 0; }
+  .summary { grid-template-columns: 1fr auto; }
+  .symbol { display: none; }
+  .summary p { grid-column: 1 / -1; }
+  .summary .count { grid-column: 2; }
+}
+@media (max-width: 760px) {
+  .directory { padding-bottom: 40px; }
+  header { padding: 30px 0 12px; }
+  header p { font-size: 14px; }
+  nav { gap: 8px 18px; flex-wrap: wrap; padding-top: 12px; }
+  nav a { font-size: 14px; padding: 6px 0 10px; }
+  .catalog { display: block; }
+  .module { padding: 26px 0 16px; }
+  h2 { font-size: 21px; gap: 8px; }
+  .chapters { padding-top: 26px; }
+  .chapters section { display: block; padding: 20px 0 10px; }
+  h3 { margin: 0 0 10px; font-size: 17px; }
+  .section-header { flex-wrap: wrap; }
+}
+@media (max-width: 540px) {
+  nav { display: none; }
+  .picker { display: flex; align-items: center; position: relative; color: var(--accent, var(--ocean)); border-bottom: 1px solid var(--line); }
+  .picker .icon { position: absolute; left: 0; pointer-events: none; }
+  .picker .icon:last-child { left: auto; right: 0; }
+  select { appearance: none; background: var(--page); color: inherit; font: 600 16px var(--font); width: 100%; padding: 14px 28px; border: 0; }
 }
 </style>
