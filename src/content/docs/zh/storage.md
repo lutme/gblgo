@@ -9,18 +9,27 @@
 | 阿里云 OSS | `github.com/gblgo/contrib/storage/oss` | `gbl.storage.oss` | `/oss/objects/{name}` |
 | MinIO | `github.com/gblgo/contrib/storage/minio` | `gbl.storage.minio` | `/minio/objects/{name}` |
 
-两个模块的 `v0.3.0` 标签尚未发布，现阶段请使用[源码工作区](/docs/examples)。发布后，按需执行下面的命令。
+OSS 和 MinIO 的独立模块均已发布 `v0.3.0`。先[安装 CLI](/docs/cli)，再进入包含 `go.mod` 的应用目录。选择需要的模块，两个服务都用时执行两条命令。
+
+**阿里云 OSS**
 
 ```sh
 go get github.com/gblgo/contrib/storage/oss@v0.3.0
+```
+
+**MinIO**
+
+```sh
 go get github.com/gblgo/contrib/storage/minio@v0.3.0
 ```
 
-从 `v0.2.0` 迁移时，移除公共包 `github.com/gblgo/contrib/storage` 的导入，将适配器的匿名导入改为普通导入。把 `storage.Put` 等调用改为 `oss.Put` 或 `minio.Put`，同时更新 `ObjectInfo`、`ErrUnavailable` 的包名。保留原有 YAML 配置段，删除工作区里的公共模块条目，发布后执行 `go mod tidy` 和 `go mod verify`。暂不迁移的项目可继续将公共包和使用的适配器一起固定在 `v0.2.0`。
+单独接入时，仅导入所选的包并启用相应的 YAML 配置段。使用 `oss.Put` 或 `minio.Put` 直接写入，无需安装公共模块。
+
+从 `v0.2.0` 迁移时，移除公共包 `github.com/gblgo/contrib/storage` 的导入，将适配器的匿名导入改为普通导入。把 `storage.Put` 等调用改为 `oss.Put` 或 `minio.Put`，同时更新 `ObjectInfo`、`ErrUnavailable` 的包名。保留原有 YAML 配置段，如果使用了 `go.work`，移除其中的公共模块条目。更新代码后执行 `go mod tidy` 和 `go mod verify`。暂不迁移的项目可继续将公共包和使用的适配器一起固定在 `v0.2.0`。
 
 ## 运行示例
 
-在 `examples/microservices/storage` 目录使用 PowerShell 7。准备专用测试桶，示例会覆盖并删除 `gbl-demo/hello.txt`。示例的 `application.yaml` 预选了 `minio` 配置，也可以选择 `oss` 或 `both`。切换前先停止当前进程。
+按[官方示例](/docs/examples)下载示例仓库。用 PowerShell 7 进入 `examples/microservices/storage`，执行 `go mod tidy` 和 `go mod verify`。准备专用测试桶，示例会覆盖并删除 `gbl-demo/hello.txt`。示例的 `application.yaml` 预选了 `minio` 配置，也可以选择 `oss` 或 `both`。切换前先停止当前进程。
 
 ```yaml
 gbl:

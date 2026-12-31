@@ -9,18 +9,27 @@ The [official example](https://github.com/gblgo/examples/tree/main/microservices
 | Alibaba Cloud OSS | `github.com/gblgo/contrib/storage/oss` | `gbl.storage.oss` | `/oss/objects/{name}` |
 | MinIO | `github.com/gblgo/contrib/storage/minio` | `gbl.storage.minio` | `/minio/objects/{name}` |
 
-Use the [source workspace](/docs/examples) until the two `v0.3.0` tags are published. After publication, run the commands for the modules you need.
+Both independent modules are available at `v0.3.0`. [Install the CLI](/docs/cli) and open the application directory containing `go.mod`. Run the command for the service you use, or both commands to use both services.
+
+**Alibaba Cloud OSS**
 
 ```sh
 go get github.com/gblgo/contrib/storage/oss@v0.3.0
+```
+
+**MinIO**
+
+```sh
 go get github.com/gblgo/contrib/storage/minio@v0.3.0
 ```
 
-When migrating from `v0.2.0`, remove the parent `github.com/gblgo/contrib/storage` import and change the adapter imports from blank to regular imports. Replace calls like `storage.Put` with `oss.Put` or `minio.Put`. Qualify `ObjectInfo` and `ErrUnavailable` with the same package. Keep the existing YAML sections, remove the old parent workspace entry and run `go mod tidy` and `go mod verify` after publication. Until migration, keep the old parent and the adapters you use pinned together at `v0.2.0`.
+For a single service, import only its package and enable the corresponding YAML section. Call `oss.Put` or `minio.Put` directly. Neither client requires a shared storage module.
+
+When migrating from `v0.2.0`, remove the parent `github.com/gblgo/contrib/storage` import and change the adapter imports from blank to regular imports. Replace calls like `storage.Put` with `oss.Put` or `minio.Put`. Qualify `ObjectInfo` and `ErrUnavailable` with the same package. Keep the existing YAML sections. If you use `go.work`, remove its old parent module entry. Run `go mod tidy` and `go mod verify` after updating your imports. Until migration, keep the old parent and the adapters you use pinned together at `v0.2.0`.
 
 ## Run the example
 
-Open PowerShell 7 in `examples/microservices/storage`. Use dedicated test buckets. The example overwrites and deletes `gbl-demo/hello.txt`. The example's `application.yaml` preselects the `minio` profile. You can also choose `oss` or `both`. Stop the current process before switching.
+Clone the [official examples](/docs/examples). Open PowerShell 7 in `examples/microservices/storage` and run `go mod tidy` and `go mod verify`. Use dedicated test buckets. The example overwrites and deletes `gbl-demo/hello.txt`. The example's `application.yaml` preselects the `minio` profile. You can also choose `oss` or `both`. Stop the current process before switching.
 
 ```yaml
 gbl:
