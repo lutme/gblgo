@@ -6,29 +6,28 @@
 
 RocketMQ 已迁入 [Contrib](https://github.com/gblgo/contrib/tree/main/mq/rocketmq)。单体应用只需 GBL、Boot 和 RocketMQ 插件即可收发消息，无需注册中心或 Cloud 客户端。
 
-| 配置项 | 已发布的 Cloud Alibaba 适配器 | Contrib 插件 |
+| 配置项 | 原 Cloud Alibaba 适配器 | Contrib 插件 |
 | --- | --- | --- |
 | Go 导入路径 | `github.com/gblgo/cloud-alibaba/rocketmq` | `github.com/gblgo/contrib/mq/rocketmq` |
 | YAML 配置段 | `gbl.cloud.rocketmq` | `gbl.mq.rocketmq` |
 | 单个 Proxy 地址覆盖 | `GBL_CLOUD_ROCKETMQ_ENDPOINT` | `GBL_MQ_ROCKETMQ_ENDPOINT` |
-| 仓库标签 | `rocketmq/v0.2.0` | `mq/rocketmq/v0.2.0`（待发布） |
+| 仓库标签 | `rocketmq/v0.2.0` | `mq/rocketmq/v0.2.0` |
 
 已有项目可以继续用旧版。迁移时同时更新导入路径、所有环境的 YAML、命令行参数和环境变量，保持原有主题与消费组。每个应用只选择一个适配器。如果只有 CLI 生成的订阅代码需要这个包，请保留匿名导入，避免 `go mod tidy` 移除依赖。
 
-新模块和 CLI `v0.2.1` 发布前请使用[源码工作区](/docs/examples)。CLI `v0.2.0` 会生成旧模块的订阅代码。新版本发布后，在应用目录执行以下命令。
+在应用模块目录安装 CLI `v0.2.1` 和 Contrib RocketMQ `v0.2.0`。新目录先执行 `go mod init example.com/orders`，已有 `go.mod` 的项目直接执行下列命令。CLI `v0.2.0` 会生成旧版订阅代码，请用 `gbl -v` 确认已升级。
 
 ```sh
 go install github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
 go get github.com/gblgo/contrib/mq/rocketmq@v0.2.0
-go mod tidy
-go mod verify
 ```
 
 启动时，适配器通过 GBL 记录生产者和消费者是否启用以及订阅数量。SDK 和服务端沿用各自的日志设置。
 
 ## 先跑通一条消息
 
-准备 RocketMQ 5.x 和可访问的 Proxy gRPC 端口。为本例单独创建普通主题 `GuideOrders` 及消费组 `GuideStock`。在[配套工作区](/docs/examples)中新建一个使用 RocketMQ 模块的主程序，配置 `application.yaml`。
+准备 RocketMQ 5.x 和可访问的 Proxy gRPC 端口。为本例单独创建普通主题 `GuideOrders` 及消费组 `GuideStock`。在刚才的应用目录中创建 `application.yaml`。
 
 ```yaml
 gbl:
@@ -87,10 +86,18 @@ func consume(ctx context.Context, order Order) error {
 func main() { gbl.Run() }
 ```
 
-使用 `gbl run .` 启动。仅当本地测试 Proxy 使用明文连接时，在启动前按 SDK 要求设置当前进程的 `rocketmq.client.enableSsl=false`。PowerShell 可用以下命令。
+保存 `main.go` 并确认它已导入适配器。仅当本地测试 Proxy 使用明文连接时，在启动前设置以下进程环境变量。
 
 ```powershell
 [Environment]::SetEnvironmentVariable('rocketmq.client.enableSsl','false','Process')
+```
+
+在 `main.go` 所在目录整理并校验依赖，然后启动服务。
+
+```sh
+go mod tidy
+go mod verify
+gbl run .
 ```
 
 在另一个终端执行请求。HTTP 返回 `published` 表示发送已确认，消费进度通过 `order received` 日志查看。

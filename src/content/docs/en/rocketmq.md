@@ -6,29 +6,28 @@ When the order service finishes publishing, the stock service may still be proce
 
 RocketMQ is a [Contrib plugin](https://github.com/gblgo/contrib/tree/main/mq/rocketmq). It works in a standalone application with GBL and Boot. It does not require service discovery or a Cloud client.
 
-| Setting | Published Cloud Alibaba adapter | Contrib adapter |
+| Setting | Legacy Cloud Alibaba adapter | Contrib adapter |
 | --- | --- | --- |
 | Go import | `github.com/gblgo/cloud-alibaba/rocketmq` | `github.com/gblgo/contrib/mq/rocketmq` |
 | YAML section | `gbl.cloud.rocketmq` | `gbl.mq.rocketmq` |
 | Single proxy override | `GBL_CLOUD_ROCKETMQ_ENDPOINT` | `GBL_MQ_ROCKETMQ_ENDPOINT` |
-| Repository tag | `rocketmq/v0.2.0` | `mq/rocketmq/v0.2.0` (planned) |
+| Repository tag | `rocketmq/v0.2.0` | `mq/rocketmq/v0.2.0` |
 
 Existing applications can stay on the original tag. For a migration, switch the import, all profiles, command-line flags and environment variables together. Keep the topic and consumer group unchanged. Use one adapter per application. If all imports are generated, keep an explicit blank import so that `go mod tidy` retains the module.
 
-Until the new module and CLI `v0.2.1` are published, use the [source workspace](/docs/examples). CLI `v0.2.0` generates subscriptions for the old module. After publication, install the matching versions in the application directory.
+Install CLI `v0.2.1` and Contrib RocketMQ `v0.2.0` from your application module. In a new directory, run `go mod init example.com/orders` first. Skip initialization if `go.mod` already exists. CLI `v0.2.0` generates legacy subscriptions, so verify your upgrade with `gbl -v`.
 
 ```sh
 go install github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
 go get github.com/gblgo/contrib/mq/rocketmq@v0.2.0
-go mod tidy
-go mod verify
 ```
 
 The adapter logs its producer and consumer roles and subscription count through GBL at startup. The SDK and server retain their own log settings.
 
 ## Send a first message
 
-Start RocketMQ 5.x with a reachable Proxy gRPC port. Create a dedicated normal topic `GuideOrders` and consumer group `GuideStock`. In the [local workspace](/docs/examples), create a main package with the RocketMQ module and this `application.yaml`.
+Start RocketMQ 5.x with a reachable Proxy gRPC port. Create a dedicated normal topic `GuideOrders` and consumer group `GuideStock`. Save this `application.yaml` in the application directory you prepared above.
 
 ```yaml
 gbl:
@@ -87,10 +86,18 @@ func consume(ctx context.Context, order Order) error {
 func main() { gbl.Run() }
 ```
 
-Start with `gbl run .`. Only for a local plaintext Proxy, set the SDK's process variable `rocketmq.client.enableSsl=false` before startup. In PowerShell use the following command.
+Save `main.go` with its adapter import. Only for a local plaintext Proxy, set the following process variable in PowerShell before starting the service.
 
 ```powershell
 [Environment]::SetEnvironmentVariable('rocketmq.client.enableSsl','false','Process')
+```
+
+Resolve and verify dependencies in the directory containing `main.go`, then start the service.
+
+```sh
+go mod tidy
+go mod verify
+gbl run .
 ```
 
 Send the request in another terminal. The HTTP response `published` confirms publication. Look for the separate `order received` log to check consumption.
