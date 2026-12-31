@@ -107,7 +107,7 @@ gbl.SetConfig(&gbl.Config{
 
 ## 多阶段容器示例
 
-下方 Dockerfile 适用于依赖已发布的应用。使用 [Contrib RocketMQ](/docs/rocketmq) 的应用，在新模块和 CLI `v0.2.1` 发布前请使用[本地工作区](/docs/examples)构建，发布后将 CLI 固定为 `@v0.2.1`。
+镜像构建固定使用 CLI `v0.2.1`，支持 [Contrib RocketMQ](/docs/rocketmq) 的 `@Consumer`。在应用目录执行 `go mod tidy` 和 `go mod verify`，检查并提交 `go.mod` 和 `go.sum`。确认 `go.mod` 没有指向镜像外部的本地 `replace`。
 
 适用于 main 包位于模块根目录、可禁用 cgo 的应用。先用 `@Get("/health")` 声明实际健康接口：
 
@@ -115,7 +115,7 @@ gbl.SetConfig(&gbl.Config{
 FROM golang:1.27 AS build
 WORKDIR /src
 COPY . .
-RUN go install github.com/gblgo/cli/cmd/gbl@latest
+RUN go install github.com/gblgo/cli/cmd/gbl@v0.2.1
 RUN CGO_ENABLED=0 /go/bin/gbl build -trimpath -ldflags="-s -w" -o /out/app .
 
 FROM scratch

@@ -4,10 +4,10 @@ GBL Boot loads configuration and wires components. Applications still start with
 
 ## Add Boot to an application
 
-In an existing Go module, [install the CLI](/docs/cli) and add Boot.
+[Install the CLI](/docs/cli), then add Boot in the application directory containing `go.mod`. Boot is a separate module that you can version independently of the core.
 
 ```bash
-go get github.com/gblgo/gbl/boot
+go get github.com/gblgo/gbl/boot@v0.2.0
 ```
 
 Save the following as `main.go`. The blank import registers the configuration reader. An adapter that already imports Boot usually makes this import redundant.

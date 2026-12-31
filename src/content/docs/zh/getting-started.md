@@ -1,28 +1,29 @@
 # 快速上手
 
-本节先建立一个可运行的注解路由应用，再演示 query、路径、JSON 和中间件。所有完整程序都使用当前 API，要求 Go 1.27+。
+用一个带注解的 HTTP 路由启动第一个服务，再学习如何接收查询参数、路径参数和 JSON 请求，以及如何使用中间件。
 
-基础示例使用已发布的 `v0.2.0`。使用 [Contrib RocketMQ](/docs/rocketmq) 时，请按[官方示例](/docs/examples)选择配套的 CLI。
+## 安装 CLI
 
-使用 Go **1.27+**。GoLand 和 VS Code 的 GBL 插件可以自动安装 CLI 并配置用户 PATH。手动安装时执行以下命令。
+使用 Go **1.27 或更高版本**。本例使用 GBL 核心 `v0.2.0` 和 CLI `v0.2.1`。在终端执行以下命令安装或更新 CLI。
 
 ```bash
-go install github.com/gblgo/cli/cmd/gbl@latest
-gbl help
+go version
+go install github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
 ```
 
-如果找不到 `gbl`，请参照 [CLI 与 IDE](/docs/cli) 配置 PATH。应用的 `go.mod` 只需引入框架。
+确认 `gbl -v` 输出包含 `v0.2.1`。CLI 安装在 Go 的可执行文件目录，不需要把它加入应用的 `go.mod`。如果下载卡住、找不到命令或仍然显示旧版本，请看 [CLI 安装与排查](/docs/cli)。
 
 ## 1. 创建应用模块
 
-在新的应用目录执行：
+在新的应用目录执行以下命令。
 
 ```bash
 go mod init example.com/hello
-go get github.com/gblgo/gbl
+go get github.com/gblgo/gbl@v0.2.0
 ```
 
-已有 `go.mod` 时跳过第一条命令。GBL 框架不引入第三方 Go 依赖；应用自己的依赖由应用管理。
+已有 `go.mod` 时跳过第一条命令。GBL 核心没有第三方 Go 依赖。需要自动装配时再添加 [Boot](/docs/boot-overview)。
 
 ## 2. 编写第一个服务
 
@@ -202,7 +203,7 @@ gbl build -trimpath -ldflags="-s -w" -o app .
 
 ### 可选的 IDE 配置
 
-使用 GoLand 或 VS Code 的 GBL 插件时，无需运行 `gbl init`。插件首次验证已有或新装的 CLI 时会自动检查 PATH，更新后请重启终端或 IDE。
+使用 [GoLand 或 VS Code 的 GBL 插件](/docs/ide)时，无需运行 `gbl init`。插件首次验证已有或新装的 CLI 时会自动检查 PATH，更新后请重启终端或 IDE。
 
 如果不使用插件，在包含 `func main()` 的应用目录选择一条命令。
 
@@ -234,6 +235,7 @@ gbl init --goland
 
 ## 下一步
 
+- [各模块版本与安装命令](/docs/microservices#已发布版本与安装命令)按组件列出了 Redis、数据库、RocketMQ、OSS 和 MinIO 等模块的安装方式。
 - [Handler 与参数装配](/docs/handlers)：签名、参数来源与返回值支持范围。
 - [JSON 参数绑定](/docs/json-binding)：对象、数组、null、重复 key 与路径覆盖。
 - [Query 与表单绑定](/docs/form-binding)：字段命名、重复值和类型转换。

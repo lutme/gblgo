@@ -256,8 +256,8 @@ func Print(msg string, keysAndValues ...any)
 
 ## CLI 入口
 
-下方命令安装已发布的 CLI。使用 [Contrib RocketMQ](/docs/rocketmq) 的 `@Consumer` 时，CLI `v0.2.1` 发布前请先[从源码构建](/docs/examples)。
+使用 `go install github.com/gblgo/cli/cmd/gbl@v0.2.1` 安装或更新 CLI，执行 `gbl -v` 确认版本。该版本的 `@Consumer` 支持 [Contrib RocketMQ](/docs/rocketmq) 和原 Cloud Alibaba 适配器。
 
-使用 `go install github.com/gblgo/cli/cmd/gbl@latest` 安装独立 CLI，然后在应用 main 包目录使用 `gbl run`、`gbl test` 和 `gbl build`。`gbl init --vscode` 和 `gbl init --goland` 用于可选的 IDE 配置。详见 [CLI 与 IDE](/docs/cli)。
+在应用的主包目录执行 `gbl run`、`gbl test` 或 `gbl build`。按需使用 `gbl init --vscode` 或 `gbl init --goland` 生成调试配置。详见 [CLI 与 IDE](/docs/cli)。
 
 测试 `_test.go` 注册不进入生产 profile；instrumented build/run 通过 covertool 排除生成注册并保留原 `-toolexec`。IDE 不可变缓存位于 `~/.gbl/overlays/<checkout-hash>/`，无自动 GC；必须停止本 checkout 全部 Go/IDE/debug 读者后才可手工删本 hash。prepare/prepare-test、debug 准备或 IDE launch 重建；init 恢复集成但不填缓存。注解、覆盖率与编辑器细节见[注解路由与扫描](/docs/annotations)、[CLI 与 IDE 集成](/docs/cli)。

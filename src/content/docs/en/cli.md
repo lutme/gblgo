@@ -4,7 +4,70 @@ The standalone GBL CLI scans active source files and supplies a generated route 
 
 ## Install the CLI
 
-Use Go **1.27+** with `go` on PATH.
+Check that `go version` reports **Go 1.27 or later**. Install the CLI to run and build projects. Each application's `go.mod` manages its framework and plugin dependencies.
+
+### First installation
+
+Run these commands from any directory. This version supports `@Consumer` with [Contrib RocketMQ](/docs/rocketmq) and the original Cloud Alibaba adapter.
+
+```bash
+go version
+go install github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
+```
+
+On Windows amd64, expect `gbl version v0.2.1 windows/amd64`. Other platforms report their own OS and architecture. Manual installation and `gbl init` leave PATH unchanged.
+
+### Update an existing gbl or gbl.exe
+
+Stop active `gbl run` sessions and IDE debug tasks. Keep `GOBIN` and `GOPATH` unchanged and repeat the installation command to replace the existing executable. No uninstall is required. To track the latest stable release, run these commands.
+
+```bash
+go install github.com/gblgo/cli/cmd/gbl@latest
+gbl -v
+```
+
+If the version stays unchanged or an old binary lacks `-v`, use PowerShell to identify the executable in use.
+
+```powershell
+where.exe gbl
+go env GOBIN GOPATH
+go version -m (Get-Command gbl.exe).Source
+```
+
+Read the line containing `mod github.com/gblgo/cli`. If multiple copies exist, put the new installation directory ahead of the old one on PATH and reopen the terminal. Check any **GBL executable** override in GoLand as well.
+
+### Stalled downloads or proxy 404 errors
+
+Stop a stalled command with Ctrl+C. Run `go env GOPROXY GOSUMDB` to check the current settings. If the proxy temporarily fails to serve or verify a public module, try the following in a fresh PowerShell session. The proxy change lasts for this session, and `-x` shows request progress.
+
+```powershell
+$env:GOPROXY = 'https://proxy.golang.org|https://goproxy.cn'
+go install -x github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
+```
+
+On Linux and macOS, apply the proxy setting to a single command.
+
+```bash
+GOPROXY='https://proxy.golang.org|https://goproxy.cn' go install -x github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
+```
+
+Go may receive individual 404 responses while locating the module. Check the final command result. The pipe allows Go to try the next proxy on a request error. Keep checksum verification enabled. If Go reports a `checksum mismatch`, investigate the module source and version. Follow your organization's proxy rules for private modules. See the [Go module proxy protocol](https://go.dev/ref/mod#goproxy-protocol).
+
+### If your terminal cannot find gbl
+
+If a plugin cannot update PATH, it reports the problem and keeps using the CLI by absolute path. Run `go env GOBIN GOPATH` to locate the installation. Use `GOBIN` if the first line has a value. Otherwise use the `bin` directory under the first `GOPATH` entry.
+
+- **Windows** — Add the actual directory (typically `%USERPROFILE%\go\bin`) to your user Path under Environment Variables. Open a new terminal and run `where.exe gbl`.
+- **Linux / macOS** — For the default directory, add `export PATH="$PATH:$HOME/go/bin"` to `~/.bashrc` or `~/.zshrc`. Substitute your actual directory if customized. Start a new shell and run `type -a gbl`.
+
+If you had an older launcher, check that the new CLI directory comes first. To leave PATH unchanged, run this from the application's main package.
+
+```bash
+go run github.com/gblgo/cli/cmd/gbl@v0.2.1 run
+```
 
 ### Install through a plugin
 
@@ -17,35 +80,17 @@ Restart your terminal and run `gbl -v`. For integrated terminals, restart the ID
 
 GoLand keeps a manually pinned executable local to the project and leaves PATH unchanged for that override.
 
-### Install manually
-
-`@latest` installs the latest published CLI. For Contrib RocketMQ, [build from source](/docs/examples) until CLI `v0.2.1` is available. The updated `@Consumer` generator follows application imports and checks `go.mod` for annotation-only consumers. Manual installation and `gbl init` leave PATH unchanged.
-
-```bash
-go install github.com/gblgo/cli/cmd/gbl@latest
-gbl -v
-```
-
-### If your terminal cannot find gbl
-
-If a plugin cannot update PATH, it reports the problem and keeps using the CLI by absolute path. Run `go env GOBIN GOPATH` to locate the installation. Use `GOBIN` if the first line has a value. Otherwise use the `bin` directory under the first `GOPATH` entry.
-
-- **Windows** — Add the actual directory (typically `%USERPROFILE%\go\bin`) to your user Path under Environment Variables. Open a new terminal and run `where.exe gbl`.
-- **Linux / macOS** — For the default directory, add `export PATH="$PATH:$HOME/go/bin"` to `~/.bashrc` or `~/.zshrc`. Substitute your actual directory if customized. Start a new shell and run `type -a gbl`.
-
-If you had an older launcher, check that the new CLI directory comes first. To leave PATH unchanged, run this from the application's main package.
-
-```bash
-go run github.com/gblgo/cli/cmd/gbl@latest run
-```
+After upgrading an IDE plugin, check the CLI version separately with `gbl -v`. See [GoLand and VS Code setup](/docs/ide).
 
 ## Prepare the application
+
+A basic web application only needs the core. See the [module installation table](/docs/microservices#published-versions-and-installation-commands) for database, microservice and plugin packages.
 
 Run these commands in a new application directory. Skip the first one if you already have `go.mod`.
 
 ```bash
 go mod init example.com/hello
-go get github.com/gblgo/gbl
+go get github.com/gblgo/gbl@v0.2.0
 ```
 
 Next, create main.go:

@@ -107,7 +107,7 @@ Certificate/key paths must both be present or absent; supplying only one is inva
 
 ## Multi-stage container example
 
-This Dockerfile assumes published dependencies. For [Contrib RocketMQ](/docs/rocketmq), build in a [local workspace](/docs/examples) until the adapter and CLI `v0.2.1` are published. Then pin the CLI with `@v0.2.1`.
+Pin CLI `v0.2.1` in the build stage for reproducible builds with [Contrib RocketMQ](/docs/rocketmq) consumers. Run `go mod tidy` and `go mod verify` in the application module. Review and commit `go.mod` and `go.sum`. Remove local replacements that point outside the image.
 
 For an application with main at the module root that can disable cgo, first declare a real health endpoint with `@Get("/health")`:
 
@@ -115,7 +115,7 @@ For an application with main at the module root that can disable cgo, first decl
 FROM golang:1.27 AS build
 WORKDIR /src
 COPY . .
-RUN go install github.com/gblgo/cli/cmd/gbl@latest
+RUN go install github.com/gblgo/cli/cmd/gbl@v0.2.1
 RUN CGO_ENABLED=0 /go/bin/gbl build -trimpath -ldflags="-s -w" -o /out/app .
 
 FROM scratch

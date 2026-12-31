@@ -1,28 +1,29 @@
 # Getting Started
 
-Start with a runnable annotated-route application, then add query, path, JSON, and middleware handling. Every complete program uses current APIs and requires Go 1.27+.
+Start a service with one annotated HTTP route, then learn how to handle query parameters, path parameters, JSON and middleware.
 
-The basic examples use the published `v0.2.0` modules. For [Contrib RocketMQ](/docs/rocketmq), follow the [examples guide](/docs/examples) to select the matching CLI.
+## Install the CLI
 
-Use Go **1.27+**. The GBL plugins for GoLand and VS Code can install the CLI and set up your user PATH. For manual installation, run the following commands.
+Use **Go 1.27 or later**. This example uses GBL core `v0.2.0` and CLI `v0.2.1`. Run these commands to install or update the CLI.
 
 ```bash
-go install github.com/gblgo/cli/cmd/gbl@latest
-gbl help
+go version
+go install github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
 ```
 
-If your terminal cannot find `gbl`, see [CLI & IDE](/docs/cli) for PATH setup. Only the framework belongs in the application module.
+Check that `gbl -v` includes `v0.2.1`. Go installs the CLI in its executable directory. Your application only needs the framework dependency. See [CLI installation and troubleshooting](/docs/cli) if the download stalls, the command is missing or an older version still runs.
 
 ## 1. Create an application module
 
-In a new application directory, run:
+Run the following commands in a new application directory.
 
 ```bash
 go mod init example.com/hello
-go get github.com/gblgo/gbl
+go get github.com/gblgo/gbl@v0.2.0
 ```
 
-Skip the first command if you already have `go.mod`. GBL introduces no third-party Go dependencies; your application manages its own dependencies.
+Skip the first command if you already have a `go.mod` file. GBL core has no third-party Go dependencies. Add [Boot](/docs/boot-overview) when you need automatic configuration.
 
 ## 2. Write your first service
 
@@ -202,7 +203,7 @@ These are independent operations. Run `./app` after building; Windows uses `-o a
 
 ### Optional editor setup
 
-The GBL plugins for GoLand and VS Code work without `gbl init`. They check PATH on first use for both existing and new installations. Restart your terminal or IDE if PATH changes.
+The [GBL plugins for GoLand and VS Code](/docs/ide) work without `gbl init`. They check PATH on first use for both existing and new installations. Restart your terminal or IDE if PATH changes.
 
 Without a plugin, choose one command in the application directory containing `func main()`.
 
@@ -234,6 +235,7 @@ Plain `gbl init` prints usage. Rerun the application after route changes.
 
 ## Next steps
 
+- Use the [module installation table](/docs/microservices#published-versions-and-installation-commands) to add Redis, database access, RocketMQ, OSS or MinIO.
 - [Handlers & Binding](/docs/handlers): signatures, input sources, and supported results.
 - [JSON Binding](/docs/json-binding): objects, arrays, null, duplicate keys, and path overrides.
 - [Query & Form Binding](/docs/form-binding): field names, repeated values, and conversions.

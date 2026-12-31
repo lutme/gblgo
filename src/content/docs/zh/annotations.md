@@ -6,22 +6,21 @@
 
 ## 完整示例：main 加 controller 包
 
-基础示例使用已发布的 `v0.2.0`。使用 [Contrib RocketMQ](/docs/rocketmq) 时，请按[官方示例](/docs/examples)选择配套的 CLI。
-
-使用 Go **1.27+**。GoLand 和 VS Code 的 GBL 插件可以自动安装 CLI 并配置用户 PATH。手动安装时执行以下命令。
+使用 Go **1.27 或更高版本**。本例使用 GBL 核心 `v0.2.0` 和 CLI `v0.2.1`。在终端执行以下命令安装或更新 CLI。
 
 ```bash
-go install github.com/gblgo/cli/cmd/gbl@latest
-gbl help
+go version
+go install github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
 ```
 
-如果找不到 `gbl`，请参照 [CLI 与 IDE](/docs/cli) 配置 PATH。应用的 `go.mod` 只需引入框架。
+确认 `gbl -v` 输出包含 `v0.2.1`。CLI 安装在 Go 的可执行文件目录，不需要把它加入应用的 `go.mod`。如果下载卡住、找不到命令或仍然显示旧版本，请看 [CLI 安装与排查](/docs/cli)。
 
-在应用目录执行下列命令。已有模块时跳过 `go mod init`。
+在应用目录执行下列命令。已有 `go.mod` 时跳过第一条命令。
 
 ```bash
 go mod init example.com/hello
-go get github.com/gblgo/gbl
+go get github.com/gblgo/gbl@v0.2.0
 ```
 
 `main.go`：

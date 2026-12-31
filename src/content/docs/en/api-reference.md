@@ -256,8 +256,8 @@ A custom Logger panic enters emergency diagnostics and exits the process, rather
 
 ## CLI entry point
 
-The following command installs the latest published CLI. For `@Consumer` with [Contrib RocketMQ](/docs/rocketmq), [build the CLI locally](/docs/examples) until `v0.2.1` is published.
+Run `go install github.com/gblgo/cli/cmd/gbl@v0.2.1` to install or update the CLI, then verify the version with `gbl -v`. The `@Consumer` generator supports both [Contrib RocketMQ](/docs/rocketmq) and the original Cloud Alibaba adapter.
 
-Install the standalone CLI with `go install github.com/gblgo/cli/cmd/gbl@latest`. Use `gbl run`, `gbl test` and `gbl build` from the main package. Optional editor setup uses `gbl init --vscode` or `gbl init --goland`. See [CLI & IDE](/docs/cli).
+Use `gbl run`, `gbl test` or `gbl build` in the main package directory. Optionally generate debug configurations with `gbl init --vscode` or `gbl init --goland`. See [CLI & IDE](/docs/cli).
 
 Test `_test.go` registration stays outside production profiles; instrumented build/run uses covertool to exclude generated registration and retain original `-toolexec`. Immutable IDE caches live at `~/.gbl/overlays/<checkout-hash>/`, with no automatic GC. Stop all Go/IDE/debug readers for this checkout before manually deleting only its hash. prepare/prepare-test, debug preparation, or IDE launch recreates inputs; init restores integration but does not fill caches. See [Annotations & Scanning](/docs/annotations) and [CLI & IDE Integration](/docs/cli) for details.

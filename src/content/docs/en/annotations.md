@@ -6,22 +6,21 @@ Route handlers support `@Operation`, `@Description`, `@Tag`, `@Param`, `@Respons
 
 ## Complete example: main and a controller package
 
-The basic examples use the published `v0.2.0` modules. For [Contrib RocketMQ](/docs/rocketmq), follow the [examples guide](/docs/examples) to select the matching CLI.
-
-Use Go **1.27+**. The GBL plugins for GoLand and VS Code can install the CLI and set up your user PATH. For manual installation, run the following commands.
+Use **Go 1.27 or later**. This example uses GBL core `v0.2.0` and CLI `v0.2.1`. Run these commands to install or update the CLI.
 
 ```bash
-go install github.com/gblgo/cli/cmd/gbl@latest
-gbl help
+go version
+go install github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
 ```
 
-If your terminal cannot find `gbl`, see [CLI & IDE](/docs/cli) for PATH setup. Only the framework belongs in the application module.
+Check that `gbl -v` includes `v0.2.1`. Go installs the CLI in its executable directory. Your application only needs the framework dependency. See [CLI installation and troubleshooting](/docs/cli) if the download stalls, the command is missing or an older version still runs.
 
-Run these commands in the application directory. Skip `go mod init` for an existing module.
+Run the commands below in your application directory. Skip the first command if you already have a `go.mod` file.
 
 ```bash
 go mod init example.com/hello
-go get github.com/gblgo/gbl
+go get github.com/gblgo/gbl@v0.2.0
 ```
 
 `main.go`:

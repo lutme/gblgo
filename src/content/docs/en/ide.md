@@ -4,10 +4,13 @@ The [orders and inventory example](https://github.com/gblgo/examples/tree/main/m
 
 ## Prepare the IDE
 
-[Prepare the local workspace](/docs/examples), install the matching plugin, open `examples/microservices/ide` as a trusted project and configure Go 1.27 or later. See [CLI and IDE integration](/docs/cli) for single-service launches and tests.
+Install Go 1.27 or later, follow the [CLI guide](/docs/cli) to install or update to `v0.2.1`, then choose an IDE plugin. Plugin and CLI releases are independent. Run `gbl -v` after a plugin upgrade to check the CLI version.
 
-- **GoLand** — Choose **Install Plugin from Disk** in Plugins settings and select the ZIP. Enable bundled Go and YAML support. Set **Settings → GBL → GBL executable** to the absolute path of the local CLI.
-- **VS Code** — Use **Extensions: Install from VSIX**, enable the Go extension and install Delve. Start VS Code with the matching CLI on PATH. Completion works without a separate YAML extension.
+- **GoLand** — Open **Settings → Plugins → Marketplace**, search for [gbl](https://plugins.jetbrains.com/plugin/37634-gbl) and install it (`0.1.2`, plugin ID `com.github.gblgo`). Enable the bundled Go and YAML support. To select a specific CLI, set **Settings → GBL → GBL executable** to its absolute path.
+- **VS Code** — In Extensions, search for `@id:gbl-vscode.gbl-vscode` and install [gbl-vscode](https://marketplace.visualstudio.com/items?itemName=gbl-vscode.gbl-vscode) (`0.1.7`). Enable the Go extension and install Delve. YAML completion works without another extension.
+- **Offline plugin installation** — For a downloaded package, select the ZIP with **Install Plugin from Disk** in GoLand or the VSIX with **Extensions: Install from VSIX** in VS Code.
+
+Clone the [official examples](/docs/examples). Run `go mod tidy` and `go mod verify` in `examples/microservices/ide`, then open and trust that directory in the IDE.
 
 ## Complete application.yaml
 

@@ -4,10 +4,13 @@
 
 ## 准备 IDE
 
-先[准备本地工作区](/docs/examples)，再用与源码配套的插件打开 `examples/microservices/ide`，信任项目并配置 Go 1.27 或更高版本。单服务运行和测试设置见 [CLI 与 IDE 集成](/docs/cli)。
+安装 Go 1.27 或更高版本，按 [CLI 安装指引](/docs/cli)安装或更新到 `v0.2.1`，再选择一个 IDE 插件。插件和 CLI 各自发布，升级插件后可以在终端运行 `gbl -v` 核对 CLI 版本。
 
-- **GoLand** 在设置的 Plugins 页面选择 **Install Plugin from Disk** 安装插件 ZIP。启用自带的 Go 和 YAML 支持，在 **Settings → GBL → GBL executable** 选择本地 CLI 的绝对路径。
-- **VS Code** 使用 **Extensions: Install from VSIX** 安装扩展，启用 Go 扩展并安装 Delve。确认启动 VS Code 的环境能从 PATH 找到配套 CLI。补全功能无需额外的 YAML 扩展。
+- **GoLand**　打开 **Settings → Plugins → Marketplace**，搜索并安装 [gbl](https://plugins.jetbrains.com/plugin/37634-gbl)（`0.1.2`，插件 ID 为 `com.github.gblgo`）。启用内置的 Go 和 YAML 支持。需要指定 CLI 路径时，在 **Settings → GBL → GBL executable** 选择可执行文件的绝对路径。
+- **VS Code**　打开扩展面板，搜索 `@id:gbl-vscode.gbl-vscode`，安装 [gbl-vscode](https://marketplace.visualstudio.com/items?itemName=gbl-vscode.gbl-vscode)（`0.1.7`）。启用 Go 扩展并安装 Delve。配置补全无需额外的 YAML 扩展。
+- **离线安装**　已有插件包时，GoLand 可用 **Install Plugin from Disk** 选择 ZIP，VS Code 可用 **Extensions: Install from VSIX** 选择 VSIX 文件。
+
+按[官方示例](/docs/examples)下载仓库。在 `examples/microservices/ide` 执行 `go mod tidy` 和 `go mod verify`，再用 IDE 打开并信任该目录。
 
 ## 补全 application.yaml
 

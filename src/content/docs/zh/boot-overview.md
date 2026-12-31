@@ -4,10 +4,10 @@ GBL Boot 负责加载配置和装配组件。应用仍然通过 `gbl.Run()` 启�
 
 ## 给现有应用加上 Boot
 
-在已有 Go 模块中[安装 CLI](/docs/cli)，再引入 Boot。
+先[安装 CLI](/docs/cli)，再到包含 `go.mod` 的应用目录安装 Boot。Boot 是独立模块，版本可以和核心分别指定。
 
 ```bash
-go get github.com/gblgo/gbl/boot
+go get github.com/gblgo/gbl/boot@v0.2.0
 ```
 
 将以下程序保存为 `main.go`。匿名导入 Boot 会注册配置读取逻辑。已经引入依赖 Boot 的适配器时，通常可以省略这行匿名导入。

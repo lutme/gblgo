@@ -4,7 +4,70 @@ GBL CLI 是独立的开发工具。它扫描活动源码中的注解，生成路
 
 ## 安装独立 CLI
 
-安装 Go **1.27+**，确认终端可用 `go`。
+先确认 `go version` 显示 Go **1.27 或更高版本**。安装 CLI 后，用它运行和构建项目。应用使用的框架和插件由项目的 `go.mod` 管理。
+
+### 首次安装
+
+在任意目录执行以下命令。这个版本支持 [Contrib RocketMQ](/docs/rocketmq) 的 `@Consumer`，也兼容原 Cloud Alibaba 适配器。
+
+```bash
+go version
+go install github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
+```
+
+Windows amd64 上应看到 `gbl version v0.2.1 windows/amd64`。其他系统的末尾会显示各自的平台和架构。手动安装和 `gbl init` 都不会修改 PATH。
+
+### 更新已有的 gbl 或 gbl.exe
+
+关闭正在运行的 `gbl run` 和 IDE 调试任务。保持 `GOBIN` 和 `GOPATH` 不变，重新执行上面的 `go install` 即可替换原来的可执行文件，无需先卸载。要跟随最新正式版，执行以下命令。
+
+```bash
+go install github.com/gblgo/cli/cmd/gbl@latest
+gbl -v
+```
+
+如果安装成功后仍显示旧版本，或旧版不支持 `-v`，在 PowerShell 检查实际命中的文件。
+
+```powershell
+where.exe gbl
+go env GOBIN GOPATH
+go version -m (Get-Command gbl.exe).Source
+```
+
+查看 `mod github.com/gblgo/cli` 所在行。若有多个 `gbl.exe`，将本次安装目录移到 PATH 中旧目录之前，再重开终端。GoLand 若指定了 **GBL executable**，也要确认它指向新版文件。
+
+### 下载停滞或代理返回 404
+
+先用 Ctrl+C 停止卡住的命令。运行 `go env GOPROXY GOSUMDB` 查看当前设置。若当前代理暂时无法下载或校验公开模块，可在新的 PowerShell 窗口临时切换代理，并用 `-x` 查看请求进度。
+
+```powershell
+$env:GOPROXY = 'https://proxy.golang.org|https://goproxy.cn'
+go install -x github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
+```
+
+Linux 和 macOS 可只为本次命令指定代理。
+
+```bash
+GOPROXY='https://proxy.golang.org|https://goproxy.cn' go install -x github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
+```
+
+单次请求出现 404 时，Go 可能还在查找模块路径。以命令的最终结果为准。竖线允许 Go 在代理请求失败后尝试下一个代理。保留校验和验证，遇到 `checksum mismatch` 时先核对模块来源与版本。使用企业模块源的项目请遵循组织的代理设置。详见 [Go 模块代理规则](https://go.dev/ref/mod#goproxy-protocol)。
+
+### 终端找不到 gbl
+
+如果插件无法写入用户配置，它会提示你手动设置 PATH，仍可通过绝对路径运行 CLI。执行 `go env GOBIN GOPATH` 查看安装目录。第一行有值时使用 `GOBIN`，否则使用 `GOPATH` 中第一个目录下的 `bin`。
+
+- **Windows**　在环境变量设置中，将实际安装目录添加到用户 Path，默认通常是 `%USERPROFILE%\go\bin`。重新打开终端后执行 `where.exe gbl`。
+- **Linux / macOS**　使用默认目录时，在 `~/.bashrc` 或 `~/.zshrc` 中加入 `export PATH="$PATH:$HOME/go/bin"`，重新打开终端后执行 `type -a gbl`。自定义目录时替换成实际路径。
+
+如果以前装过旧启动器，确认新 CLI 的目录排在前面。也可以直接从应用 main 包目录运行以下命令，保持 PATH 不变。
+
+```bash
+go run github.com/gblgo/cli/cmd/gbl@v0.2.1 run
+```
 
 ### 通过插件安装
 
@@ -17,35 +80,17 @@ GBL CLI 是独立的开发工具。它扫描活动源码中的注解，生成路
 
 在 GoLand 中为项目单独指定的可执行文件只供该项目使用，插件不会将其目录写入用户 PATH。
 
-### 手动安装
-
-`@latest` 安装最新已发布的 CLI。Contrib RocketMQ 需要新版 `@Consumer` 生成器，CLI `v0.2.1` 发布前请从[源码工作区](/docs/examples)构建。新版 CLI 会根据项目导入选择新旧适配器，只有注解时再检查 `go.mod`。手动安装和 `gbl init` 都不会修改 PATH。
-
-```bash
-go install github.com/gblgo/cli/cmd/gbl@latest
-gbl -v
-```
-
-### 终端找不到 gbl
-
-如果插件无法写入用户配置，它会提示你手动设置 PATH，仍可通过绝对路径运行 CLI。执行 `go env GOBIN GOPATH` 查看安装目录。第一行有值时使用 `GOBIN`，否则使用 `GOPATH` 中第一个目录下的 `bin`。
-
-- **Windows**　在环境变量设置中，将实际安装目录添加到用户 Path，默认通常是 `%USERPROFILE%\go\bin`。重新打开终端后执行 `where.exe gbl`。
-- **Linux / macOS**　使用默认目录时，在 `~/.bashrc` 或 `~/.zshrc` 中加入 `export PATH="$PATH:$HOME/go/bin"`，重新打开终端后执行 `type -a gbl`。自定义目录时替换成实际路径。
-
-如果以前装过旧启动器，确认新 CLI 的目录排在前面。也可以直接从应用 main 包目录运行以下命令，保持 PATH 不变。
-
-```bash
-go run github.com/gblgo/cli/cmd/gbl@latest run
-```
+升级 IDE 插件后，仍建议用 `gbl -v` 检查 CLI 版本。安装入口见 [GoLand 和 VS Code](/docs/ide)。
 
 ## 准备应用模块
+
+普通 Web 应用只需核心。要接入数据库、微服务或插件，可以查阅[各模块版本与安装命令](/docs/microservices#已发布版本与安装命令)。
 
 在新的应用目录中执行下列命令。已有 `go.mod` 时跳过第一条。
 
 ```bash
 go mod init example.com/hello
-go get github.com/gblgo/gbl
+go get github.com/gblgo/gbl@v0.2.0
 ```
 
 然后创建 `main.go`：
