@@ -1,6 +1,19 @@
 # Zap 日志与 Lumberjack 文件轮转
 
-[订单日志示例](https://github.com/gblgo/examples/tree/main/microservices/logging)用一次请求演示启动横幅、业务日志、访问日志和字段脱敏。按[官方示例](/docs/examples)安装 CLI 并下载仓库，在 `examples/microservices/logging` 目录准备依赖。
+在自己的服务里用 Zap 输出结构化日志，使用随适配器提供的 Lumberjack 轮转文件。下面的订单接口可以单独运行，也可对照[官方示例](https://github.com/gblgo/examples/tree/main/microservices/logging)。
+
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/logging/zap@v0.2.0
+```
+
+在入口使用 `_ "github.com/gblgo/contrib/logging/zap"`，开启 `gbl.logging.enabled`。无需单独安装轮转包。移除同一进程中自行调用的 `gbl.SetLogger`，避免争用唯一的日志入口。文件目录须允许进程写入。
+
+已有服务把导入和路由合并到现有代码，保留一个 `gbl.Run()`。配置合并到工作目录 `application.yaml` 已有的 `gbl` 下。
 
 ## 注册日志组件
 
@@ -48,7 +61,15 @@ gbl:
 
 ## 检查输出
 
-执行 `gbl run .`，在另一个终端发起请求。
+保存导入和配置后，在模块目录整理并校验依赖，最后在入口目录启动。
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+在另一个终端发起请求。
 
 ```bash
 curl http://127.0.0.1:9821/orders/42

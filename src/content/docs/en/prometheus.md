@@ -2,9 +2,22 @@
 
 GBL serves `GET /metrics` on a separate management port. Call a business route first, then inspect counts and timings on the management port. Run a Prometheus server to scrape the endpoint and query changes over time.
 
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/observability/prometheus@v0.2.0
+```
+
+Add `_ "github.com/gblgo/contrib/observability/prometheus"` and enable `gbl.observability.prometheus.enabled`. Reserve a free management port. You can check the local endpoint without a Prometheus server.
+
+In an existing application merge the imports and routes into your entry package, keep one `gbl.Run()` and merge the settings under the existing `gbl` key in `application.yaml`.
+
 ## Expose metrics
 
-Run `go get github.com/gblgo/contrib/observability/prometheus@v0.2.0` in the application module, then create `main.go` and `application.yaml` as shown below.
+Create `main.go` and `application.yaml` as shown below.
 
 ```go
 package main
@@ -32,7 +45,15 @@ gbl:
 
 `gbl.observability.prometheus.enabled` defaults to `false`. The default `listen` is `127.0.0.1:9090`. The example uses `9911` to leave port 9090 available for a local Prometheus server. Give each process a distinct listener. A bind conflict prevents startup. Restart to change the address.
 
-Run `gbl run .` and send two requests from a second terminal before reading the metrics.
+After saving the imports and configuration, tidy and verify the module, then start from the entry directory.
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+Send two requests from a second terminal before reading the metrics.
 
 ```bash
 curl -fsS http://127.0.0.1:9811/orders/42

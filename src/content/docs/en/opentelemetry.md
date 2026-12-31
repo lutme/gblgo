@@ -2,6 +2,19 @@
 
 Follow one order lookup through three spans. The order service receives a request, calls the user service and the user service receives the call. GBL batches protobuf spans over OTLP/HTTP. A Collector receives and forwards them.
 
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/observability/otel@v0.2.0
+```
+
+Add `_ "github.com/gblgo/contrib/observability/otel"` and enable `gbl.observability.otel.enabled`. Supply the full OTLP/HTTP receiver URL including `/v1/traces`. The adapter manages its own tracer provider.
+
+In an existing application merge the imports and routes into your entry package, keep one `gbl.Run()` and merge the settings under the existing `gbl` key in `application.yaml`.
+
 ## Inspect spans locally
 
 Use an OpenTelemetry Collector distribution with the OTLP receiver and debug exporter. Save the following local inspection setup as `collector.yaml` on the same host and start the Collector, for example with `otelcol --config=collector.yaml`. Skip this if a receiver is already available. See the [Collector configuration guide](https://opentelemetry.io/docs/collector/configuration/).
@@ -24,7 +37,7 @@ service:
 
 ## Instrument a GBL service
 
-Run `go get github.com/gblgo/contrib/observability/otel@v0.2.0` in the application module, then create `main.go` and `application.yaml` as shown below. The adapter owns its tracer provider and leaves the global tracer provider and propagator in place.
+Create `main.go` and `application.yaml` as shown below.
 
 ```go
 package main
@@ -58,7 +71,15 @@ gbl:
 | `gbl.observability.otel.enabled` | Defaults to `false`. Read at startup |
 | `gbl.observability.otel.endpoint` | Defaults to the URL above. Use HTTP or HTTPS without user information, query parameters or fragments. Empty and root paths become `/v1/traces`. Custom paths are preserved |
 
-Run `gbl run .` and issue `curl -fsS http://127.0.0.1:9812/users/42`. Expect `42`, then look for `GET /users/{id}` in the Collector output. The batch timeout is 500 ms and the export timeout is 3 seconds. Restart the application after changing the endpoint.
+After saving the imports and configuration, tidy and verify the module, then start from the entry directory.
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+Issue `curl -fsS http://127.0.0.1:9812/users/42`. Expect `42`, then look for `GET /users/{id}` in the Collector output. The batch timeout is 500 ms and the export timeout is 3 seconds. Restart the application after changing the endpoint.
 
 ## Connect two services
 

@@ -1,6 +1,19 @@
 # Zap logging and Lumberjack file rotation
 
-The [order logging example](https://github.com/gblgo/examples/tree/main/microservices/logging) shows the startup banner, business events, HTTP access logs and field redaction with one request. [Install the CLI and clone the examples](/docs/examples), then prepare dependencies in `examples/microservices/logging`.
+Use Zap for structured events and the bundled Lumberjack integration for log rotation. The orders endpoint below runs independently. Compare it with the [official example](https://github.com/gblgo/examples/tree/main/microservices/logging) if needed.
+
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/logging/zap@v0.2.0
+```
+
+Add `_ "github.com/gblgo/contrib/logging/zap"` to the entry package and enable `gbl.logging.enabled`. Rotation ships with the adapter. Remove manual `gbl.SetLogger` calls from this process so only one logger is installed. Give the process write access to the log directory.
+
+In an existing application merge the imports and routes into your entry package, keep one `gbl.Run()` and merge the settings under the existing `gbl` key in `application.yaml`.
 
 ## Register the adapter
 
@@ -48,7 +61,15 @@ gbl:
 
 ## Inspect the output
 
-Start with `gbl run .` and send a request from another terminal.
+After saving the imports and configuration, tidy and verify the module, then start from the entry directory.
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+Send a request from another terminal.
 
 ```bash
 curl http://127.0.0.1:9821/orders/42

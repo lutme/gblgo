@@ -2,9 +2,22 @@
 
 GBL 在独立的管理端口提供 `GET /metrics`。先请求业务接口，再从管理端口读取计数和延迟。运行 Prometheus Server 后，可持续抓取并按时间窗口查询。
 
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/observability/prometheus@v0.2.0
+```
+
+匿名导入 `_ "github.com/gblgo/contrib/observability/prometheus"`，启用 `gbl.observability.prometheus.enabled`。管理端口必须空闲，验证本地指标不需要启动 Prometheus Server。
+
+已有服务把导入和路由合并到现有代码，保留一个 `gbl.Run()`。配置合并到工作目录 `application.yaml` 已有的 `gbl` 下。
+
 ## 暴露指标
 
-在应用模块目录执行 `go get github.com/gblgo/contrib/observability/prometheus@v0.2.0`，然后创建以下 `main.go` 和 `application.yaml`。
+创建下面的 `main.go` 和 `application.yaml`。
 
 ```go
 package main
@@ -32,7 +45,15 @@ gbl:
 
 `gbl.observability.prometheus.enabled` 默认关闭。`listen` 默认为 `127.0.0.1:9090`，示例使用 `9911` 给本机的 Prometheus Server 留出端口。每个进程使用不同的监听地址，端口冲突会阻止应用启动。修改监听地址后需重启。
 
-运行 `gbl run .`，从第二个终端发出两次请求并查看指标。
+保存导入和配置后，在模块目录整理并校验依赖，最后在入口目录启动。
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+从第二个终端发出两次请求并查看指标。
 
 ```bash
 curl -fsS http://127.0.0.1:9811/orders/42

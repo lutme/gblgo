@@ -6,6 +6,8 @@ Framework events and business calls to `gbl.Info` / `gbl.Warn` / `gbl.Error` / `
 
 For structured logs, access records, redaction and rotating files, see [Zap and Lumberjack](/docs/zap). That guide covers early events and the startup banner when Nacos supplies the configuration.
 
+To keep `gbl.Info` calls while adding Zap and file rotation, follow [Zap setup](/docs/zap) for `github.com/gblgo/contrib/logging/zap`. The built-in console and custom Logger below need only the core.
+
 ## The actual Logger interface
 
 Interface declaration, an API fragment:

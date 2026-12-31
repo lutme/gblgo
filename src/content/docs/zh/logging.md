@@ -6,6 +6,8 @@
 
 需要结构化日志、访问日志、敏感字段脱敏或文件轮转时，参见 [Zap 与 Lumberjack](/docs/zap)。该页也说明从 Nacos 读取日志配置时如何处理启动横幅和早期事件。
 
+要保留 `gbl.Info` 等调用并切换到 Zap 与文件轮转，按 [Zap 接入步骤](/docs/zap)安装 `github.com/gblgo/contrib/logging/zap`。仅使用内置输出或下方自定义 Logger 时只需要核心。
+
 ## Logger 的真实接口
 
 接口声明（API 片段）：

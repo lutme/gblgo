@@ -2,6 +2,19 @@
 
 用一次订单查询串起三个 span，依次观察订单服务接收请求、调用用户服务和用户服务接收请求。GBL 通过 OTLP/HTTP 发送批量 protobuf 数据，Collector 负责接收和转发。
 
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/observability/otel@v0.2.0
+```
+
+匿名导入 `_ "github.com/gblgo/contrib/observability/otel"`，开启 `gbl.observability.otel.enabled`。准备 OTLP/HTTP 接收端，填写含 `/v1/traces` 的完整 URL。适配器自行管理 tracer provider。
+
+已有服务把导入和路由合并到现有代码，保留一个 `gbl.Run()`。配置合并到工作目录 `application.yaml` 已有的 `gbl` 下。
+
 ## 本地查看 span
 
 先准备一个包含 OTLP receiver 和 debug exporter 的 OpenTelemetry Collector。在同一主机上使用下面的 `collector.yaml`，仅用于本地观察。启动已有的 Collector，例如 `otelcol --config=collector.yaml`。已有采集管道的环境可跳过此步。参见 [Collector 配置说明](https://opentelemetry.io/docs/collector/configuration/)。
@@ -24,7 +37,7 @@ service:
 
 ## 接入一个 GBL 服务
 
-在应用模块目录执行 `go get github.com/gblgo/contrib/observability/otel@v0.2.0`，然后创建以下 `main.go` 和 `application.yaml`。适配器自建 tracer provider，无需替换全局 tracer 或 propagator。
+创建下面的 `main.go` 和 `application.yaml`。
 
 ```go
 package main
@@ -58,7 +71,15 @@ gbl:
 | `gbl.observability.otel.enabled` | 默认 `false`，启动时生效 |
 | `gbl.observability.otel.endpoint` | 默认如上。必须使用 HTTP 或 HTTPS，地址不能带用户信息、查询参数或片段。空路径或根路径自动补为 `/v1/traces`，自定义路径保留 |
 
-使用 `gbl run .` 启动后请求 `curl -fsS http://127.0.0.1:9812/users/42`。预期得到 `42`，随后在 Collector 输出中找到 `GET /users/{id}`。批量发送的等待时间为 500ms，导出超时为 3 秒。更改导出地址后需重启应用。
+保存导入和配置后，在模块目录整理并校验依赖，最后在入口目录启动。
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+另开终端请求 `curl -fsS http://127.0.0.1:9812/users/42`。预期得到 `42`，随后在 Collector 输出中找到 `GET /users/{id}`。批量发送的等待时间为 500ms，导出超时为 3 秒。更改导出地址后需重启应用。
 
 ## 串联两个服务
 
