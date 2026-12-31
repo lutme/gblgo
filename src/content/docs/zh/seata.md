@@ -2,6 +2,104 @@
 
 订单写入和库存扣减发生在两个 MySQL 数据库。库存不足时，需要撤销同一次全局事务中的订单写入。下面用[双服务示例](https://github.com/gblgo/examples/tree/main/microservices/seata)验证提交、回滚和重复订单，再把注解写法换成手动控制的事务。
 
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/cloud-alibaba/seata@v0.2.0
+```
+
+先用一个独立服务验证协调器（TC）连接，再添加数据库与下游调用。四种事务模式都使用同一个适配器。以下探测需要运行中的 Seata Server，不需要数据库或注册中心。
+
+### 验证全局事务入口
+
+将以下三个文件放到进程工作目录。`main.go` 使用普通导入调用 `seata.Global`。仅用注解时保留 `_ "github.com/gblgo/cloud-alibaba/seata"`。
+
+```go
+package main
+
+import (
+    "errors"
+
+    "github.com/gblgo/cloud-alibaba/seata"
+    "github.com/gblgo/gbl"
+)
+
+// @Post("/tx/check")
+func check(c *gbl.Context) string {
+    err := seata.Global("check-coordinator", func() error {
+        if seata.XId() == "" {
+            return errors.New("missing XID")
+        }
+        return nil
+    })
+    if err != nil {
+        c.AbortWithStatusString(503, "transaction unavailable")
+        return ""
+    }
+    return "ok"
+}
+
+func main() { gbl.Run() }
+```
+
+`application.yaml`
+
+```yaml
+gbl:
+  application:
+    name: tx-check
+  server:
+    port: 9830
+  cloud:
+    seata:
+      enabled: true
+      mode: at
+      config: seata.yaml
+      timeout: 15s
+```
+
+`seata.yaml` 由官方 SDK 读取。将 `127.0.0.1:8091` 替换为 TC 事务端口，确保事务组和集群映射与部署匹配。
+
+```yaml
+seata:
+  application-id: tx-check
+  tx-service-group: gbl_tx_group
+  registry:
+    type: file
+  service:
+    vgroup-mapping:
+      gbl_tx_group: default
+    grouplist:
+      default: "127.0.0.1:8091"
+  transport:
+    protocol: seata
+```
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+从另一终端执行 `curl -i -X POST http://127.0.0.1:9830/tx/check`。预期 `200` 和 `ok`。这只验证能开启和结束空全局事务，数据库回滚要按文末的双服务流程验证。启动失败检查工作目录、SDK 配置和 TC 地址。仅在隔离测试环境使用探测接口。
+
+### 给实际参与方添加依赖
+
+每个参与服务都要安装 Seata。下面按实际业务选择附加依赖，不必全部引入。
+
+| 场景 | 执行命令 | 在入口或业务文件中加入 |
+| --- | --- | --- |
+| 声明式调用方 | `go get github.com/gblgo/cloud/client@v0.2.0` | `_ "github.com/gblgo/cloud/client"`，使用 `client.Request` 时改为普通导入 |
+| 共享连接池 | `go get github.com/gblgo/contrib/database@v0.2.0` | `_ "github.com/gblgo/contrib/database"` |
+| GORM / Mapper | `go get github.com/gblgo/contrib/orm/gorm@v0.2.0` | `_ "github.com/gblgo/contrib/orm/gorm"` |
+| MySQL | `go get github.com/gblgo/contrib/orm/gorm/mysql@v0.2.0` | `_ "github.com/gblgo/contrib/orm/gorm/mysql"` |
+| PostgreSQL | `go get github.com/gblgo/contrib/orm/gorm/postgres@v0.2.0` | `_ "github.com/gblgo/contrib/orm/gorm/postgres"` |
+
+下方共享 GORM 示例开启 `gbl.datasource.enabled` 与 `gbl.orm.gorm.enabled`，只选对应的方言。独立 `seata.Branch` 使用 `database/sql` 和适配器自己的 DSN。纯 TCC 和 Saga 按模式提供业务动作或状态机，无需为注解额外安装 GORM。入口和依赖变化后重新整理、构建两个服务。
+
 ## 选择事务模式
 
 `gbl.cloud.seata.mode` 默认为 `at`。保留 `enabled: true` 和 `config: seata.yaml`，在启动前选择模式。每次变更后重启服务。
@@ -36,6 +134,8 @@ gbl:
 示例设置 `gbl.server.write-timeout: 45s`，为 SDK 等待协调器应答和重试留出时间。HTTP 断开或事务结果未确认时，先核对原订单和 TC 状态，避免重复扣款。
 
 ### TCC 预留与确认
+
+**结构体可以小写，三个回调方法必须导出。** 在 `main` 和业务子包中，`@TCC` 都要求动作类型实现 `seata.TCCAction`。方法名必须是 `Prepare`、`Commit` 和 `Rollback`。即使签名完全相同，`prepare` 也无法实现 `Prepare`，构建时会报 `missing method Prepare`。
 
 在非泛型结构体上声明 `// @TCC("inventory.reserve")`。使用 GBL CLI 构建时会生成 `seata.RegisterTCC("inventory.reserve", new(inventory))`。需要注入依赖时，可在启动前自行调用注册函数。两种注册方式选一种，动作名必须唯一。CLI 会自动导入仅声明 TCC 动作的启动包子包，支持包内私有结构体。
 
@@ -201,6 +301,8 @@ gbl:
 下面以 MySQL AT 为例。Boot 根据模式选择驱动，[GORM 和 Mapper](/docs/database) 与 `seata.DB()` 复用共享连接池。独立创建的 ORM 连接、已发送的消息和外部 HTTP 副作用不受 AT 自动回滚保护。
 
 ## 声明式事务
+
+`@GlobalTransactional` 和 `@Transactional` 都在原包内包装函数。下例的 `placeOrder` 即使移到子包也可以小写。两种注解不能同时标在一个函数上。使用有函数体的非泛型包级函数，不能标在接收器方法上。每个参数都要具名且不能用 `_`，如有 `error` 返回值则放在最后。跨包直接调用时导出函数。
 
 [订单处理器](https://github.com/gblgo/examples/blob/main/microservices/seata/order-service/main.go)在最外层开启全局事务。`insertOrder` 在 `@Transactional` 中调用参数化 `@Insert`，`stock` 是声明式客户端。库存服务在 `@Transactional` 中扣减库存，影响行数为零时返回业务错误。发起方必须把错误返回给事务边界。
 

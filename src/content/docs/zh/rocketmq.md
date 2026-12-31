@@ -20,6 +20,7 @@ RocketMQ 已迁入 [Contrib](https://github.com/gblgo/contrib/tree/main/mq/rocke
 ```sh
 go install github.com/gblgo/cli/cmd/gbl@v0.2.1
 gbl -v
+go get github.com/gblgo/gbl@v0.2.0
 go get github.com/gblgo/contrib/mq/rocketmq@v0.2.0
 ```
 
@@ -46,6 +47,8 @@ gbl:
 ```
 
 下面的 `main.go` 将订单编号用作消息键。消费者只记录投递信息，方便观察各次尝试。
+
+**把消费者移到子包时要导出函数。** 示例中的 `consume` 和 `publish` 在 `main` 中可以小写。若分别移到业务子包，`@Consumer` 函数改成 `Consume`，`@Post` 函数改成 `Publish`。两者都必须是有函数体的非泛型包级函数。消息类型只在消费包内部使用时可小写，参与 JSON 解码的字段如 `Id` 仍需导出。
 
 ```go
 package main

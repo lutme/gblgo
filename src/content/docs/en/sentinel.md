@@ -2,6 +2,19 @@
 
 Use inbound limits to control traffic to one process and outbound breakers to pause calls to a failing service. You can use either rule independently. Start with local rules and add [Nacos](/docs/nacos) for live updates.
 
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/cloud-alibaba/sentinel@v0.2.0
+```
+
+Add `_ "github.com/gblgo/cloud-alibaba/sentinel"` and enable `gbl.cloud.sentinel.enabled`. Inbound limiting works on its own. For outbound circuit breaking also run `go get github.com/gblgo/cloud/client@v0.2.0` in the caller and configure the [HTTP client](/docs/microservices). Match `service` to the `@Client` name.
+
+In an existing application merge the imports and routes into your entry package, keep one `gbl.Run()` and merge the settings under the existing `gbl` key in `application.yaml`.
+
 ## Limit one route
 
 Save `main.go` and `application.yaml` in an application with the Sentinel module. This example uses the Go SDK in the application process and requires no dashboard.
@@ -31,12 +44,22 @@ gbl:
         - {method: GET, route: "/limited/{id}", qps: 1}
 ```
 
-Run `gbl run .` and make the following requests in quick succession from a second terminal. Expect `200` for the first request and `429` for the excess request within the same one-second window. A rejected request skips the handler. Each replica counts independently.
+After saving the imports and configuration, tidy and verify the module, then start from the entry directory.
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+Make the following requests in quick succession from a second terminal. Expect `200` for the first request and `429` for the excess request within the same one-second window. A rejected request skips the handler. Each replica counts independently.
 
 ```bash
 curl -i http://127.0.0.1:9811/limited/101
 curl -i http://127.0.0.1:9811/limited/102
 ```
+
+To reproduce outbound circuit breaking locally, use the [two service entry points and YAML](/docs/microservices). Add the Sentinel dependency and blank import to `order-service`. Merge the next `sentinel` block into `gbl.cloud`. The provider already simulates slow calls and the caller handles timeouts and open circuits.
 
 ## Protect a downstream service
 

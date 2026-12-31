@@ -2,6 +2,19 @@
 
 用入站限流控制单个进程接受的请求数，用出站熔断暂停对持续失败的下游的调用。两种规则可以独立使用。首先验证本地规则，再按需接入 [Nacos](/docs/nacos)。
 
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/cloud-alibaba/sentinel@v0.2.0
+```
+
+匿名导入 `_ "github.com/gblgo/cloud-alibaba/sentinel"`，开启 `gbl.cloud.sentinel.enabled`。仅做入站限流时无需 Cloud Client。出站熔断要在调用方再执行 `go get github.com/gblgo/cloud/client@v0.2.0` 并按 [HTTP 客户端](/docs/microservices)接入，规则中的 `service` 必须与 `@Client` 同名。
+
+已有服务把导入和路由合并到现有代码，保留一个 `gbl.Run()`。配置合并到工作目录 `application.yaml` 已有的 `gbl` 下。
+
 ## 最小限流示例
 
 在已引入 Sentinel 模块的应用中保存 `main.go` 和 `application.yaml`。下面的单服务示例使用进程内 Go SDK，无需控制台。
@@ -31,12 +44,22 @@ gbl:
         - {method: GET, route: "/limited/{id}", qps: 1}
 ```
 
-执行 `gbl run .`，从另一个终端快速连续请求两个不同编号。首个请求返回 `200`，同一秒内超限的请求返回 `429`，业务函数不会执行。多个实例各自计算限额。
+保存导入和配置后，在模块目录整理并校验依赖，最后在入口目录启动。
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+从另一个终端快速连续请求两个不同编号。首个请求返回 `200`，同一秒内超限的请求返回 `429`，业务函数不会执行。多个实例各自计算限额。
 
 ```bash
 curl -i http://127.0.0.1:9811/limited/101
 curl -i http://127.0.0.1:9811/limited/102
 ```
+
+用自己的项目复现出站熔断时，可直接复用[双服务入口与 YAML](/docs/microservices)。给 `order-service` 增加 Sentinel 依赖和匿名导入，将下一节的 `sentinel` 配置合并到已有的 `gbl.cloud` 下。服务端已包含慢请求，调用方已处理超时与熔断错误。
 
 ## 给下游服务设置熔断规则
 

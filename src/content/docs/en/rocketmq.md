@@ -20,6 +20,7 @@ Install CLI `v0.2.1` and Contrib RocketMQ `v0.2.0` from your application module.
 ```sh
 go install github.com/gblgo/cli/cmd/gbl@v0.2.1
 gbl -v
+go get github.com/gblgo/gbl@v0.2.0
 go get github.com/gblgo/contrib/mq/rocketmq@v0.2.0
 ```
 
@@ -46,6 +47,8 @@ gbl:
 ```
 
 The following `main.go` uses the order number as the message key. The consumer logs each delivery so you can inspect individual attempts.
+
+**Export the consumer when moving it to a subpackage.** Both `consume` and `publish` can be private in `main`. In a subpackage use `Consume` for `@Consumer` and `Publish` for `@Post`. Both require non-generic package functions with bodies. A message type used only inside the consumer package can stay private. Export fields such as `Id` for JSON decoding.
 
 ```go
 package main

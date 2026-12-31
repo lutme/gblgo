@@ -2,6 +2,104 @@
 
 Orders and stock live in separate MySQL databases. When there is too little stock, the order insert must roll back with the failed deduction. Use the [two-service example](https://github.com/gblgo/examples/tree/main/microservices/seata) to check commits, rollbacks and duplicate orders, then try the callback API.
 
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/cloud-alibaba/seata@v0.2.0
+```
+
+First verify the transaction coordinator (TC) from a single service. Add database branches and downstream calls afterwards. All four modes use the same adapter. The following probe requires a running Seata Server and needs neither a database nor a registry.
+
+### Check the global transaction boundary
+
+Place three files in the working directory. `main.go` uses a regular import to call `seata.Global`. With annotations alone keep `_ "github.com/gblgo/cloud-alibaba/seata"`.
+
+```go
+package main
+
+import (
+    "errors"
+
+    "github.com/gblgo/cloud-alibaba/seata"
+    "github.com/gblgo/gbl"
+)
+
+// @Post("/tx/check")
+func check(c *gbl.Context) string {
+    err := seata.Global("check-coordinator", func() error {
+        if seata.XId() == "" {
+            return errors.New("missing XID")
+        }
+        return nil
+    })
+    if err != nil {
+        c.AbortWithStatusString(503, "transaction unavailable")
+        return ""
+    }
+    return "ok"
+}
+
+func main() { gbl.Run() }
+```
+
+`application.yaml`
+
+```yaml
+gbl:
+  application:
+    name: tx-check
+  server:
+    port: 9830
+  cloud:
+    seata:
+      enabled: true
+      mode: at
+      config: seata.yaml
+      timeout: 15s
+```
+
+The official SDK reads `seata.yaml`. Replace `127.0.0.1:8091` with the TC transaction endpoint and match the transaction group and cluster mapping to the deployment.
+
+```yaml
+seata:
+  application-id: tx-check
+  tx-service-group: gbl_tx_group
+  registry:
+    type: file
+  service:
+    vgroup-mapping:
+      gbl_tx_group: default
+    grouplist:
+      default: "127.0.0.1:8091"
+  transport:
+    protocol: seata
+```
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+In a second terminal run `curl -i -X POST http://127.0.0.1:9830/tx/check`. Expect `200` and `ok`. This checks an empty global transaction. Use the two-service flow below to verify database rollback separately. For startup failures, check the working directory, SDK configuration and TC address. Keep this probe in an isolated test environment.
+
+### Add dependencies for participating services
+
+Add Seata to every participating service. Select only the additional packages needed by each service.
+
+| Use case | Command | Import in entry or business package |
+| --- | --- | --- |
+| Declarative caller | `go get github.com/gblgo/cloud/client@v0.2.0` | `_ "github.com/gblgo/cloud/client"` or a regular import for `client.Request` |
+| Shared SQL pool | `go get github.com/gblgo/contrib/database@v0.2.0` | `_ "github.com/gblgo/contrib/database"` |
+| GORM / Mapper | `go get github.com/gblgo/contrib/orm/gorm@v0.2.0` | `_ "github.com/gblgo/contrib/orm/gorm"` |
+| MySQL | `go get github.com/gblgo/contrib/orm/gorm/mysql@v0.2.0` | `_ "github.com/gblgo/contrib/orm/gorm/mysql"` |
+| PostgreSQL | `go get github.com/gblgo/contrib/orm/gorm/postgres@v0.2.0` | `_ "github.com/gblgo/contrib/orm/gorm/postgres"` |
+
+Enable `gbl.datasource.enabled` and `gbl.orm.gorm.enabled` for the shared GORM example below and select its dialect. Standalone `seata.Branch` uses `database/sql` and the adapter DSN. Pure TCC and Saga supply actions or a state machine without a GORM dependency for the annotations. Tidy and rebuild each changed service.
+
 ## Choose a transaction mode
 
 Set `gbl.cloud.seata.mode` before startup. Keep `enabled: true` and `config: seata.yaml`. The default is `at`. Restart the service after a change.
@@ -36,6 +134,8 @@ Supply `GBL_DATASOURCE_DSN`. For GORM, import `_ "github.com/gblgo/contrib/orm/g
 The examples set `gbl.server.write-timeout: 45s` to allow for delayed coordinator replies and SDK retries. After a disconnect or an uncertain outcome, reconcile the original order with the TC before retrying.
 
 ### TCC reservations and confirmation
+
+**The struct can be private. Export all three callbacks.** In both `main` and subpackages, an `@TCC` action must implement `seata.TCCAction`. Name the methods `Prepare`, `Commit` and `Rollback`. A lowercase `prepare` with an otherwise identical signature fails to compile with `missing method Prepare`.
 
 Place `// @TCC("inventory.reserve")` on a non-generic struct. The CLI generates `seata.RegisterTCC("inventory.reserve", new(inventory))`. To inject dependencies, register the instance yourself before startup. Use one registration method and a unique action name. The CLI also imports scanned subpackages that only declare actions. The struct may be package-private.
 
@@ -201,6 +301,8 @@ The [stock service settings](https://github.com/gblgo/examples/blob/main/microse
 The following example uses MySQL AT. Boot selects the driver for the configured mode. [GORM and mappers](/docs/database) share the pool with `seata.DB()`. Independent ORM connections, published messages and external HTTP side effects are outside automatic AT rollback.
 
 ## Declarative transactions
+
+`@GlobalTransactional` and `@Transactional` wrap functions in their original package. The `placeOrder` function below can stay private in a subpackage. Choose one transaction annotation per function. Use a non-generic package function with a body. Receiver methods are ineligible. Name every parameter, avoid `_` and put `error` last if present. Export the function for direct calls across packages.
 
 The [order handler](https://github.com/gblgo/examples/blob/main/microservices/seata/order-service/main.go) starts the outer global transaction. `insertOrder` calls a parameterized `@Insert` inside `@Transactional` and `stock` is a declarative client. The stock service deducts inventory under `@Transactional` and returns an error when zero rows change. Propagate failures back to the global boundary.
 
