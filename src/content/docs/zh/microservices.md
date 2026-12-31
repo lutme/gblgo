@@ -4,7 +4,217 @@ GBL 支持 Nacos 配置中心、服务注册发现，以及与 Spring Cloud Alib
 
 [Nacos 服务发现与配置](/docs/nacos) · [Sentinel 限流与熔断](/docs/sentinel) · [Redis 缓存](/docs/redis) · [Seata 分布式事务](/docs/seata) · [RocketMQ 消息](/docs/rocketmq) · [OpenTelemetry 追踪](/docs/opentelemetry) · [Prometheus 指标](/docs/prometheus)
 
-## 启用组件
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+先用静态地址跑通一次真实 HTTP 调用。新建两个子目录 `user-service` 和 `order-service`，共用根目录的一个 `go.mod`。如果两个服务是独立模块，提供方安装前两项，调用方安装核心与 Cloud Client。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/gbl/boot@v0.2.0
+go get github.com/gblgo/cloud/client@v0.2.0
+```
+
+### 提供方 user-service
+
+保存 `user-service/main.go`。提供方只需要 Boot 读取端口，收到请求后回显请求编号。
+
+```go
+package main
+
+import (
+    "time"
+
+    "github.com/gblgo/gbl"
+    _ "github.com/gblgo/gbl/boot"
+)
+
+type User struct {
+    Id        int64  `json:"id"`
+    RequestId string `json:"requestId,omitempty"`
+}
+
+// Use user number 0 for a slow response and -1 for a retryable error.
+// @Get("/users/{id}")
+func find(c *gbl.Context, id int64) User {
+    switch id {
+    case 0:
+        select {
+        case <-time.After(2 * time.Second):
+        case <-c.Context().Done():
+            return User{}
+        }
+    case -1:
+        c.AbortWithStatusString(503, "try again")
+    }
+    return User{Id: id, RequestId: c.Header("X-Request-Id")}
+}
+
+func main() { gbl.Run() }
+```
+
+`user-service/application.yaml`
+
+```yaml
+gbl:
+  application:
+    name: user-service
+  server:
+    port: 9812
+```
+
+### 调用方 order-service
+
+**这里的 `users` 和 `forwardId` 都在入口包 `main`，所以可以小写。** 即使把钩子单独放在同目录的 `hooks.go` 里，只要仍属 `package main`，也不用改名。移到业务子包时，钩子必须改为 `ForwardId`。下文「声明式调用与请求头」给出了完整的子包写法。
+
+保存 `order-service/main.go`。接口与包级变量放在同一文件。这里通过 `client.Request` 转发指定请求头，使用普通导入。仅声明 `@Client` 且源代码没有使用 `client.` 时改为 `_ "github.com/gblgo/cloud/client"`，让 Boot 注册客户端。
+
+```go
+package main
+
+import (
+    "context"
+    "errors"
+    "net/http"
+    "sync"
+
+    "github.com/gblgo/cloud/client"
+    "github.com/gblgo/gbl"
+)
+
+type User struct {
+    Id        int64  `json:"id"`
+    RequestId string `json:"requestId,omitempty"`
+    Degraded  bool   `json:"degraded,omitempty"`
+}
+
+// @Client("user-service")
+type UserClient interface {
+    // @Get("/users/{id}")
+    GetUser(id int64) (*User, error)
+}
+
+var users UserClient
+
+// @BeforeRequest("user-service")
+func forwardId(in http.Header, out *client.Request) error {
+    if id := in.Get("X-Request-Id"); id != "" {
+        out.Header.Set("X-Request-Id", id)
+    }
+    return nil
+}
+
+func lookup(id int64) (*User, error) { return users.GetUser(id) }
+
+func result(c *gbl.Context, id int64, u *User, err error) *User {
+    switch {
+    case err == nil:
+        return u
+    case errors.Is(err, client.ErrCircuitOpen):
+        return &User{Id: id, Degraded: true}
+    case errors.Is(err, context.DeadlineExceeded):
+        c.AbortWithStatusString(504, "user timeout")
+    default:
+        c.AbortWithStatusString(502, "user unavailable")
+    }
+    return nil
+}
+
+// @Get("/orders/{id}/user")
+func order(c *gbl.Context, id int64) *User {
+    u, err := lookup(id)
+    return result(c, id, u, err)
+}
+
+// Wait for the worker before writing the HTTP response.
+// @Get("/async/{id}")
+func async(c *gbl.Context, id int64) *User {
+    var wg sync.WaitGroup
+    var u *User
+    var err error
+    wg.Go(func() { u, err = lookup(id) })
+    wg.Wait()
+    return result(c, id, u, err)
+}
+
+// @Get("/limited/{id}")
+func limited(id int64) int64 { return id }
+
+func main() { gbl.Run() }
+```
+
+`order-service/application.yaml`
+
+```yaml
+gbl:
+  application:
+    name: order-service
+  server:
+    port: 9811
+  cloud:
+    client:
+      enabled: true
+      timeout: 300ms
+      instances:
+        - name: user-service
+          address: 127.0.0.1
+          port: 9812
+```
+
+### 启动与验证
+
+保存两个入口后在模块目录执行 `go mod tidy` 和 `go mod verify`。在两个终端分别进入 `user-service` 和 `order-service`，按此顺序各执行一次 `gbl run .`。在第三个终端验证。
+
+```bash
+curl -i http://127.0.0.1:9812/users/42
+curl -i -H "X-Request-Id: order-a" http://127.0.0.1:9811/orders/42/user
+curl -i http://127.0.0.1:9811/orders/0/user
+```
+
+第一条直连返回编号 42。第二条经过代理，应返回 `id: 42` 和 `requestId: order-a`。第三条模拟慢响应，调用方返回 504。若收到 502，先直连确认端口，再核对 `instances[].name`、`@Client` 和路由模板。
+
+### 使用 Cloud 提供的静态发现接口
+
+只需要在 Go 代码中查询固定实例列表时，可以单独使用 `cloud/discovery`。它与 `cloud/metadata` 同属 `github.com/gblgo/cloud` 模块，无需 Boot 或 Nacos。以下程序放在独立目录，执行 `go run .`，应打印 `127.0.0.1 9812`。声明式客户端直接使用上面的 YAML 即可。
+
+```bash
+go get github.com/gblgo/cloud/discovery@v0.2.0
+```
+
+```go
+package main
+
+import (
+    "context"
+    "fmt"
+
+    "github.com/gblgo/cloud/discovery"
+    "github.com/gblgo/cloud/metadata"
+)
+
+func main() {
+    registry, err := discovery.NewStatic(metadata.Instance{
+        Name: "user-service", Address: "127.0.0.1", Port: 9812,
+    })
+    if err != nil { panic(err) }
+    items, err := registry.GetInstances(context.Background(), "user-service")
+    if err != nil { panic(err) }
+    for _, item := range items {
+        fmt.Println(item.Address, item.Port)
+    }
+}
+```
+
+### 从静态地址切换到 Nacos
+
+```bash
+go get github.com/gblgo/cloud-alibaba/nacos@v0.2.0
+```
+
+提供方和调用方都加入 `_ "github.com/gblgo/cloud-alibaba/nacos"`。保留各自的服务名与端口，在同一命名空间和分组启用发现，调用方保留 `client.enabled` 并移除 `user-service` 静态条目。下节展示另一项服务 `inventory-service` 的完整 Nacos 配置。
+
+## Nacos 注册与配置中心
 
 在应用中导入 `_ "github.com/gblgo/cloud-alibaba/nacos"`，入口保持 `func main() { gbl.Run() }`。在启动目录放置 `application.yaml`。两个开关独立，默认关闭。
 
@@ -39,25 +249,55 @@ gbl:
 
 ## 声明式调用与请求头
 
-在同一文件里声明接口和包级变量，业务函数直接调用 `users.GetUser(id)`。下面的片段假设项目已定义 `User`，并导入 `net/http` 和 `github.com/gblgo/cloud/client`。
+### 单独移动请求钩子
+
+`@BeforeRequest` 只能标在签名为 `func(http.Header, *client.Request) error` 的非泛型包级函数上。全局钩子写 `@BeforeRequest`，指定服务则写 `@BeforeRequest("user-service")`，服务名须与扫描到的 `@Client` 匹配。
+
+钩子可以和客户端分属不同文件或包。只把钩子移到 `order-service/accounts/hooks.go` 时，声明 `package accounts`，导入 `net/http` 和 `github.com/gblgo/cloud/client`，将原函数连同注解一起移过去并改名为 `ForwardId`。从 `main.go` 移除不再使用的 `net/http` 导入。原来的 `var users UserClient` 可以保持不变，CLI 会在入口包引用 `accounts.ForwardId`。
+
+### 将客户端与钩子一起移到子包
+
+下面是上方调用方示例的另一种组织方式。将 `User`、客户端接口、接收变量和钩子从 `main.go` 移到 `order-service/accounts/client.go`，每个声明只保留一份。
 
 ```go
+package accounts
+
+import (
+    "net/http"
+
+    "github.com/gblgo/cloud/client"
+)
+
+type User struct {
+    Id        int64  `json:"id"`
+    RequestId string `json:"requestId,omitempty"`
+    Degraded  bool   `json:"degraded,omitempty"`
+}
+
 // @Client("user-service")
-type UserClient interface {
+type userClient interface {
     // @Get("/users/{id}")
     GetUser(id int64) (*User, error)
 }
 
-var users UserClient
+var Users userClient
 
 // @BeforeRequest("user-service")
-func forwardId(in http.Header, out *client.Request) error {
+func ForwardId(in http.Header, out *client.Request) error {
     if id := in.Get("X-Request-Id"); id != "" {
         out.Header.Set("X-Request-Id", id)
     }
     return nil
 }
 ```
+
+- `@Client` 要求一个非空、非泛型的接口，在同一文件中为它显式声明**一个**未初始化的包级变量。逐个声明接口方法，每个方法标一个 HTTP 注解。
+- CLI 在 `main` 中生成代理并赋值给 `accounts.Users`。接口名 `userClient` 可以小写，`Users`、`GetUser` 和方法签名用到的本包类型 `User` 必须导出。指针、切片、映射和泛型参数中的本包类型也遵循该规则。参数名 `id` 可小写。
+- 按上面的共用模块布局，在 `main.go` 中导入 `<模块路径>/order-service/accounts`，用根目录 `go.mod` 中的 `module` 值替换 `<模块路径>`。移除 `net/http`，保留用于 `client.ErrCircuitOpen` 的 `client` 导入。将原来的 `User` 定义替换为 `type User = accounts.User`，并把 `lookup` 中的调用改成 `accounts.Users.GetUser(id)`。
+
+其他注解的可见性见[注解与导出规则](/docs/annotations)。
+
+### 转发请求头
 
 `in` 是中间件执行前的只读请求头快照。把需要转发的字段写入 `out.Header`。本例只向用户服务传递请求标识。未关联入站请求的后台任务可以收到空请求头。重试时每次发送都会执行钩子，返回错误会阻止发送。
 
@@ -141,6 +381,8 @@ gbl:
 ```
 
 生产端用 `rocketmq.Send("Orders", order.Id, order)` 发送 JSON，第二个参数是字符串业务键。消费端直接标注普通函数。
+
+下例的 `reserve` 位于 `main` 包。如果把 `@Consumer` 函数移到库存子包，改用导出的 `Reserve`。CLI 会从入口包注册该函数。
 
 ```go
 // @Consumer("Orders")

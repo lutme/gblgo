@@ -2,6 +2,20 @@
 
 Suppose two orders share a worker. One request carries `X-Request-Id: order-a` and the next carries `order-b`. Downstream services should see the identifier for the correct order. GBL captures a snapshot on submission, binds it for one invocation and restores the worker's previous state on exit.
 
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+The CLI handles `@Async` and `@Worker`. There is no separate task package to install. The header example uses Cloud Client and `@BeforeRequest`. For tracing alone follow [OpenTelemetry](/docs/opentelemetry). The optional `"github.com/gblgo/gbl/requestscope"` helpers ship with the core.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/gbl/boot@v0.2.0
+go get github.com/gblgo/cloud/client@v0.2.0
+```
+
+Create the two entry packages and YAML files in [Static HTTP calls](/docs/microservices). Keep `"github.com/gblgo/cloud/client"` and `gbl.cloud.client.enabled: true` in the caller. It already defines `lookup`, `result` and `/async/{id}`. Add the queue to the caller as follows.
+
 ## When to use annotations
 
 | Pattern | Behavior |
@@ -16,12 +30,27 @@ Use the matching CLI and enable the propagation feature you need. A matching [`@
 
 ## A custom queue
 
-The [official example](https://github.com/gblgo/examples/tree/main/microservices/governance/order-service) puts a callback inside a `job`. Marking the submission function tells the CLI where to wrap the callback.
+Both `@Async` and `@Worker` accept package functions or receiver methods with bodies. After moving `enqueue` and `runWorker` to a queue subpackage, export only the ones other packages call directly. The `queued` function below handles an `@Get` route, so export it as `Queued` if you move it to a subpackage.
+
+Save this as `order-service/queue.go`. The queue stores a job struct, so annotate the function that accepts the callback.
 
 ```go
-type job struct{ run func() }
-var pending = make(chan job, 16)
+package main
 
+import (
+    "sync"
+
+    "github.com/gblgo/gbl"
+)
+
+type job struct{ run func() }
+
+var (
+    pending = make(chan job, 16)
+    start   sync.Once
+)
+
+// Bind the submitting request to the callback inside our custom job.
 // @Async
 func enqueue(task func()) bool {
     select {
@@ -32,10 +61,36 @@ func enqueue(task func()) bool {
     }
 }
 
+// Start the long-lived loop without inheriting the first caller's headers.
 // @Worker
 func runWorker() {
     for j := range pending {
         j.run()
+    }
+}
+
+// @Get("/queued/{id}")
+func queued(c *gbl.Context, id int64) *User {
+    start.Do(func() { go runWorker() })
+    type reply struct {
+        user *User
+        err  error
+    }
+    // Never pass the pooled HTTP context to the worker. A buffered reply
+    // lets the worker finish even when the original client has disconnected.
+    done := make(chan reply, 1)
+    if !enqueue(func() {
+        u, err := lookup(id)
+        done <- reply{u, err}
+    }) {
+        c.AbortWithStatusString(503, "queue full")
+        return nil
+    }
+    select {
+    case r := <-done:
+        return result(c, id, r.user, r.err)
+    case <-c.Context().Done():
+        return nil
     }
 }
 ```
@@ -46,7 +101,7 @@ func runWorker() {
 
 ## Run and verify
 
-Clone the [official examples](/docs/examples), prepare dependencies in `examples/microservices/governance` and run `gbl run .` in separate terminals in `governance/user-service` and `governance/order-service` under `examples/microservices`. The example uses static addresses. For header checks alone, set `GBL_OBSERVABILITY_OTEL_ENABLED=false` in both terminals before startup to avoid exporting traces to a local collector.
+Run `go mod tidy` and `go mod verify` in the module root. Launch `gbl run .` first in `user-service`, then in `order-service`. Compare with the [governance example](https://github.com/gblgo/examples/tree/main/microservices/governance) if desired.
 
 Run the following in a third terminal.
 

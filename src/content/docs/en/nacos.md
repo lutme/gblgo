@@ -2,9 +2,22 @@
 
 One import provides two independent switches. Enable `discovery` for service registration and lookup, `config` for remote YAML, or both. Use the inventory service to check registration, live updates and validation failures.
 
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/cloud-alibaba/nacos@v0.2.0
+```
+
+Add `_ "github.com/gblgo/cloud-alibaba/nacos"`. For registration only set `gbl.cloud.nacos.discovery.enabled: true` and omit `config`. For remote YAML only, enable `gbl.cloud.nacos.config.enabled` and publish the Data ID first. The example uses both. Import `github.com/gblgo/gbl/boot/config` for `config.Bind` from the transitive Boot dependency.
+
+In an existing application merge the imports and routes into your entry package, keep one `gbl.Run()` and merge the settings under the existing `gbl` key in `application.yaml`.
+
 ## Run the inventory service
 
-1. Clone the [official examples](/docs/examples), prepare dependencies in `examples/microservices/alibaba` and open the [inventory service](https://github.com/gblgo/examples/tree/main/microservices/alibaba/inventory-service). Start Nacos and make ports `8848` and `9848` reachable from the application.
+1. Start Nacos and make ports `8848` and `9848` reachable. Create the local files below in your working directory. Compare with the [inventory service](https://github.com/gblgo/examples/tree/main/microservices/alibaba/inventory-service) if needed.
 2. In the target namespace, publish the following **remote document** under group `GBL_DEMO` and Data ID `inventory-service.yaml`. Its local copy is `remote.yaml`.
 
 ```yaml
@@ -69,7 +82,15 @@ func inventory() Stock { return stock() }
 func main() { gbl.Run() }
 ```
 
-Run `gbl run .`. Check for `inventory-service` in `GBL_DEMO` and send this request from another terminal.
+After saving the imports and configuration, tidy and verify the module, then start from the entry directory.
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+Check for `inventory-service` in `GBL_DEMO` and send this request from another terminal.
 
 ```bash
 curl -fsS http://127.0.0.1:9804/stock

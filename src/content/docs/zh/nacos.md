@@ -2,9 +2,22 @@
 
 一个导入对应两个独立开关。`discovery` 负责注册和查找服务，`config` 负责读取和监听远程 YAML。下面用库存服务验证注册、配置更新和无效配置回退。
 
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/cloud-alibaba/nacos@v0.2.0
+```
+
+匿名导入 `_ "github.com/gblgo/cloud-alibaba/nacos"`。只注册服务时设置 `gbl.cloud.nacos.discovery.enabled: true`，省略 `config`。只读取远程 YAML 时仅打开 `gbl.cloud.nacos.config.enabled` 并先发布 Data ID。下方同时使用两项功能，`config.Bind` 来自传递依赖 `github.com/gblgo/gbl/boot/config`。
+
+已有服务把导入和路由合并到现有代码，保留一个 `gbl.Run()`。配置合并到工作目录 `application.yaml` 已有的 `gbl` 下。
+
 ## 运行库存服务
 
-1. 按[官方示例](/docs/examples)下载仓库，在 `examples/microservices/alibaba` 准备依赖，然后打开[库存服务](https://github.com/gblgo/examples/tree/main/microservices/alibaba/inventory-service)。启动 Nacos，确保应用能访问 `8848` 和 `9848`。
+1. 启动 Nacos，确保应用可访问 `8848` 和 `9848`。在启动目录按下文创建本地文件。现有项目可对照[库存服务](https://github.com/gblgo/examples/tree/main/microservices/alibaba/inventory-service)。
 2. 在目标命名空间中选择分组 `GBL_DEMO`，以 `inventory-service.yaml` 为 Data ID 发布以下 **远程文档**。仓库里对应文件是 `remote.yaml`。
 
 ```yaml
@@ -69,7 +82,15 @@ func inventory() Stock { return stock() }
 func main() { gbl.Run() }
 ```
 
-运行 `gbl run .`。确认 `GBL_DEMO` 中出现 `inventory-service`，然后在另一个终端执行以下请求。
+保存导入和配置后，在模块目录整理并校验依赖，最后在入口目录启动。
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+确认 `GBL_DEMO` 中出现 `inventory-service`，然后在另一个终端执行以下请求。
 
 ```bash
 curl -fsS http://127.0.0.1:9804/stock

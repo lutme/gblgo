@@ -4,7 +4,217 @@ GBL supports Nacos configuration, service discovery and HTTP calls to and from S
 
 [Nacos discovery and config](/docs/nacos) · [Sentinel traffic control](/docs/sentinel) · [Redis caching](/docs/redis) · [Seata transactions](/docs/seata) · [RocketMQ messaging](/docs/rocketmq) · [OpenTelemetry tracing](/docs/opentelemetry) · [Prometheus metrics](/docs/prometheus)
 
-## Enable components
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+Start with a real HTTP call using static addresses. Create `user-service` and `order-service` as sibling directories under one root `go.mod`. With separate modules, install the first two packages in the provider and the core plus Cloud Client in the caller.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/gbl/boot@v0.2.0
+go get github.com/gblgo/cloud/client@v0.2.0
+```
+
+### Provider · user-service
+
+Save `user-service/main.go`. The provider uses Boot to read the port and echoes the incoming request identifier.
+
+```go
+package main
+
+import (
+    "time"
+
+    "github.com/gblgo/gbl"
+    _ "github.com/gblgo/gbl/boot"
+)
+
+type User struct {
+    Id        int64  `json:"id"`
+    RequestId string `json:"requestId,omitempty"`
+}
+
+// Use user number 0 for a slow response and -1 for a retryable error.
+// @Get("/users/{id}")
+func find(c *gbl.Context, id int64) User {
+    switch id {
+    case 0:
+        select {
+        case <-time.After(2 * time.Second):
+        case <-c.Context().Done():
+            return User{}
+        }
+    case -1:
+        c.AbortWithStatusString(503, "try again")
+    }
+    return User{Id: id, RequestId: c.Header("X-Request-Id")}
+}
+
+func main() { gbl.Run() }
+```
+
+`user-service/application.yaml`
+
+```yaml
+gbl:
+  application:
+    name: user-service
+  server:
+    port: 9812
+```
+
+### Caller · order-service
+
+**Both `users` and `forwardId` can be private here because they belong to the entry package `main`.** The hook can move to `hooks.go` in the same directory and keep its name under `package main`. Export it as `ForwardId` if you move it to a subpackage. See “Declarative calls and request headers” below for the full subpackage example.
+
+Save `order-service/main.go`. Declare the interface and package variable together. The hook uses `client.Request`, so this file imports the client normally. For `@Client` declarations without any direct `client.` calls, use `_ "github.com/gblgo/cloud/client"` to register the client with Boot.
+
+```go
+package main
+
+import (
+    "context"
+    "errors"
+    "net/http"
+    "sync"
+
+    "github.com/gblgo/cloud/client"
+    "github.com/gblgo/gbl"
+)
+
+type User struct {
+    Id        int64  `json:"id"`
+    RequestId string `json:"requestId,omitempty"`
+    Degraded  bool   `json:"degraded,omitempty"`
+}
+
+// @Client("user-service")
+type UserClient interface {
+    // @Get("/users/{id}")
+    GetUser(id int64) (*User, error)
+}
+
+var users UserClient
+
+// @BeforeRequest("user-service")
+func forwardId(in http.Header, out *client.Request) error {
+    if id := in.Get("X-Request-Id"); id != "" {
+        out.Header.Set("X-Request-Id", id)
+    }
+    return nil
+}
+
+func lookup(id int64) (*User, error) { return users.GetUser(id) }
+
+func result(c *gbl.Context, id int64, u *User, err error) *User {
+    switch {
+    case err == nil:
+        return u
+    case errors.Is(err, client.ErrCircuitOpen):
+        return &User{Id: id, Degraded: true}
+    case errors.Is(err, context.DeadlineExceeded):
+        c.AbortWithStatusString(504, "user timeout")
+    default:
+        c.AbortWithStatusString(502, "user unavailable")
+    }
+    return nil
+}
+
+// @Get("/orders/{id}/user")
+func order(c *gbl.Context, id int64) *User {
+    u, err := lookup(id)
+    return result(c, id, u, err)
+}
+
+// Wait for the worker before writing the HTTP response.
+// @Get("/async/{id}")
+func async(c *gbl.Context, id int64) *User {
+    var wg sync.WaitGroup
+    var u *User
+    var err error
+    wg.Go(func() { u, err = lookup(id) })
+    wg.Wait()
+    return result(c, id, u, err)
+}
+
+// @Get("/limited/{id}")
+func limited(id int64) int64 { return id }
+
+func main() { gbl.Run() }
+```
+
+`order-service/application.yaml`
+
+```yaml
+gbl:
+  application:
+    name: order-service
+  server:
+    port: 9811
+  cloud:
+    client:
+      enabled: true
+      timeout: 300ms
+      instances:
+        - name: user-service
+          address: 127.0.0.1
+          port: 9812
+```
+
+### Start and verify
+
+After saving both programs, run `go mod tidy` and `go mod verify` at the module root. In separate terminals, change to `user-service` and `order-service` and run `gbl run .` in that order. Use a third terminal for the requests.
+
+```bash
+curl -i http://127.0.0.1:9812/users/42
+curl -i -H "X-Request-Id: order-a" http://127.0.0.1:9811/orders/42/user
+curl -i http://127.0.0.1:9811/orders/0/user
+```
+
+The direct call returns 42 in the user object. The proxied call includes `id: 42` and `requestId: order-a`. The third call simulates a slow response and should yield 504. For 502, check the direct URL first, then match `instances[].name`, `@Client` and the route template.
+
+### Use the standalone Cloud discovery API
+
+For programmatic lookups, `cloud/discovery` and `cloud/metadata` share the `github.com/gblgo/cloud` module. Neither Boot nor Nacos is required. Save this separate program in its own directory and run `go run .` to print `127.0.0.1 9812`. Declarative clients can use the YAML above directly.
+
+```bash
+go get github.com/gblgo/cloud/discovery@v0.2.0
+```
+
+```go
+package main
+
+import (
+    "context"
+    "fmt"
+
+    "github.com/gblgo/cloud/discovery"
+    "github.com/gblgo/cloud/metadata"
+)
+
+func main() {
+    registry, err := discovery.NewStatic(metadata.Instance{
+        Name: "user-service", Address: "127.0.0.1", Port: 9812,
+    })
+    if err != nil { panic(err) }
+    items, err := registry.GetInstances(context.Background(), "user-service")
+    if err != nil { panic(err) }
+    for _, item := range items {
+        fmt.Println(item.Address, item.Port)
+    }
+}
+```
+
+### Switch from static addresses to Nacos
+
+```bash
+go get github.com/gblgo/cloud-alibaba/nacos@v0.2.0
+```
+
+Import `_ "github.com/gblgo/cloud-alibaba/nacos"` in both services. Keep their names and ports. Enable discovery in the same namespace and group, retain `client.enabled` in the caller and remove the static entry for `user-service`. The next section illustrates the settings for another service, `inventory-service`.
+
+## Nacos registration and configuration
 
 Import `_ "github.com/gblgo/cloud-alibaba/nacos"` and keep `func main() { gbl.Run() }`. Place the following `application.yaml` in the startup directory. Each component is independently disabled by default.
 
@@ -39,25 +249,55 @@ The [failover exercises](https://github.com/gblgo/examples/tree/main/microservic
 
 ## Declarative calls and request headers
 
-Declare the interface and package variable in one file. Business functions call `users.GetUser(id)` directly. This example assumes a `User` type and imports for `net/http` and `github.com/gblgo/cloud/client`.
+### Move just the request hook
+
+Apply `@BeforeRequest` to a non-generic package function with the signature `func(http.Header, *client.Request) error`. Use `@BeforeRequest` for a global hook or `@BeforeRequest("user-service")` for a service name that matches a discovered `@Client`.
+
+The hook and client can live in separate files or packages. To move only the hook to `order-service/accounts/hooks.go`, declare `package accounts`, import `net/http` and `github.com/gblgo/cloud/client`, and move the annotated function there as `ForwardId`. Remove the unused `net/http` import from `main.go`. Keep `var users UserClient` in the entry package. The CLI references `accounts.ForwardId` from `main`.
+
+### Move the client and hook together
+
+Here is another way to organize the caller above. Move `User`, the interface, the target variable and the hook from `main.go` to `order-service/accounts/client.go`. Keep a single copy of each declaration.
 
 ```go
+package accounts
+
+import (
+    "net/http"
+
+    "github.com/gblgo/cloud/client"
+)
+
+type User struct {
+    Id        int64  `json:"id"`
+    RequestId string `json:"requestId,omitempty"`
+    Degraded  bool   `json:"degraded,omitempty"`
+}
+
 // @Client("user-service")
-type UserClient interface {
+type userClient interface {
     // @Get("/users/{id}")
     GetUser(id int64) (*User, error)
 }
 
-var users UserClient
+var Users userClient
 
 // @BeforeRequest("user-service")
-func forwardId(in http.Header, out *client.Request) error {
+func ForwardId(in http.Header, out *client.Request) error {
     if id := in.Get("X-Request-Id"); id != "" {
         out.Header.Set("X-Request-Id", id)
     }
     return nil
 }
 ```
+
+- `@Client` requires a nonempty, non-generic interface with **one** explicitly typed, uninitialized package variable in the same file. Declare each method explicitly with one HTTP annotation.
+- The CLI generates the proxy in `main` and assigns it to `accounts.Users`. The interface name `userClient` can stay private. Export `Users`, `GetUser` and local types such as `User` in the method signature, including types nested in pointers, slices, maps and generic arguments. The parameter name `id` can stay lowercase.
+- With the shared module layout above, import `<module>/order-service/accounts` in `main.go`, replacing `<module>` with the module path from the root `go.mod`. Remove `net/http` and keep the `client` import for `client.ErrCircuitOpen`. Replace the original `User` definition with `type User = accounts.User` and call `accounts.Users.GetUser(id)` in `lookup`.
+
+See [annotation export rules](/docs/annotations) for the other annotations.
+
+### Forward request headers
 
 Treat `in` as a read-only snapshot of incoming headers captured before middleware. Write selected fields to `out.Header`. This example forwards only the request identifier to the user service. Background tasks without an incoming request may receive empty headers. The hook runs on every attempt. Returning an error prevents the send.
 
@@ -141,6 +381,8 @@ gbl:
 ```
 
 Publish JSON with `rocketmq.Send("Orders", order.Id, order)`, using a string business key. Annotate a package function to consume it.
+
+The following `reserve` function belongs to `main`. If you move the `@Consumer` function to a stock subpackage, export it as `Reserve` so the entry package can register it.
 
 ```go
 // @Consumer("Orders")
