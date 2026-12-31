@@ -1,6 +1,6 @@
 # 微服务与 HTTP 客户端
 
-工作区版支持 Nacos 配置中心、服务注册发现和 HTTP 双向调用。仅使用 GBL 核心的应用无需引入 Nacos。以下模块尚未作为一组发布，开发环境使用配套源码和本地 CLI。完整命令见[微服务示例](https://github.com/gblgo/examples/tree/main/microservices/alibaba)。
+GBL 支持 Nacos 配置中心、服务注册发现，以及与 Spring Cloud Alibaba 应用双向调用 HTTP 接口。只使用 GBL 核心的应用无需引入 Nacos。可直接使用已发布的模块运行[微服务示例](https://github.com/gblgo/examples/tree/main/microservices/alibaba)。
 
 [Nacos 服务发现与配置](/docs/nacos) · [Sentinel 限流与熔断](/docs/sentinel) · [Redis 缓存](/docs/redis) · [Seata 分布式事务](/docs/seata) · [RocketMQ 消息](/docs/rocketmq) · [OpenTelemetry 追踪](/docs/opentelemetry) · [Prometheus 指标](/docs/prometheus)
 
@@ -88,6 +88,9 @@ var quantity = config.Bind("business.quantity", func(n int) error {
 | Nacos 服务端与 Go SDK | 3.2.4 与 v2.3.6 |
 | Spring Boot / Spring Cloud / Spring Cloud Alibaba | 4.0.0 / 2025.1.0 / 2025.1.0.0 |
 | Java / Nacos Java Client | JDK 17 / 3.1.1 |
+| MySQL AT | MySQL 8.0.46、Seata Server 2.6.0、Seata Go SDK v2.2.0 |
+
+此前的数据库示例通过 SQLite 验证 Mapper、SQL 和本地事务，另用 PostgreSQL 17.7 验证独立报表库、双备轮询、回放延迟、备库离线回主、主库提升和应用重连。双服务示例验证链路、限流、熔断和指标。MySQL AT 是单独的实机联调。
 
 双方使用相同的命名空间、分组和服务名，按 HTTP 与 JSON 交互。双向实测覆盖请求头转发、200 正常响应、422 业务错误和 504 超时。
 
@@ -156,20 +159,37 @@ func reserve(order Order) error {
 
 按需引入的扩展模块另见 [Zap 日志](/docs/zap)、[JWT 与 Casbin](/docs/security)、[OSS 与 MinIO](/docs/storage)、[Swagger UI](/docs/swagger)及[官方示例](/docs/examples)。 使用 [IDE 双服务示例](/docs/ide)可以在本机验证声明式调用。
 
-## 从工作区切换到独立模块
+## 已发布版本与安装命令
 
-| 本地验收对象 | 版本 |
+CLI 可以在任意目录安装。其他命令在应用的 `go.mod` 所在目录执行，只选择项目需要的包。Go 自动解析依赖。例如，只用 MinIO 时执行 MinIO 那一行即可。
+
+| 组件 | Go 命令 |
 | --- | --- |
-| GBL、Boot、Cloud、Client、3 个 Alibaba 适配器和 11 个已发布的 Contrib 模块 | `v0.2.0` |
-| Contrib RocketMQ | `mq/rocketmq/v0.2.0`（待发布） |
-| 独立的 [OSS 和 MinIO 适配器](/docs/storage) | `storage/oss/v0.3.0` 和 `storage/minio/v0.3.0`（待发布） |
-| CLI | 已发布 `v0.2.0`，Contrib RocketMQ 请使用配套源码或发布后的 `v0.2.1` |
-| MySQL AT | MySQL 8.0.46、Seata Server 2.6.0、Seata Go SDK v2.2.0 |
+| [CLI](/docs/cli) | `go install github.com/gblgo/cli/cmd/gbl@v0.2.1` |
+| [GBL 核心](/docs/getting-started) | `go get github.com/gblgo/gbl@v0.2.0` |
+| [Boot](/docs/boot-overview) | `go get github.com/gblgo/gbl/boot@v0.2.0` |
+| Cloud 服务发现 | `go get github.com/gblgo/cloud/discovery@v0.2.0` |
+| HTTP 客户端 | `go get github.com/gblgo/cloud/client@v0.2.0` |
+| [Nacos](/docs/nacos) | `go get github.com/gblgo/cloud-alibaba/nacos@v0.2.0` |
+| [Sentinel](/docs/sentinel) | `go get github.com/gblgo/cloud-alibaba/sentinel@v0.2.0` |
+| [Seata](/docs/seata) | `go get github.com/gblgo/cloud-alibaba/seata@v0.2.0` |
+| [Redis](/docs/redis) | `go get github.com/gblgo/contrib/cache/redis@v0.2.0` |
+| [数据库](/docs/database) | `go get github.com/gblgo/contrib/database@v0.2.0` |
+| [GORM](/docs/database) | `go get github.com/gblgo/contrib/orm/gorm@v0.2.0` |
+| [OpenTelemetry](/docs/opentelemetry) | `go get github.com/gblgo/contrib/observability/otel@v0.2.0` |
+| [Prometheus](/docs/prometheus) | `go get github.com/gblgo/contrib/observability/prometheus@v0.2.0` |
+| [Zap + Lumberjack](/docs/zap) | `go get github.com/gblgo/contrib/logging/zap@v0.2.0` |
+| [JWT](/docs/security) | `go get github.com/gblgo/contrib/security/jwt@v0.2.0` |
+| [Casbin](/docs/security) | `go get github.com/gblgo/contrib/security/casbin@v0.2.0` |
+| [Swagger UI](/docs/swagger) | `go get github.com/gblgo/contrib/swagger@v0.2.0` |
+| [RocketMQ](/docs/rocketmq) | `go get github.com/gblgo/contrib/mq/rocketmq@v0.2.0` |
+| [阿里云 OSS](/docs/storage) | `go get github.com/gblgo/contrib/storage/oss@v0.3.0` |
+| [MinIO](/docs/storage) | `go get github.com/gblgo/contrib/storage/minio@v0.3.0` |
 
-原版 31 个模块已在隔离环境完成构建和校验。新版 [RocketMQ 插件](/docs/rocketmq)、存储适配器与 CLI 发布前，按[官方示例](/docs/examples)使用源码工作区。旧版 Cloud Alibaba 适配器保持可用。
+新项目使用 Contrib 的 RocketMQ。现有项目可以继续使用 `github.com/gblgo/cloud-alibaba/rocketmq@v0.2.0`。OSS 和 MinIO 分别管理自己的客户端，可以同时启用。使用新版存储适配器时移除旧的公共 `storage` 导入。
 
-此前的数据库示例通过 SQLite 验证 Mapper、SQL 和本地事务，另用 PostgreSQL 17.7 验证独立报表库、双备轮询、回放延迟、备库离线回主、主库提升和应用重连。双服务示例验证链路、限流、熔断和指标。MySQL AT 是单独的实机联调。
+## 从源码工作区切换到正式版本
 
-1. 开发时使用配套源码和工作区根目录的 `go.work`。运行 `go env GOWORK` 确认选中了该文件。普通 Web 项目只引入核心即可。
-2. 版本发布后，在独立应用中固定需要的模块和 CLI 版本。先移除应用中指向同级源码的 `replace`，再关闭工作区并执行 `go mod tidy` 和 `go mod verify`。检查并提交应用的 `go.mod`、`go.sum`。
-3. 运行 `gbl test ./...`、`gbl build .`，通过 `go version -m` 确认二进制里记录的模块版本。迁移无需改变 `gbl.Run()` 入口或业务函数参数。
+1. 在应用中更新需要的导入和配置，移除指向同级框架源码的本地 `replace`。用 `go env GOWORK` 检查是否启用了工作区。在新的 PowerShell 窗口执行 `$env:GOWORK = 'off'` 可以临时禁用工作区。
+2. 按上表固定 CLI 和所需模块的版本。完成业务代码导入后，执行 `go mod tidy` 和 `go mod verify`，检查并提交应用的 `go.mod`、`go.sum`。
+3. 在入口目录执行 `gbl build .`，用 `go version -m` 加上生成的可执行文件路径，确认实际使用的模块版本。完整项目见[官方示例](/docs/examples)。

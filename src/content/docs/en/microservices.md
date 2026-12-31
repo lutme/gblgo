@@ -1,6 +1,6 @@
 # Microservices and HTTP clients
 
-The development modules support Nacos configuration, service discovery and HTTP calls to and from Spring Cloud Alibaba. Applications that import only the GBL core keep their existing dependencies. Use matching workspace checkouts and a local CLI build until the modules are released together. See the [running example](https://github.com/gblgo/examples/tree/main/microservices/alibaba).
+GBL supports Nacos configuration, service discovery and HTTP calls to and from Spring Cloud Alibaba. Applications using only the core keep their existing dependencies. Run the [microservices example](https://github.com/gblgo/examples/tree/main/microservices/alibaba) with published modules.
 
 [Nacos discovery and config](/docs/nacos) · [Sentinel traffic control](/docs/sentinel) · [Redis caching](/docs/redis) · [Seata transactions](/docs/seata) · [RocketMQ messaging](/docs/rocketmq) · [OpenTelemetry tracing](/docs/opentelemetry) · [Prometheus metrics](/docs/prometheus)
 
@@ -88,6 +88,9 @@ Publish `gbl: {business: {quantity: 42}}`. A failed initial fetch or validation 
 | Nacos server and Go SDK | 3.2.4 and v2.3.6 |
 | Spring Boot / Spring Cloud / Spring Cloud Alibaba | 4.0.0 / 2025.1.0 / 2025.1.0.0 |
 | Java / Nacos Java Client | JDK 17 / 3.1.1 |
+| MySQL AT | MySQL 8.0.46, Seata Server 2.6.0, Seata Go SDK v2.2.0 |
+
+Earlier SQLite tests covered mappers, SQL and local transactions. PostgreSQL 17.7 checks covered independent reporting, rotation across two streaming standbys, lag, reader fallback, promotion and reconnection. The two-service test covered tracing, rate limits, circuit breaking and metrics. MySQL AT was tested separately.
 
 Both HTTP directions used the same namespace and group. The tests cover trace headers, successful JSON responses (200), business errors (422) and timeouts (504).
 
@@ -156,20 +159,37 @@ Import `github.com/gblgo/contrib/cache/redis`, enable `gbl.cache.redis.enabled` 
 
 Optional modules have separate guides for [Zap](/docs/zap), [JWT and Casbin](/docs/security), [OSS and MinIO](/docs/storage) and [Swagger UI](/docs/swagger). See the [official examples](/docs/examples) for runnable projects. Try the [two-service IDE example](/docs/ide) to inspect a declarative call locally.
 
-## Moving from a workspace to versioned modules
+## Published versions and installation commands
 
-| Local validation | Version |
+Install the CLI from any directory. Run the other commands in the directory containing your application's `go.mod`. Choose only the packages you use. For example, a MinIO application needs only the MinIO row for storage. Go resolves its dependencies.
+
+| Component | Go command |
 | --- | --- |
-| GBL, Boot, Cloud, Client, three Alibaba adapters and eleven published Contrib modules | `v0.2.0` |
-| Contrib RocketMQ | `mq/rocketmq/v0.2.0` (pending) |
-| Independent [OSS and MinIO adapters](/docs/storage) | `storage/oss/v0.3.0` and `storage/minio/v0.3.0` (pending) |
-| CLI | `v0.2.0` published. Use the matching source or the upcoming `v0.2.1` for Contrib RocketMQ. |
-| MySQL AT | MySQL 8.0.46, Seata Server 2.6.0, Seata Go SDK v2.2.0 |
+| [CLI](/docs/cli) | `go install github.com/gblgo/cli/cmd/gbl@v0.2.1` |
+| [GBL core](/docs/getting-started) | `go get github.com/gblgo/gbl@v0.2.0` |
+| [Boot](/docs/boot-overview) | `go get github.com/gblgo/gbl/boot@v0.2.0` |
+| Cloud discovery | `go get github.com/gblgo/cloud/discovery@v0.2.0` |
+| HTTP client | `go get github.com/gblgo/cloud/client@v0.2.0` |
+| [Nacos](/docs/nacos) | `go get github.com/gblgo/cloud-alibaba/nacos@v0.2.0` |
+| [Sentinel](/docs/sentinel) | `go get github.com/gblgo/cloud-alibaba/sentinel@v0.2.0` |
+| [Seata](/docs/seata) | `go get github.com/gblgo/cloud-alibaba/seata@v0.2.0` |
+| [Redis](/docs/redis) | `go get github.com/gblgo/contrib/cache/redis@v0.2.0` |
+| [Database](/docs/database) | `go get github.com/gblgo/contrib/database@v0.2.0` |
+| [GORM](/docs/database) | `go get github.com/gblgo/contrib/orm/gorm@v0.2.0` |
+| [OpenTelemetry](/docs/opentelemetry) | `go get github.com/gblgo/contrib/observability/otel@v0.2.0` |
+| [Prometheus](/docs/prometheus) | `go get github.com/gblgo/contrib/observability/prometheus@v0.2.0` |
+| [Zap + Lumberjack](/docs/zap) | `go get github.com/gblgo/contrib/logging/zap@v0.2.0` |
+| [JWT](/docs/security) | `go get github.com/gblgo/contrib/security/jwt@v0.2.0` |
+| [Casbin](/docs/security) | `go get github.com/gblgo/contrib/security/casbin@v0.2.0` |
+| [Swagger UI](/docs/swagger) | `go get github.com/gblgo/contrib/swagger@v0.2.0` |
+| [RocketMQ](/docs/rocketmq) | `go get github.com/gblgo/contrib/mq/rocketmq@v0.2.0` |
+| [Alibaba Cloud OSS](/docs/storage) | `go get github.com/gblgo/contrib/storage/oss@v0.3.0` |
+| [MinIO](/docs/storage) | `go get github.com/gblgo/contrib/storage/minio@v0.3.0` |
 
-The original 31 modules passed isolated builds and checksum verification. Use the [example workspace](/docs/examples) until the new [RocketMQ plugin](/docs/rocketmq), storage adapters and CLI are published. The original Cloud Alibaba adapter remains available.
+New projects use Contrib RocketMQ. Existing applications can keep `github.com/gblgo/cloud-alibaba/rocketmq@v0.2.0`. OSS and MinIO manage independent clients and can run together. Remove the shared `storage` import when moving to the new adapters.
 
-Earlier SQLite tests covered mappers, SQL and local transactions. PostgreSQL 17.7 checks covered independent reporting, rotation across two streaming standbys, lag, reader fallback, promotion and reconnection. The two-service test covered tracing, rate limits, circuit breaking and metrics. MySQL AT was tested separately.
+## Switch from a source workspace to releases
 
-1. During development, use matching sources and check that `go env GOWORK` points to the shared `go.work` file. A standalone Web project needs only the core.
-2. Once the versions are published, pin the CLI and the modules your application imports. Remove sibling-directory replacements, disable the workspace and run `go mod tidy` and `go mod verify`. Review and commit the application's `go.mod` and `go.sum`.
-3. Run `gbl test ./...` and `gbl build .`. Inspect the binary with `go version -m`. Keep the `gbl.Run()` entry point and existing handler signatures.
+1. Update the imports and configuration for your application. Remove local `replace` entries pointing to sibling framework directories. Check `go env GOWORK` for an active workspace. In a new PowerShell session, use `$env:GOWORK = 'off'` to temporarily disable it.
+2. Pin the CLI and the modules you use with the commands above. After adding the source imports, run `go mod tidy` and `go mod verify`. Review and commit the application's `go.mod` and `go.sum`.
+3. Run `gbl build .` in the main package directory. Pass the resulting executable path to `go version -m` to inspect the module versions. See the [official examples](/docs/examples) for complete applications.
