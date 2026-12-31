@@ -4,7 +4,7 @@ Call `GET /users/42` twice. The first request loads a name and caches it for one
 
 ## Connect to one Redis instance
 
-Import `github.com/gblgo/contrib/cache/redis` and enable `gbl.cache.redis.enabled`. Existing single-address configurations default to `standalone`. Start a Redis instance in the [local workspace](/docs/examples). The snippet below reports the data source in JSON. The [official example](https://github.com/gblgo/examples/tree/main/microservices/redis) uses plain text and adds endpoints for primary reads and deletion.
+Import `github.com/gblgo/contrib/cache/redis` and enable `gbl.cache.redis.enabled`. Existing single-address configurations default to `standalone`. Run `go get github.com/gblgo/contrib/cache/redis@v0.2.0` in the application module and start a reachable Redis instance. The snippet below reports the data source in JSON. The [official example](https://github.com/gblgo/examples/tree/main/microservices/redis) uses plain text and adds endpoints for primary reads and deletion.
 
 ```yaml
 gbl:

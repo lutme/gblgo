@@ -4,16 +4,20 @@ The [examples repository](https://github.com/gblgo/examples/tree/main/microservi
 
 ## Run your first service
 
-1. Use Go 1.27 or later. The [RocketMQ example](/docs/rocketmq) uses the new Contrib adapter. The [storage example](/docs/storage) uses independent OSS and MinIO clients. Until the new adapters and matching CLI are published, place matching checkouts of `gbl`, `cloud`, `cloud-alibaba`, `contrib`, `cli` and `examples` under one parent directory.
-2. From that directory, follow the [workspace instructions](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts) to configure `go.work` and build the local CLI. Keep the `github.com/gblgo/...` module paths when using a fork.
-3. In the same PowerShell session, run the following commands. Check that `GOWORK` points to the shared file and `gbl` resolves to the binary you just built.
+Use Go 1.27 or later, Git and the [GBL CLI](/docs/cli). Clone just the `examples` repository. Go resolves published dependencies from each example's `go.mod`. Start with the logging example, which runs without external services.
 
 ```powershell
+go version
+go install github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
+git clone https://github.com/gblgo/examples.git
 Set-Location examples/microservices/logging
-go env GOWORK
-Get-Command gbl
+go mod tidy
+go mod verify
 gbl run .
 ```
+
+If you already have the examples, skip the clone and open the appropriate directory. Before the first run of each example module, run `go mod tidy` and `go mod verify` in the directory containing `go.mod`. Start each service from the directory containing its `main.go`. Services sharing a module only need this dependency setup once.
 
 Open the [order endpoint](http://127.0.0.1:9821/orders/42) from another terminal or browser. Expect `ok` and a redacted order event in `logging/logs/app.log`. Stop with Ctrl+C.
 
@@ -40,7 +44,7 @@ Open the [order endpoint](http://127.0.0.1:9821/orders/42) from another terminal
 
 ## Troubleshooting
 
-- **Cannot resolve a local module**. Run `go env GOWORK` in the application directory. If it prints `off` or an empty line, check the workspace, local version replacements and the example module entry.
+- **Missing modules or unexpected local versions**. Run `go env GOWORK`. An empty result or `off` is normal for a standalone install. If it points to an old `go.work`, retry with `$env:GOWORK = 'off'` in a new PowerShell session. Follow the [local workspace instructions](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts) only when developing framework sources alongside the examples.
 - **Published module download or checksum failure**. For a temporary proxy 404, open a new PowerShell session and set `$env:GOPROXY = "https://proxy.golang.org|https://goproxy.cn"`. Retry with `go mod download github.com/gblgo/contrib/database@v0.2.0`. Keep `GOSUMDB=sum.golang.org` enabled. The proxy setting applies only to that session.
 - **Routes missing**. Run `gbl run .` in the service directory containing `main.go` so the CLI scans annotations and generates proxies. Launch each service separately.
 - **Unexpected port or configuration**. Check for `application.yaml` in the process working directory, then inspect environment variables such as `GBL_PROFILES_ACTIVE` and `GBL_SERVER_PORT`. Use distinct ports for each process.

@@ -4,7 +4,7 @@
 
 ## 启动示例
 
-按[工作区说明](/docs/examples)准备源码，在 `examples/microservices/security` 打开 PowerShell 7。首次启动时生成本地 RSA 密钥，为两个账号各输入一个不同的临时密码。
+按[官方示例](/docs/examples)下载仓库，在 `examples/microservices/security` 打开 PowerShell 7 并准备依赖。首次启动时生成本地 RSA 密钥，为两个账号各输入一个不同的临时密码。
 
 ```powershell
 go run ./cmd/keys

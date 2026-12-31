@@ -1,6 +1,6 @@
 # Zap 日志与 Lumberjack 文件轮转
 
-[订单日志示例](https://github.com/gblgo/examples/tree/main/microservices/logging)用一次请求演示启动横幅、业务日志、访问日志和字段脱敏。使用[配套源码与 CLI](/docs/examples)，在 `examples/microservices/logging` 目录操作。
+[订单日志示例](https://github.com/gblgo/examples/tree/main/microservices/logging)用一次请求演示启动横幅、业务日志、访问日志和字段脱敏。按[官方示例](/docs/examples)安装 CLI 并下载仓库，在 `examples/microservices/logging` 目录准备依赖。
 
 ## 注册日志组件
 

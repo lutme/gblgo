@@ -78,7 +78,7 @@ The v2.2.0 high-level `GlobalReport` is a stub. The adapter uses the official tr
 
 ## Prepare both services
 
-1. Open `examples/microservices/seata` in the [local workspace](/docs/examples). Start Seata Server and MySQL 8. Create separate empty test databases. Apply [undo_log.sql](https://github.com/gblgo/examples/blob/main/microservices/seata/undo_log.sql) to both, then apply the [order schema](https://github.com/gblgo/examples/blob/main/microservices/seata/order-service/schema.sql) and [stock schema](https://github.com/gblgo/examples/blob/main/microservices/seata/stock-service/schema.sql) to their respective databases. Stock starts at 10.
+1. Clone the [official examples](/docs/examples) and prepare dependencies in `examples/microservices/seata`. Start Seata Server and MySQL 8. Create separate empty test databases. Apply [undo_log.sql](https://github.com/gblgo/examples/blob/main/microservices/seata/undo_log.sql) to both, then apply the [order schema](https://github.com/gblgo/examples/blob/main/microservices/seata/order-service/schema.sql) and [stock schema](https://github.com/gblgo/examples/blob/main/microservices/seata/stock-service/schema.sql) to their respective databases. Stock starts at 10.
 2. Set `GBL_DATASOURCE_DSN` separately in each terminal for the correct database. Give both services the same random `GBL_BUSINESS_BRANCH_TOKEN` of at least 24 characters. Run this plaintext HTTP example in an isolated environment. Use dedicated test accounts and protect client and coordinator logs because SDK resource identifiers can include credentials.
 3. Check both `seata.yaml` files. The order service uses this SDK configuration. Use `application-id: stock-service` on the stock side with the same transaction group and coordinator address.
 

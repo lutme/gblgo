@@ -24,7 +24,7 @@ service:
 
 ## 接入一个 GBL 服务
 
-在已引入 `github.com/gblgo/contrib/observability` 模块的项目里使用以下 `main.go` 和 `application.yaml`。适配器自建 tracer provider，无需替换全局 tracer 或 propagator。
+在应用模块目录执行 `go get github.com/gblgo/contrib/observability/otel@v0.2.0`，然后创建以下 `main.go` 和 `application.yaml`。适配器自建 tracer provider，无需替换全局 tracer 或 propagator。
 
 ```go
 package main

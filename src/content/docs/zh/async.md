@@ -46,7 +46,7 @@ func runWorker() {
 
 ## 运行与验证
 
-按[本地工作区说明](/docs/examples)准备依赖，在 `governance/user-service` 和 `governance/order-service` 两个目录分别执行 `gbl run .`。两个目录均位于 `examples/microservices` 下。示例使用静态地址。仅验证请求头时，可在两个终端设置 `GBL_OBSERVABILITY_OTEL_ENABLED=false` 后启动，避免向本地采集器导出链路。
+按[官方示例](/docs/examples)下载仓库并在 `examples/microservices/governance` 准备依赖，在 `governance/user-service` 和 `governance/order-service` 两个目录分别执行 `gbl run .`。两个目录均位于 `examples/microservices` 下。示例使用静态地址。仅验证请求头时，可在两个终端设置 `GBL_OBSERVABILITY_OTEL_ENABLED=false` 后启动，避免向本地采集器导出链路。
 
 在第三个终端发起四次请求。
 

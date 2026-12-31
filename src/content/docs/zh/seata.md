@@ -78,7 +78,7 @@ Seata Go v2.2.0 的高层 `GlobalReport` 尚未实现。适配器通过官方事
 
 ## 准备两个服务
 
-1. 在[本地工作区](/docs/examples)中打开 `examples/microservices/seata`。启动 Seata Server 和 MySQL 8。为订单、库存各建一个空的测试数据库，各自执行 [undo_log.sql](https://github.com/gblgo/examples/blob/main/microservices/seata/undo_log.sql)，再分别执行 [订单表脚本](https://github.com/gblgo/examples/blob/main/microservices/seata/order-service/schema.sql) 和 [库存表脚本](https://github.com/gblgo/examples/blob/main/microservices/seata/stock-service/schema.sql)。初始库存为 10。
+1. 按[官方示例](/docs/examples)下载仓库并在 `examples/microservices/seata` 准备依赖。启动 Seata Server 和 MySQL 8。为订单、库存各建一个空的测试数据库，各自执行 [undo_log.sql](https://github.com/gblgo/examples/blob/main/microservices/seata/undo_log.sql)，再分别执行 [订单表脚本](https://github.com/gblgo/examples/blob/main/microservices/seata/order-service/schema.sql) 和 [库存表脚本](https://github.com/gblgo/examples/blob/main/microservices/seata/stock-service/schema.sql)。初始库存为 10。
 2. 在两个终端分别设置各自数据库的 `GBL_DATASOURCE_DSN`。两边的 `GBL_BUSINESS_BRANCH_TOKEN` 使用同一串至少 24 个字符的随机值。示例使用明文 HTTP，仅在隔离环境中运行。使用专用测试账号，保护客户端和协调器日志，SDK 资源标识可能包含数据库凭据。
 3. 检查两端的 `seata.yaml`。以下是订单服务的 SDK 文件。库存服务使用 `application-id: stock-service`，事务组与协调器地址保持一致。
 

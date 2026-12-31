@@ -25,7 +25,7 @@ Numeric and boolean examples keep their types. Strings preserve leading zeros. U
 
 ## Complete example
 
-This English version uses the same handlers and routes as the [workspace example](/docs/examples). To see the English descriptions in Swagger UI, use the code below as `examples/microservices/swagger/main.go` in a local copy and rebuild with the CLI.
+This English version uses the same handlers and routes as the [official example](/docs/examples). To see the English descriptions in Swagger UI, use the code below as `examples/microservices/swagger/main.go` in a local copy and rebuild with the CLI.
 
 ```go
 package main

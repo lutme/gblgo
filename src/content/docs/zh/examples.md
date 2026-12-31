@@ -4,16 +4,20 @@
 
 ## 先跑通一个服务
 
-1. 准备 Go 1.27 或更高版本。[RocketMQ 示例](/docs/rocketmq)已使用 Contrib 插件。[对象存储示例](/docs/storage)分别引入 OSS 和 MinIO。新插件与配套 CLI 发布前，将 `gbl`、`cloud`、`cloud-alibaba`、`contrib`、`cli` 和 `examples` 的配套源码放在同一父目录。
-2. 在父目录按[工作区步骤](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts)配置 `go.work` 并构建本地 CLI。示例使用 `github.com/gblgo/...` 模块路径，使用自己的 fork 时也可保留这些路径。
-3. 在同一个 PowerShell 终端执行以下命令。确认 `GOWORK` 指向共享文件，`gbl` 来自刚构建的目录。
+只需 Go 1.27 或更高版本、Git 和 [GBL CLI](/docs/cli)。普通用户只克隆 `examples` 仓库，Go 会按各示例的 `go.mod` 下载已发布的依赖。先用日志示例验证安装，它不依赖外部服务。
 
 ```powershell
+go version
+go install github.com/gblgo/cli/cmd/gbl@v0.2.1
+gbl -v
+git clone https://github.com/gblgo/examples.git
 Set-Location examples/microservices/logging
-go env GOWORK
-Get-Command gbl
+go mod tidy
+go mod verify
 gbl run .
 ```
+
+如果已经下载了示例，跳过 `git clone` 并进入对应目录。每个示例模块第一次运行时，在包含 `go.mod` 的目录执行 `go mod tidy` 和 `go mod verify`，再进入包含 `main.go` 的服务目录启动。多服务示例中，共用同一个 `go.mod` 的服务只需准备一次依赖。
 
 在第二个终端访问 [订单接口](http://127.0.0.1:9821/orders/42)。看到 `ok` 后，在 `logging/logs/app.log` 查看脱敏的订单事件。按 Ctrl+C 停止。
 
@@ -40,7 +44,7 @@ gbl run .
 
 ## 常见问题
 
-- **找不到本地模块**。在应用目录执行 `go env GOWORK`。如果输出 `off` 或为空，请检查工作区及本地版本替换，确认包含当前示例模块。
+- **找不到模块或误用了本地版本**。运行 `go env GOWORK`。常规安装时，空值或 `off` 都是正常的。若指向旧的 `go.work`，可以在新 PowerShell 终端执行 `$env:GOWORK = 'off'` 后重试。仅当需要同时修改框架源码时，才按[本地联调说明](https://github.com/gblgo/examples/tree/main/microservices#run-from-sibling-checkouts)设置工作区。
 - **已发布模块下载或校验失败**。代理暂时返回 404 时，可在新的 PowerShell 终端设置 `$env:GOPROXY = "https://proxy.golang.org|https://goproxy.cn"`，执行 `go mod download github.com/gblgo/contrib/database@v0.2.0` 重试。保留 `GOSUMDB=sum.golang.org`。代理设置仅影响本次会话。
 - **路由未注册**。从含 `main.go` 的服务目录运行 `gbl run .`，由 CLI 扫描注解并生成代理。多服务示例按服务分别启动。
 - **端口或配置不生效**。确认进程工作目录有 `application.yaml`，再检查 `GBL_PROFILES_ACTIVE` 和 `GBL_SERVER_PORT` 等环境变量。不同进程需使用不同端口。

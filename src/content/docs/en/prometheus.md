@@ -4,7 +4,7 @@ GBL serves `GET /metrics` on a separate management port. Call a business route f
 
 ## Expose metrics
 
-Use this `main.go` and `application.yaml` in a project with the `github.com/gblgo/contrib/observability` module.
+Run `go get github.com/gblgo/contrib/observability/prometheus@v0.2.0` in the application module, then create `main.go` and `application.yaml` as shown below.
 
 ```go
 package main

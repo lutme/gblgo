@@ -4,7 +4,7 @@
 
 ## 运行库存服务
 
-1. 在[配套工作区](/docs/examples)打开[库存服务](https://github.com/gblgo/examples/tree/main/microservices/alibaba/inventory-service)。启动 Nacos，确保应用能访问 `8848` 和 `9848`。
+1. 按[官方示例](/docs/examples)下载仓库，在 `examples/microservices/alibaba` 准备依赖，然后打开[库存服务](https://github.com/gblgo/examples/tree/main/microservices/alibaba/inventory-service)。启动 Nacos，确保应用能访问 `8848` 和 `9848`。
 2. 在目标命名空间中选择分组 `GBL_DEMO`，以 `inventory-service.yaml` 为 Data ID 发布以下 **远程文档**。仓库里对应文件是 `remote.yaml`。
 
 ```yaml

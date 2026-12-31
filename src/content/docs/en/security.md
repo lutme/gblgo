@@ -4,7 +4,7 @@ In the [login and orders example](https://github.com/gblgo/examples/tree/main/mi
 
 ## Run the example
 
-[Set up the workspace](/docs/examples) and open PowerShell 7 in `examples/microservices/security`. Generate a local RSA pair once and enter a different disposable password for each account.
+Clone the [official examples](/docs/examples), open PowerShell 7 in `examples/microservices/security` and prepare the dependencies. Generate a local RSA pair once and enter a different disposable password for each account.
 
 ```powershell
 go run ./cmd/keys

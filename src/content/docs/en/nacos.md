@@ -4,7 +4,7 @@ One import provides two independent switches. Enable `discovery` for service reg
 
 ## Run the inventory service
 
-1. Open the [inventory service](https://github.com/gblgo/examples/tree/main/microservices/alibaba/inventory-service) in the [local workspace](/docs/examples). Start Nacos and make ports `8848` and `9848` reachable from the application.
+1. Clone the [official examples](/docs/examples), prepare dependencies in `examples/microservices/alibaba` and open the [inventory service](https://github.com/gblgo/examples/tree/main/microservices/alibaba/inventory-service). Start Nacos and make ports `8848` and `9848` reachable from the application.
 2. In the target namespace, publish the following **remote document** under group `GBL_DEMO` and Data ID `inventory-service.yaml`. Its local copy is `remote.yaml`.
 
 ```yaml

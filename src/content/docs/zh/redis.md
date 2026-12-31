@@ -4,7 +4,7 @@
 
 ## 接入单个 Redis 实例
 
-导入 `github.com/gblgo/contrib/cache/redis` 并开启 `gbl.cache.redis.enabled`。旧版单地址配置默认使用 `standalone`。在[配套工作区](/docs/examples)中准备一个 Redis 实例，下面的独立示例用 `source` 说明缓存是否命中。[官方示例](https://github.com/gblgo/examples/tree/main/microservices/redis)保留纯文本响应，另提供强制读主和删除接口。
+导入 `github.com/gblgo/contrib/cache/redis` 并开启 `gbl.cache.redis.enabled`。旧版单地址配置默认使用 `standalone`。在应用模块目录执行 `go get github.com/gblgo/contrib/cache/redis@v0.2.0`，并准备一个可连接的 Redis 实例，下面的独立示例用 `source` 说明缓存是否命中。[官方示例](https://github.com/gblgo/examples/tree/main/microservices/redis)保留纯文本响应，另提供强制读主和删除接口。
 
 ```yaml
 gbl:

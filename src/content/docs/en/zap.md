@@ -1,6 +1,6 @@
 # Zap logging and Lumberjack file rotation
 
-The [order logging example](https://github.com/gblgo/examples/tree/main/microservices/logging) shows the startup banner, business events, HTTP access logs and field redaction with one request. [Prepare matching sources and the CLI](/docs/examples) and work in `examples/microservices/logging`.
+The [order logging example](https://github.com/gblgo/examples/tree/main/microservices/logging) shows the startup banner, business events, HTTP access logs and field redaction with one request. [Install the CLI and clone the examples](/docs/examples), then prepare dependencies in `examples/microservices/logging`.
 
 ## Register the adapter
 

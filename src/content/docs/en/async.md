@@ -46,7 +46,7 @@ func runWorker() {
 
 ## Run and verify
 
-[Prepare the workspace](/docs/examples) and run `gbl run .` in separate terminals in `governance/user-service` and `governance/order-service` under `examples/microservices`. The example uses static addresses. For header checks alone, set `GBL_OBSERVABILITY_OTEL_ENABLED=false` in both terminals before startup to avoid exporting traces to a local collector.
+Clone the [official examples](/docs/examples), prepare dependencies in `examples/microservices/governance` and run `gbl run .` in separate terminals in `governance/user-service` and `governance/order-service` under `examples/microservices`. The example uses static addresses. For header checks alone, set `GBL_OBSERVABILITY_OTEL_ENABLED=false` in both terminals before startup to avoid exporting traces to a local collector.
 
 Run the following in a third terminal.
 

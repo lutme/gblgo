@@ -4,7 +4,7 @@ GBL 在独立的管理端口提供 `GET /metrics`。先请求业务接口，再�
 
 ## 暴露指标
 
-在引入 `github.com/gblgo/contrib/observability` 的项目中使用以下 `main.go` 和 `application.yaml`。
+在应用模块目录执行 `go get github.com/gblgo/contrib/observability/prometheus@v0.2.0`，然后创建以下 `main.go` 和 `application.yaml`。
 
 ```go
 package main

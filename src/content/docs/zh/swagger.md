@@ -25,7 +25,7 @@
 
 ## 完整示例
 
-在[配套工作区](/docs/examples)打开 `examples/microservices/swagger/main.go`。
+按[官方示例](/docs/examples)准备 `examples/microservices/swagger` 模块，再打开其中的 `main.go`。
 
 ```go
 package main

@@ -24,7 +24,7 @@ service:
 
 ## Instrument a GBL service
 
-Use this `main.go` and `application.yaml` in a project with the `github.com/gblgo/contrib/observability` module. The adapter owns its tracer provider and leaves the global tracer provider and propagator in place.
+Run `go get github.com/gblgo/contrib/observability/otel@v0.2.0` in the application module, then create `main.go` and `application.yaml` as shown below. The adapter owns its tracer provider and leaves the global tracer provider and propagator in place.
 
 ```go
 package main
