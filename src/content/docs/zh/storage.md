@@ -27,7 +27,93 @@ go get github.com/gblgo/contrib/storage/minio@v0.3.0
 
 从 `v0.2.0` 迁移时，移除公共包 `github.com/gblgo/contrib/storage` 的导入，将适配器的匿名导入改为普通导入。把 `storage.Put` 等调用改为 `oss.Put` 或 `minio.Put`，同时更新 `ObjectInfo`、`ErrUnavailable` 的包名。保留原有 YAML 配置段，如果使用了 `go.work`，移除其中的公共模块条目。更新代码后执行 `go mod tidy` 和 `go mod verify`。暂不迁移的项目可继续将公共包和使用的适配器一起固定在 `v0.2.0`。
 
-## 运行示例
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+```
+
+接着从上一节选择一条存储安装命令。以下示例只读取已有对象的元数据。先在测试桶上传名为 `gbl-demo/hello.txt` 的小文件，并给测试凭据授予读取该对象的权限。
+
+### 单独接入 MinIO 或 OSS
+
+新建 `main.go`。MinIO 使用下面的普通导入。若只使用 OSS，将导入行换成 `store "github.com/gblgo/contrib/storage/oss"`，其余代码相同。`store` 是当前文件中的 Go 别名，不是公共模块。
+
+```go
+package main
+
+import (
+    store "github.com/gblgo/contrib/storage/minio"
+    "github.com/gblgo/gbl"
+)
+
+// @Get("/storage/check")
+func check(c *gbl.Context) string {
+    if _, err := store.Stat("gbl-demo/hello.txt"); err != nil {
+        c.AbortWithStatusString(503, "object unavailable")
+        return ""
+    }
+    return "ok"
+}
+
+func main() { gbl.Run() }
+```
+
+以下两份 `application.yaml` 选一份保存在启动目录。单服务无需切换 profile。MinIO 使用 API 的主机端口，不能填控制台端口。`secure: false` 仅用于这里的本地 HTTP 服务。
+
+**MinIO**
+
+```yaml
+gbl:
+  server:
+    port: 9823
+  storage:
+    minio:
+      enabled: true
+      endpoint: 127.0.0.1:9000
+      secure: false
+      region: us-east-1
+      bucket: gbl-demo
+```
+
+```powershell
+$env:MINIO_ACCESS_KEY = Read-Host 'MINIO_ACCESS_KEY' -MaskInput
+$env:MINIO_SECRET_KEY = Read-Host 'MINIO_SECRET_KEY' -MaskInput
+```
+
+**OSS**
+
+```yaml
+gbl:
+  server:
+    port: 9823
+  storage:
+    oss:
+      enabled: true
+      region: cn-hangzhou
+      bucket: ""
+```
+
+```powershell
+$env:GBL_STORAGE_OSS_BUCKET = Read-Host 'Bucket'
+$env:GBL_STORAGE_OSS_REGION = Read-Host 'Region'
+$env:OSS_ACCESS_KEY_ID = Read-Host 'OSS_ACCESS_KEY_ID' -MaskInput
+$env:OSS_ACCESS_KEY_SECRET = Read-Host 'OSS_ACCESS_KEY_SECRET' -MaskInput
+```
+
+在 PowerShell 7 中只执行所选服务的环境变量命令。临时凭据还要设置对应的 `MINIO_SESSION_TOKEN` 或 `OSS_SESSION_TOKEN`。然后在同一终端执行以下命令。
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+另开终端运行 `curl -i http://127.0.0.1:9823/storage/check`，预期返回 `200 ok`。若返回 503，核对导入包与开关、桶名、地域、对象键大小写和读取权限。该探测不上传或删除对象，验证完移除探测路由。两种存储并用时合并两组配置到同一个 `gbl.storage`，保留两个不同的导入名，见下文的流式复制。
+
+## 可选：运行官方双存储示例
 
 按[官方示例](/docs/examples)下载示例仓库。用 PowerShell 7 进入 `examples/microservices/storage`，执行 `go mod tidy` 和 `go mod verify`。准备专用测试桶，示例会覆盖并删除 `gbl-demo/hello.txt`。示例的 `application.yaml` 预选了 `minio` 配置，也可以选择 `oss` 或 `both`。切换前先停止当前进程。
 

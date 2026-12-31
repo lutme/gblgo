@@ -2,6 +2,89 @@
 
 For basic CRUD, declare `var users orm.BaseMapper[User, int64]` and call `users.GetById(id)`. For custom SQL, change the variable type to `UserMapper` as shown below. Boot opens and closes the connection pools shared by GORM and mappers.
 
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+Choose raw SQL or GORM. Raw SQL needs a pool and driver. The GORM dialect registers the driver and the GORM adapter brings in the database component. Mapper generation uses the GBL CLI.
+
+### Option A · database/sql only
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/database@v0.2.0
+```
+
+Install one driver matching the database. Run only the corresponding command.
+
+| Engine | Driver command | Blank import | `driver` |
+| --- | --- | --- | --- |
+| MySQL | `go get github.com/go-sql-driver/mysql@v1.11.0` | `_ "github.com/go-sql-driver/mysql"` | `mysql` |
+| PostgreSQL | `go get github.com/jackc/pgx/v5/stdlib@v5.14.1` | `_ "github.com/jackc/pgx/v5/stdlib"` | `pgx` |
+| SQLite | `go get github.com/mattn/go-sqlite3@v1.14.55` | `_ "github.com/mattn/go-sqlite3"` | `sqlite3` |
+
+Save this MySQL example as `main.go`. The check runs only `SELECT 1` and needs no application tables. Change the import, driver name and DSN together for another database. SQLite requires CGO and a C compiler.
+
+```go
+package main
+
+import (
+    _ "github.com/go-sql-driver/mysql"
+    "github.com/gblgo/contrib/database"
+    "github.com/gblgo/gbl"
+)
+
+// @Get("/db/ping")
+func checkDB(c *gbl.Context) string {
+    db, err := database.DB()
+    var value int
+    if err != nil || db.QueryRowContext(c.Context(), "SELECT 1").Scan(&value) != nil || value != 1 {
+        c.AbortWithStatusString(503, "database unavailable")
+        return ""
+    }
+    return "ok"
+}
+
+func main() { gbl.Run() }
+```
+
+Save `application.yaml` in the working directory. Enable just the data source and leave `gbl.orm.gorm.enabled` off for raw SQL.
+
+```yaml
+gbl:
+  server:
+    port: 9820
+  datasource:
+    enabled: true
+    driver: mysql
+    dsn: ""
+    timeout: 3s
+```
+
+Set `GBL_DATASOURCE_DSN` in the same shell. MySQL accepts `user:password@tcp(127.0.0.1:3306)/shop?parseTime=true`, PostgreSQL accepts `postgres://user:password@127.0.0.1:5432/shop`, and SQLite accepts `file:shop.db`. Substitute local values and keep credentials out of source control.
+
+```powershell
+$env:GBL_DATASOURCE_DSN = Read-Host 'Database DSN' -MaskInput
+```
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+From another terminal run `curl -i http://127.0.0.1:9820/db/ping` and expect `200` and `ok`. An unknown driver at startup usually means a missing driver import or a mismatched name. Stop this process and clear the environment override before the next example so it does not override `MYSQL_DSN`.
+
+### Option B · GORM, mappers or local transactions
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/orm/gorm@v0.2.0
+go get github.com/gblgo/contrib/orm/gorm/mysql@v0.2.0
+```
+
+Select the dialect with the last command. For PostgreSQL use `go get github.com/gblgo/contrib/orm/gorm/postgres@v0.2.0`, for SQLite use `go get github.com/gblgo/contrib/orm/gorm/sqlite@v0.2.0`. All three dialects ship in one module. Keep `orm "github.com/gblgo/contrib/orm/gorm"` and adjust the blank dialect import below. Use a blank import for the main GORM package too when annotations are its only use.
+
 ## Configure GORM
 
 Save the following as `application.yaml` in the working directory. Set `MYSQL_DSN` to a Go MySQL driver connection string. This example assumes an existing `users(id, name)` table. The pool sizes are examples. The timeout applies to startup and readiness checks.
@@ -70,6 +153,44 @@ func main() { gbl.Run() }
 - `BaseMapper` provides Insert, InsertBatch, GetById, UpdateById, DeleteById, List, Page and Count. GetById returns `nil, nil` for a missing row. Page starts at 1.
 - Bind values using parameter names. Use `@Select` for queries and `@Insert`, `@Update` or `@Delete` for writes. Writes can return the affected row count. A count of zero is a valid result.
 - If a custom method returns an error, the caller decides how to handle it. If the signature omits `error`, execution failures panic.
+
+### Mappers in a subpackage
+
+The CLI generates the proxy in the interface's package. The `@Mapper` interface, the variable `users`, custom methods annotated with `@Select`, `@Insert`, `@Update` or `@Delete`, and model types can all be private. Export the fields mapped by the ORM. To expose only a business operation, export a function such as `RenameUser` and keep `users` private inside its package.
+
+In the file declaring the `@Mapper` interface, declare at least one uninitialized package variable explicitly typed as that interface. With `var users, archived UserMapper`, both variables receive proxies. A direct declaration such as `var users orm.BaseMapper[User, int64]` can also stay private. [`@Client`](/docs/microservices) generates its proxy in the entry package and accepts only one target variable per interface.
+
+## Check the mapper against your database
+
+Use an empty development database. If your application already has a users table, use a separate scratch database.
+
+```sql
+CREATE TABLE users (id BIGINT PRIMARY KEY, name VARCHAR(80) NOT NULL);
+INSERT INTO users (id, name) VALUES (42, 'Ada');
+```
+
+Append this route to the GORM program above. Set `MYSQL_DSN` in the launching shell, for example `$env:MYSQL_DSN = Read-Host "MySQL DSN" -MaskInput` in PowerShell 7.
+
+```go
+// @Get("/users/{id}")
+func findUser(c *gbl.Context, id int64) *User {
+    user, err := users.GetById(id)
+    if err != nil {
+        c.AbortWithStatusString(500, "query failed")
+    } else if user == nil {
+        c.AbortWithStatusString(404, "user not found")
+    }
+    return user
+}
+```
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+Run `curl -i http://127.0.0.1:9801/users/42` on the default port. Expect an object containing `Ada`. An unknown number should yield 404. If the mapper is missing, check the GBL CLI launch, the package-level variable and both the data source and GORM switches.
 
 ## Named sources and read replicas
 
@@ -178,6 +299,8 @@ err := database.WithSource("reporting", func() error {
 `@Transactional` and `orm.Transaction` stay on the selected primary. Switching sources inside a transaction returns an error. Seata global transactions and trusted inbound XID branches use the default MySQL or PostgreSQL primary. Starting a global transaction on a named source is rejected. Obtain a fresh `orm.DB()` per request. See the MySQL `cluster` profile in the [official example](https://github.com/gblgo/examples/tree/main/microservices/database).
 
 ## Rollback rules
+
+`@Transactional` wraps `rename` in its own package, so it can stay private in a subpackage. Use a non-generic package function with a body. Give every parameter a name other than `_`. Put `error` last if present. Export the function for direct calls from other packages.
 
 Apply `@Transactional` to a package function. A non-nil final `error` or a panic triggers rollback. Panics propagate after rollback. If the function handles an error and returns success, GORM attempts to commit. A database may still reject an aborted transaction.
 

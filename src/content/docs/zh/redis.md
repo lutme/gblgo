@@ -2,9 +2,22 @@
 
 连续请求两次 `GET /users/42`。第一次从业务数据源读取并缓存一分钟，第二次直接读缓存。下面的示例用固定名称模拟业务数据源，通过 `source` 字段区分两次读取。
 
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/cache/redis@v0.2.0
+```
+
+先准备可连接的 Redis。普通导入 `"github.com/gblgo/contrib/cache/redis"` 后即可调用 `redis.Get` 等函数。开启 `gbl.cache.redis.enabled`。单机、哨兵和集群使用同一个包。
+
+已有服务把导入和路由合并到现有代码，保留一个 `gbl.Run()`。配置合并到工作目录 `application.yaml` 已有的 `gbl` 下。
+
 ## 接入单个 Redis 实例
 
-导入 `github.com/gblgo/contrib/cache/redis` 并开启 `gbl.cache.redis.enabled`。旧版单地址配置默认使用 `standalone`。在应用模块目录执行 `go get github.com/gblgo/contrib/cache/redis@v0.2.0`，并准备一个可连接的 Redis 实例，下面的独立示例用 `source` 说明缓存是否命中。[官方示例](https://github.com/gblgo/examples/tree/main/microservices/redis)保留纯文本响应，另提供强制读主和删除接口。
+单地址默认使用 `standalone`。下面的独立服务在 JSON 中返回数据来源。[官方示例](https://github.com/gblgo/examples/tree/main/microservices/redis)使用纯文本响应，另有强制读主和删除接口。
 
 ```yaml
 gbl:
@@ -61,7 +74,15 @@ func user(c *gbl.Context, id int64) Result {
 func main() { gbl.Run() }
 ```
 
-运行 `gbl run .`，在另一个终端执行以下命令。选择未使用的编号，预期依次得到 `origin`、`cache`。等待一分钟后再请求，预期重新出现 `origin`。缓存中的空字符串也是命中。
+保存导入和配置后，在模块目录整理并校验依赖，最后在入口目录启动。
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+在另一个终端执行以下命令。选择未使用的编号，预期依次得到 `origin`、`cache`。等待一分钟后再请求，预期重新出现 `origin`。缓存中的空字符串也是命中。
 
 ```bash
 curl -fsS http://127.0.0.1:9823/users/42

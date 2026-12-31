@@ -27,7 +27,93 @@ For a single service, import only its package and enable the corresponding YAML 
 
 When migrating from `v0.2.0`, remove the parent `github.com/gblgo/contrib/storage` import and change the adapter imports from blank to regular imports. Replace calls like `storage.Put` with `oss.Put` or `minio.Put`. Qualify `ObjectInfo` and `ErrUnavailable` with the same package. Keep the existing YAML sections. If you use `go.work`, remove its old parent module entry. Run `go mod tidy` and `go mod verify` after updating your imports. Until migration, keep the old parent and the adapters you use pinned together at `v0.2.0`.
 
-## Run the example
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+```
+
+Then choose one storage command from the previous section. This example reads metadata for an existing object. Upload a small file named `gbl-demo/hello.txt` to a test bucket and grant the test credentials read access to this object.
+
+### Connect one provider
+
+Create `main.go`. This file imports MinIO. For OSS alone, replace the import line with `store "github.com/gblgo/contrib/storage/oss"`. The rest stays the same. `store` is a file-local Go alias for the selected package.
+
+```go
+package main
+
+import (
+    store "github.com/gblgo/contrib/storage/minio"
+    "github.com/gblgo/gbl"
+)
+
+// @Get("/storage/check")
+func check(c *gbl.Context) string {
+    if _, err := store.Stat("gbl-demo/hello.txt"); err != nil {
+        c.AbortWithStatusString(503, "object unavailable")
+        return ""
+    }
+    return "ok"
+}
+
+func main() { gbl.Run() }
+```
+
+Choose one of these `application.yaml` files in the working directory. A single provider needs no profiles. Use the MinIO API port, separate from the console. The example restricts `secure: false` to local HTTP.
+
+**MinIO**
+
+```yaml
+gbl:
+  server:
+    port: 9823
+  storage:
+    minio:
+      enabled: true
+      endpoint: 127.0.0.1:9000
+      secure: false
+      region: us-east-1
+      bucket: gbl-demo
+```
+
+```powershell
+$env:MINIO_ACCESS_KEY = Read-Host 'MINIO_ACCESS_KEY' -MaskInput
+$env:MINIO_SECRET_KEY = Read-Host 'MINIO_SECRET_KEY' -MaskInput
+```
+
+**OSS**
+
+```yaml
+gbl:
+  server:
+    port: 9823
+  storage:
+    oss:
+      enabled: true
+      region: cn-hangzhou
+      bucket: ""
+```
+
+```powershell
+$env:GBL_STORAGE_OSS_BUCKET = Read-Host 'Bucket'
+$env:GBL_STORAGE_OSS_REGION = Read-Host 'Region'
+$env:OSS_ACCESS_KEY_ID = Read-Host 'OSS_ACCESS_KEY_ID' -MaskInput
+$env:OSS_ACCESS_KEY_SECRET = Read-Host 'OSS_ACCESS_KEY_SECRET' -MaskInput
+```
+
+In PowerShell 7 run just the environment commands for the selected provider. With temporary credentials also set `MINIO_SESSION_TOKEN` or `OSS_SESSION_TOKEN` as appropriate. Continue in the same terminal.
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+From another shell run `curl -i http://127.0.0.1:9823/storage/check`. Expect status 200 and body `ok`. For 503, check that import and switch match, then check the bucket, region, exact key and read permissions. The probe does not write or delete data. Remove it after verification. To use both providers, merge both blocks under one `gbl.storage` key and give the imports distinct names as in the streaming copy below.
+
+## Optional dual-provider example
 
 Clone the [official examples](/docs/examples). Open PowerShell 7 in `examples/microservices/storage` and run `go mod tidy` and `go mod verify`. Use dedicated test buckets. The example overwrites and deletes `gbl-demo/hello.txt`. The example's `application.yaml` preselects the `minio` profile. You can also choose `oss` or `both`. Stop the current process before switching.
 

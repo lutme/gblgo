@@ -2,9 +2,22 @@
 
 Call `GET /users/42` twice. The first request loads a name and caches it for one minute. The second reads it from Redis. The example uses a generated name in place of a database lookup and reports the source of each result.
 
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/cache/redis@v0.2.0
+```
+
+Start a reachable Redis instance. Import `"github.com/gblgo/contrib/cache/redis"` normally to use `redis.Get` and related functions. Enable `gbl.cache.redis.enabled`. Standalone, Sentinel and Cluster use the same package.
+
+In an existing application merge the imports and routes into your entry package, keep one `gbl.Run()` and merge the settings under the existing `gbl` key in `application.yaml`.
+
 ## Connect to one Redis instance
 
-Import `github.com/gblgo/contrib/cache/redis` and enable `gbl.cache.redis.enabled`. Existing single-address configurations default to `standalone`. Run `go get github.com/gblgo/contrib/cache/redis@v0.2.0` in the application module and start a reachable Redis instance. The snippet below reports the data source in JSON. The [official example](https://github.com/gblgo/examples/tree/main/microservices/redis) uses plain text and adds endpoints for primary reads and deletion.
+Single-address setups default to `standalone`. The service below reports the source in JSON. The [official example](https://github.com/gblgo/examples/tree/main/microservices/redis) uses plain text and adds primary reads and deletion.
 
 ```yaml
 gbl:
@@ -61,7 +74,15 @@ func user(c *gbl.Context, id int64) Result {
 func main() { gbl.Run() }
 ```
 
-Run `gbl run .` and use another terminal. For an unused number, expect `origin` followed by `cache`. After one minute expect `origin` again. A cached empty string is a hit.
+After saving the imports and configuration, tidy and verify the module, then start from the entry directory.
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+Use another terminal. For an unused number, expect `origin` followed by `cache`. After one minute expect `origin` again. A cached empty string is a hit.
 
 ```bash
 curl -fsS http://127.0.0.1:9823/users/42

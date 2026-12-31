@@ -2,6 +2,89 @@
 
 只需要增删改查时，声明 `var users orm.BaseMapper[User, int64]`，直接调用 `users.GetById(id)`。要加自定义 SQL，把变量类型换成下方的 `UserMapper`。Boot 在启动时创建连接池，GORM 和 Mapper 按数据源及读写策略共用这些连接池，停机时统一释放。
 
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+原生 SQL 和 GORM 两条路线任选一种。前者只需要连接池和 SQL 驱动。后者使用方言包注册驱动，GORM 会引入数据库组件，使用 Mapper 无需再安装代码生成库。
+
+### 路线 A：只用 database/sql
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/database@v0.2.0
+```
+
+再选一个与数据库匹配的驱动，执行表中对应的一条命令。
+
+| 数据库 | 驱动安装命令 | 匿名导入 | `driver` |
+| --- | --- | --- | --- |
+| MySQL | `go get github.com/go-sql-driver/mysql@v1.11.0` | `_ "github.com/go-sql-driver/mysql"` | `mysql` |
+| PostgreSQL | `go get github.com/jackc/pgx/v5/stdlib@v5.14.1` | `_ "github.com/jackc/pgx/v5/stdlib"` | `pgx` |
+| SQLite | `go get github.com/mattn/go-sqlite3@v1.14.55` | `_ "github.com/mattn/go-sqlite3"` | `sqlite3` |
+
+下面以 MySQL 为例，保存 `main.go`。自检只执行 `SELECT 1`，无需业务表。切换数据库时同时替换驱动导入、`driver` 和连接串。SQLite 需要 CGO 和 C 编译器。
+
+```go
+package main
+
+import (
+    _ "github.com/go-sql-driver/mysql"
+    "github.com/gblgo/contrib/database"
+    "github.com/gblgo/gbl"
+)
+
+// @Get("/db/ping")
+func checkDB(c *gbl.Context) string {
+    db, err := database.DB()
+    var value int
+    if err != nil || db.QueryRowContext(c.Context(), "SELECT 1").Scan(&value) != nil || value != 1 {
+        c.AbortWithStatusString(503, "database unavailable")
+        return ""
+    }
+    return "ok"
+}
+
+func main() { gbl.Run() }
+```
+
+在启动目录保存 `application.yaml`。原生 SQL 只开启数据源，不开启 `gbl.orm.gorm.enabled`。
+
+```yaml
+gbl:
+  server:
+    port: 9820
+  datasource:
+    enabled: true
+    driver: mysql
+    dsn: ""
+    timeout: 3s
+```
+
+在同一终端设置 `GBL_DATASOURCE_DSN`。MySQL 格式为 `user:password@tcp(127.0.0.1:3306)/shop?parseTime=true`，PostgreSQL 可用 `postgres://user:password@127.0.0.1:5432/shop`，SQLite 可用 `file:shop.db`。替换示例值，避免提交实际凭据。
+
+```powershell
+$env:GBL_DATASOURCE_DSN = Read-Host 'Database DSN' -MaskInput
+```
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+另开终端执行 `curl -i http://127.0.0.1:9820/db/ping`，预期 `200` 和 `ok`。若启动时报未知驱动，检查匿名导入是否编译进入口及驱动名拼写。换到下面的 GORM 示例前先停止进程并清除该环境变量，避免覆盖 `MYSQL_DSN`。
+
+### 路线 B：使用 GORM、Mapper 或本地事务
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/orm/gorm@v0.2.0
+go get github.com/gblgo/contrib/orm/gorm/mysql@v0.2.0
+```
+
+最后一行选择方言。PostgreSQL 替换为 `go get github.com/gblgo/contrib/orm/gorm/postgres@v0.2.0`，SQLite 替换为 `go get github.com/gblgo/contrib/orm/gorm/sqlite@v0.2.0`。三种方言随同一个模块发布。保持 `orm "github.com/gblgo/contrib/orm/gorm"`，并把下方匿名导入改为选定的方言。只使用自定义 Mapper 注解且代码里没有 `orm.` 调用时，主包也使用匿名导入。
+
 ## 接入 GORM
 
 把配置写入启动目录的 `application.yaml`，通过环境变量 `MYSQL_DSN` 提供 MySQL 驱动格式的连接串。以下示例假设已有 `users(id, name)` 表。连接池大小仅为示例，`timeout` 用于启动和就绪检查。
@@ -70,6 +153,44 @@ func main() { gbl.Run() }
 - `BaseMapper` 提供 Insert、InsertBatch、GetById、UpdateById、DeleteById、List、Page 和 Count。GetById 查无记录时返回 `nil, nil`。Page 从第 1 页开始。
 - SQL 通过同名参数绑定值。用 `@Select` 查询，写入用 `@Insert`、`@Update`、`@Delete`。写入可返回影响行数，零行本身不算 SQL 错误。
 - 自定义方法声明 `error` 时，调用方决定如何处理。省略 `error` 时，执行失败会触发 panic。
+
+### Mapper 放在业务子包时
+
+CLI 在接口所在包生成代理。`@Mapper` 的接口名、接收变量 `users`、`@Select`、`@Insert`、`@Update`、`@Delete` 标记的自定义方法和模型类型都可以小写。供 ORM 映射的模型字段要导出。如果只希望其他包调用业务函数，可仅导出 `RenameUser`，在函数内部使用私有的 `users`。
+
+在声明 `@Mapper` 接口的同一文件里，至少声明一个显式指定该接口类型、未初始化的包级变量。写成 `var users, archived UserMapper` 时，两者都会绑定代理。直接使用 `var users orm.BaseMapper[User, int64]` 也可以保留小写变量名。[`@Client`](/docs/microservices) 在入口包生成代理，每个接口只允许一个接收变量。
+
+## 在自己的库中验证 Mapper
+
+在空的开发库中创建演示表，已有同名业务表时请改用独立测试库。
+
+```sql
+CREATE TABLE users (id BIGINT PRIMARY KEY, name VARCHAR(80) NOT NULL);
+INSERT INTO users (id, name) VALUES (42, 'Ada');
+```
+
+把以下路由追加到上面的 GORM 程序。在启动终端设置 `MYSQL_DSN`，例如 PowerShell 7 执行 `$env:MYSQL_DSN = Read-Host "MySQL DSN" -MaskInput`。
+
+```go
+// @Get("/users/{id}")
+func findUser(c *gbl.Context, id int64) *User {
+    user, err := users.GetById(id)
+    if err != nil {
+        c.AbortWithStatusString(500, "query failed")
+    } else if user == nil {
+        c.AbortWithStatusString(404, "user not found")
+    }
+    return user
+}
+```
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+默认端口下请求 `curl -i http://127.0.0.1:9801/users/42`，应返回包含 `Ada` 的对象。请求不存在的编号应返回 404。若 Mapper 未装配，确认入口使用 GBL CLI、变量在包级、数据源与 GORM 两个开关都已启用。
 
 ## 命名数据源和只读副本
 
@@ -178,6 +299,8 @@ err := database.WithSource("reporting", func() error {
 `@Transactional` 和 `orm.Transaction` 固定使用当前主库，事务内切换到其他数据源会报错。Seata 全局事务及携带受信任 XID 的分支使用默认 MySQL 或 PostgreSQL 主库，不允许在命名库上开启全局事务。不要跨请求缓存 `orm.DB()`。见[官方示例](https://github.com/gblgo/examples/tree/main/microservices/database)的 MySQL `cluster` 配置。
 
 ## 哪些错误会触发回滚
+
+`@Transactional` 在原包内包装 `rename`，移到子包后也可保留小写。声明时使用有函数体的非泛型包级函数，参数必须具名且不能用 `_`。如果返回 `error`，将它放在最后。其他包需要直接调用时再导出函数。
 
 `@Transactional` 包裹普通包级函数。最后一个返回值是非空 `error`，或函数发生 panic 时，事务回滚。panic 会继续向上传递。业务处理掉错误并正常返回时框架尝试提交，数据库仍可能拒绝已中止的事务。
 
