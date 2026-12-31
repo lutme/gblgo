@@ -1,7 +1,7 @@
 export default {
   meta: {
-    title: 'GBL · Lightweight Go Web Framework',
-    description: 'Build Go services with annotated routes, a dependency-free core, optional Boot configuration, microservices and plugins.',
+    title: 'GBL · An annotation-driven and function-oriented HTTP framework for Go',
+    description: 'GBL is an annotation-driven and function-oriented HTTP framework for Go. Declare routes with annotations and handle requests with plain Go functions. The core uses only the Go standard library.',
   },
   nav: {
     home: 'Home',
@@ -16,12 +16,13 @@ export default {
     code: 'Playground',
   },
   hero: {
-    first: 'From one API',
-    second: 'to microservices',
-    description: 'GBL is a lightweight Go web framework with a dependency-free core. Declare routes with annotations and add Boot, microservices and plugins as you grow.',
+    first: 'Annotation-driven',
+    second: 'Function-oriented',
+    description: 'Declare routes with annotations and handle requests with plain Go functions. GBL binds request data to function parameters and writes the return value to the HTTP response.',
     start: 'Get started',
     browse: 'Explore docs',
-    area: 'Explore GBL',
+    area: 'Explore the framework',
+    scroll: 'Scroll to explore',
   },
   directory: {
     intro: 'Browse by module or search all guides and code examples.',
@@ -39,7 +40,7 @@ export default {
     chapter: 'Chapters',
   },
   lab: {
-    title: 'See it in code',
+    title: 'Code walkthrough',
     quick: 'Quick start',
     bind: 'Binding',
     middleware: 'Middleware',

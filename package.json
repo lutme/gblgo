@@ -7,7 +7,7 @@
   "engines": {
     "pnpm": ">=12"
   },
-  "description": "Official website of GBL — a zero-dependency Go web framework",
+  "description": "Official website of GBL, an annotation-driven and function-oriented HTTP framework for Go",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",

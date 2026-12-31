@@ -23,11 +23,7 @@ export function installPageTransition(router: Router) {
         if (destination !== to) return
         // Let Vue, the Markdown renderer and scroll restoration finish their microtasks.
         if (failure) return settle()
-        window.setTimeout(() => {
-          const image = document.querySelector<HTMLImageElement>('.sea img')
-          if (image && !image.complete) image.decode().then(settle, settle)
-          else settle()
-        }, 0)
+        window.setTimeout(settle, 0)
       })
       const handle = document.startViewTransition(() => {
         proceed()

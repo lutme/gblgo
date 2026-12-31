@@ -1,7 +1,7 @@
 export default {
   meta: {
-    title: 'GBL · 轻量级 Go Web 框架',
-    description: 'GBL 是核心零第三方依赖的 Go Web 框架。用注解声明路由，按需接入 Boot、微服务与插件。',
+    title: 'GBL · 注解驱动、函数导向的 Go HTTP 框架',
+    description: 'GBL 是一个注解驱动、函数导向的 Go HTTP 框架。用注解声明路由，用普通 Go 函数处理请求。核心只依赖 Go 标准库，可按需接入 Boot、微服务与插件。',
   },
   nav: {
     home: '首页',
@@ -16,12 +16,13 @@ export default {
     code: '代码演示',
   },
   hero: {
-    first: '从一个 API',
-    second: '到微服务架构',
-    description: 'GBL 是轻量级 Go Web 框架，核心零第三方依赖。用注解声明路由，按需接入 Boot、微服务与插件。',
+    first: '注解驱动',
+    second: '函数导向',
+    description: '用注解声明路由，用普通 Go 函数处理请求。\nGBL 根据函数签名绑定参数，将返回值写入 HTTP 响应。',
     start: '快速开始',
     browse: '浏览文档',
-    area: '探索 GBL',
+    area: '探索框架',
+    scroll: '向下探索',
   },
   directory: {
     intro: '按模块浏览文档，或搜索所有分区的文章和代码示例。',
@@ -39,7 +40,7 @@ export default {
     chapter: '目录',
   },
   lab: {
-    title: '看看代码怎么写',
+    title: '代码演示',
     quick: '快速上手',
     bind: '参数绑定',
     middleware: '中间件',
