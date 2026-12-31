@@ -10,6 +10,10 @@
 
 自定义队列使用 `@Async` 标记任务提交入口、`@Worker` 标记常驻消费函数。参见[异步任务与请求上下文](/docs/async)，包含自动识别范围、上下文隔离和可运行示例。
 
+已有项目要接入组件？参阅[在项目中添加依赖](/docs/dependencies)，查找安装命令、Go 导入和对应的 YAML 开关。
+
+从 `main` 拆分业务子包时，先查[注解与导出规则](/docs/annotations)。路由、`@BeforeRequest` 和 `@Consumer` 的函数需要导出。`@Client` 还要检查接收变量、接口方法和签名类型，见[客户端与钩子的子包示例](/docs/microservices)。
+
 ## Seata 事务 API
 
 详见 [Seata 配置与示例](/docs/seata)。

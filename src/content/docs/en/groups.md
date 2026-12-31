@@ -4,6 +4,8 @@
 
 ## One package, one prefix declaration
 
+`@Group` annotates a package declaration. The package name can stay lowercase. The prefix preserves the [handler export rules](/docs/annotations). A handler named `ping` in the entry package `main` must be exported as `Ping` in the `controller` subpackage below.
+
 Place this above the package declaration in one active non-test file:
 
 ```go

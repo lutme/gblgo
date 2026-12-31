@@ -4,6 +4,29 @@ Route annotations are the **only user-facing route registration interface**, pla
 
 Route handlers support `@Operation`, `@Description`, `@Tag`, `@Param`, `@Response` and `@Hidden`. Struct fields accept `doc` and `example` tags directly. See [Swagger UI and OpenAPI](/docs/swagger).
 
+## Annotation export rules
+
+**Check which package owns the declaration.** A `hooks.go` file in the entry directory can use lowercase names shared with `main.go` when both declare `package main`. After a move to a subpackage such as `accounts`, code generated in the entry package can only reference exported names such as `accounts.ForwardId`. Code generated inside the original package can access its private declarations.
+
+These rules apply to CLI `v0.2.1`. Exported Go identifiers begin with an uppercase letter. Parameter names such as `id` can stay lowercase.
+
+| Annotation and location | Entry package `main` | Importable subpackage |
+| --- | --- | --- |
+| HTTP routes with `@Get`, `@Post`, `@Put`, `@Delete`, `@Patch`, `@Head` or `@Options` | `getUser` is valid | Export the handler, e.g. `GetUser` |
+| [Package prefix](/docs/groups) `@Group` | Annotate `package main` | Annotate a package declaration such as `package accounts`. Keep the package name lowercase and export the handlers |
+| [API documentation](/docs/swagger) `@Operation`, `@Description`, `@Tag`, `@Param`, `@Response`, `@Hidden` | Follow the route handler rules | Export the handler even with `@Hidden`, which only hides the documentation entry |
+| [Request hook](/docs/microservices) `@BeforeRequest` | `forwardId` is valid | Export the hook, e.g. `ForwardId`, for both global and service-specific hooks |
+| [Message handler](/docs/rocketmq) `@Consumer` | `consume` is valid | Export the handler, e.g. `Consume`. The message type can stay private |
+| [HTTP client](/docs/microservices) `@Client` and HTTP annotations on its methods | The interface, target variable, methods and local types can be private | Export the target variable, methods and local types referenced by their signatures. The interface name can stay private |
+| [Database](/docs/database) `@Mapper` and methods with `@Select`, `@Insert`, `@Update` or `@Delete` | Private names are valid | The proxy lives in the original package. The interface, target variables, custom SQL methods and model types can stay private |
+| [Local transactions](/docs/database) `@Transactional` and [global transactions](/docs/seata) `@GlobalTransactional` | Private names are valid | The wrapper lives in the original package. Package functions can stay private |
+| [Seata](/docs/seata) `@TCC` | The struct can be private. Export all three callbacks | The struct can be private. Implement `Prepare`, `Commit` and `Rollback` with these exact names |
+| [Async tasks](/docs/async) `@Async` and `@Worker` | Functions and methods can be private | Private functions and methods are valid. Export them for direct calls from another package |
+
+Routes, request hooks and consumers require non-generic package functions with bodies. Receiver methods are ineligible. For `@Delete`, apply the rules for the declaration it annotates, whether a server handler, a client method or a mapper method.
+
+Check field visibility separately. Even on private types, export fields such as `Id` for request binding, JSON encoding and decoding, or ORM mapping. The `json`, `doc` and `example` tags cannot change field visibility.
+
 ## Complete example: main and a controller package
 
 Use **Go 1.27 or later**. This example uses GBL core `v0.2.0` and CLI `v0.2.1`. Run these commands to install or update the CLI.
@@ -99,7 +122,7 @@ Annotations add no separate input-model system. `{id}` and `:id` share dynamic-s
 - Dynamic parameters occupy a complete segment and use valid nonempty Go identifiers, not `_` or keywords. Names cannot repeat within a path.
 - Excess slashes collapse. Renaming a parameter does not change route structure.
 
-## Eligible functions
+## Eligible HTTP route handlers
 
 | Declaration | Support |
 |---|---|

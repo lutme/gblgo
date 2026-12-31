@@ -4,6 +4,8 @@
 
 ## 一个包，一个前缀声明
 
+`@Group` 标在包声明上，包名可以保持小写。前缀不改变[路由函数的可见性要求](/docs/annotations)。入口包 `main` 中可以写 `ping`，下面的 `controller` 子包中必须写 `Ping`。
+
 在一个活动非 test 文件的 package 声明上方写：
 
 ```go

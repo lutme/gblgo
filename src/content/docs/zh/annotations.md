@@ -4,6 +4,29 @@
 
 在路由函数上可选用 `@Operation`、`@Description`、`@Tag`、`@Param`、`@Response` 和 `@Hidden`。结构体字段可直接使用 `doc` 和 `example` 标签。详见 [Swagger UI 与 OpenAPI](/docs/swagger)。
 
+## 注解与导出规则
+
+**先看声明属于哪个包。** 在入口目录下，`main.go` 和同属 `package main` 的 `hooks.go` 可以共享小写名称。移到 `accounts` 等业务子包后，CLI 在入口包生成的代码只能直接引用子包导出的名称，例如 `accounts.ForwardId`。在业务包内部生成的代码可以访问本包未导出的声明。
+
+下表适用于 CLI `v0.2.1`。导出指 Go 标识符以大写字母开头。参数名如 `id` 可以保持小写。
+
+| 注解及位置 | 入口包 `main` | 可导入的业务子包 |
+| --- | --- | --- |
+| HTTP 路由 `@Get`、`@Post`、`@Put`、`@Delete`、`@Patch`、`@Head`、`@Options` | 可用 `getUser` | 必须导出处理函数，如 `GetUser` |
+| [包前缀](/docs/groups) `@Group` | 标在 `package main` 上 | 标在 `package accounts` 等包声明上，包名可小写，路由函数仍须导出 |
+| [接口文档](/docs/swagger) `@Operation`、`@Description`、`@Tag`、`@Param`、`@Response`、`@Hidden` | 跟随路由函数 | 跟随路由函数，`@Hidden` 只隐藏文档条目 |
+| [请求钩子](/docs/microservices) `@BeforeRequest` | 可用 `forwardId` | 必须导出，如 `ForwardId`，全局和指定服务的钩子相同 |
+| [消息消费](/docs/rocketmq) `@Consumer` | 可用 `consume` | 必须导出，如 `Consume`，消息类型本身可以小写 |
+| [HTTP 客户端](/docs/microservices) `@Client` 及接口方法上的 HTTP 注解 | 接口、接收变量、方法及本包类型均可小写 | 接口名可小写。接收变量、接口方法和签名引用的本包类型必须导出 |
+| [数据库](/docs/database) `@Mapper` 及方法上的 `@Select`、`@Insert`、`@Update`、`@Delete` | 可小写 | 代理生成在原包。接口、接收变量、自定义 SQL 方法和模型类型均可小写 |
+| [本地事务](/docs/database) `@Transactional`、[全局事务](/docs/seata) `@GlobalTransactional` | 可小写 | 事务包装在原包完成，包级函数可小写 |
+| [Seata](/docs/seata) `@TCC` | 结构体可小写，三个回调必须导出 | 同样必须实现 `Prepare`、`Commit`、`Rollback`，结构体可小写 |
+| [异步任务](/docs/async) `@Async`、`@Worker` | 函数或方法可小写 | 函数或方法可小写，跨包直接调用时按 Go 规则导出 |
+
+路由、请求钩子和消费者都要求有函数体的非泛型包级函数，不能写成带接收器的方法。`@Delete` 的含义由声明位置决定，分别遵循服务端路由、客户端接口或 Mapper 的规则。
+
+类型名和字段名要分开看。即使类型允许小写，供请求绑定、JSON 编解码或 ORM 映射的业务字段仍应导出，例如 `Id`。`json`、`doc` 和 `example` 标签无法改变字段可见性。
+
 ## 完整示例：main 加 controller 包
 
 使用 Go **1.27 或更高版本**。本例使用 GBL 核心 `v0.2.0` 和 CLI `v0.2.1`。在终端执行以下命令安装或更新 CLI。
@@ -99,7 +122,7 @@ func ping() string { return "pong" }
 - 动态参数必须占完整段，使用合法非空 Go 标识符，不是 `_` 或关键字；同一路径不能重复参数名。
 - 多余斜线会折叠；换参数名不能改变路由结构。
 
-## 可注解的函数
+## 可声明 HTTP 路由的函数
 
 | 声明形式 | 支持情况 |
 |---|---|

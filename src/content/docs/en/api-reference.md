@@ -10,6 +10,10 @@ Route handlers support `@Operation`, `@Description`, `@Tag`, `@Param`, `@Respons
 
 Use `@Async` on a custom task submitter and `@Worker` on a long-lived worker loop. See [async tasks and request context](/docs/async) for automatic propagation, task isolation and a runnable example.
 
+Adding an integration to an existing service? See [Add dependencies to a project](/docs/dependencies) for install commands, Go imports and YAML switches.
+
+When splitting code out of `main`, check the [annotation export rules](/docs/annotations). Export route handlers, `@BeforeRequest` hooks and `@Consumer` functions in subpackages. For `@Client` also check the target variable, method names and signature types in the [client and hook example](/docs/microservices).
+
 ## Seata transaction API
 
 See [Seata configuration and examples](/docs/seata).
