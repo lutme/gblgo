@@ -20,6 +20,7 @@ const docLinks = ref<HTMLElement>()
 const navigation = ref<HTMLElement>()
 useNavMarker(navigation, 'a.active')
 
+// A page transition can fire pointerenter under a stationary cursor after a click.
 function hoverDocs(event: PointerEvent) {
   if (!compact.value && event.pointerType === 'mouse') panel.value = 'docs'
 }
@@ -62,7 +63,7 @@ watch([() => route.fullPath, () => app.searchOpen, compact], close)
   <header ref="header" class="header" @focusout="onFocusOut">
     <div class="container bar">
       <RouterLink to="/" class="brand" :aria-label="'GBL · ' + $t('nav.home')" @click="close">
-        <img src="/logo.png" alt="" />GBL
+        <img src="/logo.png" alt="" />gbl
       </RouterLink>
       <div class="tools">
         <button class="search icon-btn" :aria-label="$t('nav.search')" @click="app.searchOpen = true">
@@ -81,7 +82,7 @@ watch([() => route.fullPath, () => app.searchOpen, compact], close)
       <div v-show="!compact || panel === 'site'" id="site-menu" class="site">
         <nav ref="navigation" :aria-label="$t('nav.menu')">
           <RouterLink to="/" exact-active-class="active" @click="close">{{ $t('nav.home') }}</RouterLink>
-          <div class="documents" @pointerenter="hoverDocs" @pointerleave="leaveDocs">
+          <div class="documents" @pointermove="hoverDocs" @pointerleave="leaveDocs">
             <RouterLink v-if="!compact" to="/docs" class="trigger" :class="{ active: route.path.startsWith('/docs') }"
               aria-controls="doc-links" :aria-expanded="panel === 'docs'" @click="close" @keydown.down.prevent="focusDocs">
               {{ $t('nav.docs') }}<Icon name="down" :size="14" />
@@ -93,7 +94,9 @@ watch([() => route.fullPath, () => app.searchOpen, compact], close)
                 </RouterLink>
                 <RouterLink v-for="area in areas" :key="area.id" :to="'/docs/' + area.id" :data-area="area.id"
                   :class="{ current: area.id === section }" @click="close">
-                  <Icon :name="area.id" :size="17" />{{ area.title[app.locale] }}
+                  <Icon :name="area.id" :size="19" />
+                  <span>{{ area.title[app.locale] }}<small>{{ area.description[app.locale] }}</small></span>
+                  <Icon name="chevron" :size="15" />
                 </RouterLink>
               </div>
             </Transition>
@@ -131,7 +134,7 @@ watch([() => route.fullPath, () => app.searchOpen, compact], close)
   top: 0;
   z-index: 12;
   border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--page) 94%, transparent);
+  background: color-mix(in srgb, var(--page) 92%, transparent);
   backdrop-filter: blur(20px);
   transition: background-color .2s, border-color .2s;
 }
@@ -139,17 +142,22 @@ watch([() => route.fullPath, () => app.searchOpen, compact], close)
 .overlay .brand, .overlay .tools .icon-btn { color: #f2fbff; }
 .overlay .tools .icon-btn:hover { background: #ffffff24; }
 .bar, nav, .tools, .preferences, .trigger, .dropdown a, .overview, .chapters { display: flex; align-items: center; }
-.bar { height: calc(var(--header) - 1px); }
+.bar { height: calc(var(--header) - 1px); width: min(1456px, 100% - 9vw); }
+.dropdown small { display: block; white-space: normal; color: var(--muted); font-weight: 400; font-size: 12px; margin-top: 2px; line-height: 1.6; }
+.dropdown a > :last-child { margin-left: auto; }
+.overlay .bar { box-shadow: 0 1px #d6faff26; }
+.brand { padding-bottom: 4px; }
+.brand img { margin-top: 5px; }
 .site { display: contents; }
-nav { order: 1; gap: clamp(24px, 2.5vw, 38px); margin-left: clamp(35px, 4.3vw, 64px); color: var(--body); font-size: 15px; font-weight: 500; }
+nav { order: 1; gap: clamp(24px, 2.5vw, 38px); margin-left: clamp(38px, 5.5vw, 90px); color: var(--body); font-size: 15px; font-weight: 500; }
 .documents { position: relative; }
 @media (min-width: 821px) {
   .overlay nav, .overlay .preferences .icon-btn { color: #f2fbff; }
-  .overlay nav > a:is(.active, :hover), .overlay .trigger:is(.active, :hover, [aria-expanded=true]) { color: #75ecff; }
-  .overlay nav[data-marked]::before { background: #75ecff; }
+  .overlay nav > a:is(.active, :hover), .overlay .trigger:is(.active, :hover, [aria-expanded=true]) { color: var(--sky); }
+  .overlay nav[data-marked]::before { background: var(--sky); }
   .overlay .dropdown { color: var(--body); }
   .overlay .preferences .icon-btn:hover { background: #ffffff24; }
-  .overlay .search, .overlay kbd { background: #001e4066; border-color: #bcf0ff55; color: #f2fbff; }
+  .overlay .search, .overlay kbd { background: #03193240; border-color: #e1f8ff47; color: #f2fbff; }
   nav { position: relative; height: 100%; white-space: nowrap; }
   nav > a, .documents, .trigger { display: flex; align-items: center; height: 100%; }
   nav > a, .trigger { position: relative; }
@@ -177,22 +185,24 @@ nav .active, nav a:hover, .trigger:hover, .trigger[aria-expanded=true], .overvie
 .dropdown {
   transform-origin: top center;
   position: absolute;
-  top: calc(100% - 4px);
+  top: calc(100% - 6px);
+  max-height: calc(100dvh - var(--header));
+  overflow-y: auto;
   left: -18px;
-  width: 215px;
+  width: 380px;
   padding: 8px;
   background: var(--surface);
   box-shadow: var(--shadow);
   border: 1px solid var(--line);
   border-radius: 14px;
 }
-.dropdown a, .overview { gap: 10px; padding: 10px 12px; border-radius: 8px; font-size: 14px; }
+.dropdown a, .overview { gap: 15px; padding: 12px 14px; border-radius: 8px; font-size: 14px; }
 .overview { justify-content: space-between; color: var(--ink); font-weight: 600; }
 .dropdown .icon { color: var(--accent, var(--muted)); }
 .dropdown a:hover, .dropdown .current { background: var(--tint, var(--soft)); color: var(--accent, var(--ocean)); }
 .tools { order: 2; margin-left: auto; gap: 5px; }
 .preferences { order: 3; gap: 4px; margin-left: 16px; }
-.search { display: flex; align-items: center; width: 198px; gap: 8px; padding: 0 9px 0 12px; height: 36px; background: var(--soft); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.search { display: flex; align-items: center; width: 206px; gap: 8px; padding: 0 11px 0 15px; height: 38px; border-radius: 24px; background: var(--soft); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .search kbd { margin-left: auto; }
 @media (min-width: 821px) and (max-width: 1130px) {
   nav { gap: 2.2vw; margin-left: 3.2vw; }
@@ -201,6 +211,7 @@ nav .active, nav a:hover, .trigger:hover, .trigger[aria-expanded=true], .overvie
   .preferences { gap: 2px; margin-left: 3px; }
 }
 @media (max-width: 820px) {
+  .dropdown small, .dropdown a[data-area] > :last-child { display: none; }
   .brand { gap: 5px; font-size: 25px; }
   .brand img { width: 32px; height: 32px; }
   .search { padding: 0; width: 36px; justify-content: center; background: none; border: 0; color: var(--body); }
@@ -224,7 +235,7 @@ nav .active, nav a:hover, .trigger:hover, .trigger[aria-expanded=true], .overvie
   }
   nav { display: grid; margin: 0; gap: 0; }
   nav > a { padding: 10px 12px; }
-  .dropdown { position: static; background: transparent; width: 100%; padding: 0; box-shadow: none; border: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dropdown { position: static; max-height: none; background: transparent; width: 100%; padding: 0; box-shadow: none; border: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .overview { grid-column: 1 / -1; font-size: 15px; }
   .dropdown a { font-size: 13px; gap: 7px; padding-inline: 10px; }
   .dropdown .overview { font-size: 15px; }

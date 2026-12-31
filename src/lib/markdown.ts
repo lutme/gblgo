@@ -103,7 +103,6 @@ function shellWrap(inner: string, lang: string, raw: string, locale: Locale): st
   return (
     `<div class="code-shell${boxArt}">` +
     `<div class="code-head">` +
-    `<span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>` +
     `<span class="code-title">${escapeHtml(title)}</span>` +
     `<button type="button" class="code-copy" data-code="${encoded}">` +
     `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>` +

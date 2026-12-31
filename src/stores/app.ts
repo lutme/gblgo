@@ -11,7 +11,7 @@ export const useAppStore = defineStore('app', () => {
     const theme = value ? 'dark' : 'light'
     document.documentElement.dataset.theme = theme
     localStorage.setItem('gbl-theme', theme)
-    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = value ? '#041426' : '#f8fcff'
+    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = value ? '#061825' : '#fbfdfd'
   }, { immediate: true })
   const shortcut = navigator.platform.includes('Mac') ? '⌘ K' : 'Ctrl K'
   return { locale, dark, searchOpen, shortcut }

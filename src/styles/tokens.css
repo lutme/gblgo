@@ -2,48 +2,49 @@
   --font: Inter, 'Noto Sans SC Variable', 'Microsoft YaHei', system-ui, sans-serif;
   --display: 'Space Grotesk', 'Noto Sans SC Variable', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', Consolas, monospace;
-  --page: #f8fcff;
+  --page: #fbfdfd;
   --surface: #fff;
-  --soft: #f0f7fc;
-  --ink: #08223e;
-  --body: #38546f;
-  --muted: #5c758b;
-  --line: #dbe9f2;
-  --ocean: #006dbd;
-  --foam: #e3f5ff;
-  --wash: #d6f3ff;
-  --shadow: 0 16px 42px -18px rgb(0 69 119 / 22%);
+  --soft: #f0f6f7;
+  --ink: #0b293b;
+  --body: #375362;
+  --muted: #586f7e;
+  --line: #dae5e8;
+  --ocean: #105eb7;
+  --foam: #e6f2ff;
+  --wash: #d5eaff;
+  --sky: #96d7ff;
+  --shadow: 0 16px 55px -22px #002a4560;
   --header: 74px;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --enter: 320ms var(--ease-out);
   --slide: 300ms cubic-bezier(.25, .8, .25, 1);
-  --gutter: clamp(24px, 7vw, 110px);
-  --width: 1216px;
+  --gutter: clamp(26px, 6vw, 112px);
+  --width: 1280px;
   color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  --page: #041426;
-  --surface: #091f35;
-  --soft: #071b2f;
-  --ink: #f2fbff;
-  --body: #bbd6ea;
-  --muted: #93b4d0;
-  --line: #183958;
-  --ocean: #58d7ff;
-  --foam: #0c3453;
-  --wash: #074464;
-  --shadow: 0 14px 46px -14px #000c1e88;
+  --page: #061825;
+  --surface: #0e2636;
+  --soft: #0a1f2e;
+  --ink: #effbff;
+  --body: #bfd3de;
+  --muted: #96b0bf;
+  --line: #23404f;
+  --ocean: var(--sky);
+  --foam: #103354;
+  --wash: #16446c;
+  --shadow: 0 15px 48px -14px #000c1ea8;
   color-scheme: dark;
 }
 
 [data-area='core'] { --accent: var(--ocean); }
 [data-area='boot'] { --accent: #af5016; }
-[data-area='services'] { --accent: #00768c; }
-[data-area='plugins'] { --accent: #047962; }
+[data-area='services'] { --accent: #1a63aa; }
+[data-area='plugins'] { --accent: #486b22; }
 [data-theme='dark'] [data-area='boot'] { --accent: #ffb27d; }
-[data-theme='dark'] [data-area='services'] { --accent: #40e5f0; }
-[data-theme='dark'] [data-area='plugins'] { --accent: #45ddb7; }
+[data-theme='dark'] [data-area='services'] { --accent: #89caff; }
+[data-theme='dark'] [data-area='plugins'] { --accent: #b4e27c; }
 [data-area] { --tint: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 
 @media (max-width: 780px) {

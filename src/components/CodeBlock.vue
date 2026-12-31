@@ -56,9 +56,6 @@ watch([block, html, () => props.code, () => props.highlightLines], () => {
 <template>
   <div ref="block" class="code-shell" :class="{ numbered: highlightLines }">
     <div v-if="head" class="code-head">
-      <span class="dot dot-r"></span>
-      <span class="dot dot-y"></span>
-      <span class="dot dot-g"></span>
       <span class="code-title">{{ title || lang }}</span>
       <button type="button" class="code-copy" :class="{ copied }" @click="copy()">
         <svg v-if="!copied" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
