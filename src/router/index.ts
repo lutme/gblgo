@@ -40,9 +40,14 @@ const router = createRouter({
         const el = document.getElementById(to.hash.slice(1))
         if (el) {
           const height = document.querySelector('.header')?.getBoundingClientRect().height ?? 0
+          if (to.name === 'home' && from.name === 'home' && el.closest('.tabs')) {
+            const bounds = el.getBoundingClientRect()
+            if (bounds.top >= height && bounds.bottom <= window.innerHeight) return resolve(false)
+          }
           const withinArticle = to.path === from.path && (to.name === 'docs' || to.name === 'standalone')
-          const smooth = withinArticle && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-          return resolve({ el, top: height + 16, behavior: smooth ? 'smooth' : 'instant' })
+          const smooth = (withinArticle || (to.name === 'home' && to.hash === '#features')) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          const gap = to.hash === '#features' ? 0 : 16
+          return resolve({ el, top: height + gap, behavior: smooth ? 'smooth' : 'instant' })
         }
         if (tries > 0) setTimeout(() => scroll(tries - 1), 50)
         else resolve({ top: 0 })

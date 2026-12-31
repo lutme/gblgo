@@ -8,9 +8,9 @@ import ExamplesSection from './ExamplesSection.vue'
 import BindingFlow from './BindingFlow.vue'
 import { middlewareCode } from '@/content/samples'
 
-const panels = { quickstart: 'quick', showcase: 'bind', onion: 'middleware', examples: 'apps' } as const
+const panels = { showcase: 'bind', quickstart: 'quick', onion: 'middleware', examples: 'apps' } as const
 const route = useRoute()
-const active = ref<keyof typeof panels>('quickstart')
+const active = ref<keyof typeof panels>('showcase')
 watch(() => route.hash, hash => {
   const key = hash.slice(1) as keyof typeof panels
   if (Object.hasOwn(panels, key)) active.value = key
@@ -25,7 +25,8 @@ watch(() => route.hash, hash => {
         <RouterLink class="link" to="/examples">{{ $t('nav.examples') }}<Icon name="right" :size="17" /></RouterLink>
       </div>
       <div class="tabs">
-        <RouterLink v-for="(label, id) in panels" :id="id" :key="id" :to="'/#' + id" :class="{ selected: active === id }">
+        <RouterLink v-for="(label, id) in panels" :id="id" :key="id" :to="'/#' + id"
+          :aria-current-value="active === id ? 'location' : 'false'" :class="{ selected: active === id }">
           {{ $t('lab.' + label) }}
         </RouterLink>
       </div>
@@ -55,23 +56,25 @@ watch(() => route.hash, hash => {
 
 <style scoped>
 .showcase { background: var(--soft); border-top: 1px solid var(--line); padding: clamp(45px, 6vw, 86px) 0; }
-.tabs { display: flex; gap: clamp(16px, 3vw, 46px); margin-bottom: 32px; border-bottom: 1px solid var(--line); }
-.tabs a { transition: color 160ms, border-color 160ms; font-size: 16px; padding: 12px 0; font-weight: 600; color: var(--body); border-bottom: 3px solid transparent; margin-bottom: -1px; }
-.tabs .selected, .tabs a:hover { border-color: var(--ocean); color: var(--ocean); }
+.tabs { display: flex; width: fit-content; max-width: 100%; background: var(--page); border: 1px solid var(--line); gap: 4px; padding: 5px; border-radius: 13px; margin-bottom: 30px; }
+.tabs a { border-radius: 8px; transition: background-color .2s, color .2s; font-size: 15px; padding: 9px 21px; font-weight: 500; color: var(--body); }
+.tabs a:hover { color: var(--ocean); }
+.tabs .selected { background: var(--ocean); color: var(--page); }
 ol { padding-left: 23px; }
 li { padding: 10px 0 10px 10px; animation: step .6s ease backwards; }
 li::marker { font: 700 14px var(--font-mono); color: var(--ocean); }
 @keyframes step { from { opacity: .35; transform: translateX(6px); } }
 @media (max-width: 600px) {
-  .tabs { justify-content: space-between; gap: 4px; }
-  .tabs a { font-size: 13px; }
+  .tabs { text-align: center; width: 100%; }
+  .tabs a { padding: 7px 5px; font-size: 13px; flex: 1; }
+  .tabs:lang(en) { display: grid; grid-template-columns: 1fr 1fr; }
   .section-title { font-size: 23px; }
   .section-header { flex-wrap: wrap; }
 }
 </style>
 
 <style>
-.showcase .lab-grid { animation: lift-in var(--enter); display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 5%; align-items: start; }
+.showcase .lab-grid { animation: lift-in var(--enter); display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 6%; align-items: start; }
 .showcase .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .showcase p { font-size: 15px; color: var(--body); line-height: 1.85; }
 .showcase .link { align-self: start; }

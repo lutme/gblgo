@@ -10,7 +10,7 @@ const steps = [
   { code: runCode, lang: 'bash', title: 'gbl run' },
   { code: configureCode, lang: 'go', title: 'gbl.SetConfig' },
 ]
-const active = ref(1)
+const active = ref(0)
 </script>
 
 <template>
