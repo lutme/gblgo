@@ -1,8 +1,23 @@
 # Swagger UI 与 OpenAPI
 
-[完整示例](https://github.com/gblgo/examples/tree/main/microservices/swagger)使用 `github.com/gblgo/contrib/swagger`。CLI 提取路由和文档注解，服务启动时从函数签名、结构体标签生成 OpenAPI 3.0.3。Swagger UI 的脚本和样式随二进制分发。请使用同一版本的 CLI、GBL 核心和适配器，修改注解后重新运行或构建。
+CLI 提取路由和文档注解。服务启动时从函数签名与结构体标签生成 OpenAPI 3.0.3，Swagger UI 脚本和样式随二进制分发。修改注解后重新运行或构建。
+
+## 在自己的项目中接入
+
+使用 Go 1.27+ 和 [GBL CLI v0.2.1](/docs/cli)。在应用的 `go.mod` 所在目录执行以下命令。新项目先按[项目依赖指南](/docs/dependencies)初始化模块。
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/swagger@v0.2.0
+```
+
+在入口导入 `_ "github.com/gblgo/contrib/swagger"`，启用 `gbl.swagger.enabled`。现有路由可以直接生成文档，无需额外生成器或注册 UI 路由。先用下方完整示例的配置启动，再添加字段和接口说明。
+
+已有服务把导入和路由合并到现有代码，保留一个 `gbl.Run()`。配置合并到工作目录 `application.yaml` 已有的 `gbl` 下。
 
 ## 六个可选注解
+
+六个注解都沿用[路由函数的导出规则](/docs/annotations)。在 `main` 包中可以用 `getUser`，在子包中必须用 `GetUser`。`@Hidden` 只从文档中隐藏路由，CLI 仍会注册并检查该函数。参数名如 `id` 可以小写。请求和响应结构体中用于绑定或展示的字段须导出，给小写字段添加 `doc` 或 `example` 不会使其可见。
 
 在处理函数上方写 Go 单行注释，与 `@Get`、`@Post` 等路由注解放在同一注释块。只写路由也可以生成基础文档。
 
@@ -25,7 +40,7 @@
 
 ## 完整示例
 
-按[官方示例](/docs/examples)准备 `examples/microservices/swagger` 模块，再打开其中的 `main.go`。
+新建服务可直接将以下代码保存为 `main.go`。也可以对照[官方示例](https://github.com/gblgo/examples/tree/main/microservices/swagger)。
 
 ```go
 package main
@@ -131,7 +146,15 @@ gbl: route [POST /swagger/health] conflicts with a reserved Swagger endpoint (gb
 
 打开 [Swagger 示例](https://github.com/gblgo/examples/tree/main/microservices/swagger) 的 `/openapi.json`。`GET /users` 的响应引用 `UserPage`，其中 `Items.items` 指向 `#/components/schemas/User`。对比 `POST /users/preview`，两个接口复用同一响应模型。
 
-执行 `gbl run .` 后打开 [Swagger UI](http://127.0.0.1:9824/swagger)，选择 **Try it out**，或在另一个 Bash 终端执行以下请求。
+保存导入和配置后，在模块目录整理并校验依赖，最后在入口目录启动。
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+打开 [Swagger UI](http://127.0.0.1:9824/swagger)，选择 **Try it out**，或在另一个 Bash 终端执行以下请求。
 
 ```bash
 curl -fsS http://127.0.0.1:9824/openapi.json

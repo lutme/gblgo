@@ -1,8 +1,23 @@
 # Swagger UI and OpenAPI
 
-The [complete example](https://github.com/gblgo/examples/tree/main/microservices/swagger) imports `github.com/gblgo/contrib/swagger`. The CLI extracts routes and documentation annotations. At startup the adapter generates OpenAPI 3.0.3 from signatures and field tags. Swagger UI scripts and styles ship in the binary. Use matching CLI, GBL and adapter versions. Rebuild or run again after editing annotations.
+The CLI extracts routes and documentation annotations. At startup the adapter generates OpenAPI 3.0.3 from signatures and field tags. The binary includes Swagger UI scripts and styles. Rebuild or restart through the CLI after editing annotations.
+
+## Add to your project
+
+Use Go 1.27+ and [GBL CLI v0.2.1](/docs/cli). Run these commands beside your application’s `go.mod`. For a new project, [initialize the module](/docs/dependencies) first.
+
+```bash
+go get github.com/gblgo/gbl@v0.2.0
+go get github.com/gblgo/contrib/swagger@v0.2.0
+```
+
+Import `_ "github.com/gblgo/contrib/swagger"` in the entry package and enable `gbl.swagger.enabled`. Existing routes produce a spec without a separate generator or manual UI routes. Start with the configuration in the complete example and then add field and operation descriptions.
+
+In an existing application merge the imports and routes into your entry package, keep one `gbl.Run()` and merge the settings under the existing `gbl` key in `application.yaml`.
 
 ## Six optional annotations
+
+All six annotations follow the [route handler export rules](/docs/annotations). Use `getUser` in `main` or export it as `GetUser` in a subpackage. `@Hidden` hides the route from the documentation only. The CLI still registers and checks the handler. Parameter names such as `id` can stay lowercase. Export request and response fields for binding and documentation. Adding `doc` or `example` cannot expose a private field.
 
 Put these line comments in the same block as the handler's `@Get`, `@Post` or other route. A route alone still generates basic documentation.
 
@@ -25,7 +40,7 @@ Numeric and boolean examples keep their types. Strings preserve leading zeros. U
 
 ## Complete example
 
-This English version uses the same handlers and routes as the [official example](/docs/examples). To see the English descriptions in Swagger UI, use the code below as `examples/microservices/swagger/main.go` in a local copy and rebuild with the CLI.
+For a new service, save the code below as `main.go`. The [official example](https://github.com/gblgo/examples/tree/main/microservices/swagger) provides the same routes.
 
 ```go
 package main
@@ -131,7 +146,15 @@ The reservations follow the configuration. For example, setting `path` to `/docs
 
 Open `/openapi.json` in the [Swagger example](https://github.com/gblgo/examples/tree/main/microservices/swagger). The response for `GET /users` references `UserPage`, whose `Items.items` points to `#/components/schemas/User`. Compare it with `POST /users/preview`, which uses the same response model.
 
-Run `gbl run .` and open [Swagger UI](http://127.0.0.1:9824/swagger). Select **Try it out** or send these requests from a second Bash terminal.
+After saving the imports and configuration, tidy and verify the module, then start from the entry directory.
+
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+Open [Swagger UI](http://127.0.0.1:9824/swagger). Select **Try it out** or send these requests from a second Bash terminal.
 
 ```bash
 curl -fsS http://127.0.0.1:9824/openapi.json
