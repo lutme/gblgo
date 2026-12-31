@@ -2,6 +2,8 @@
 
 The [examples repository](https://github.com/gblgo/examples/tree/main/microservices) contains single applications and multi-service projects. The first column below opens the source and README. The second opens the corresponding guide.
 
+Adding an integration to an existing service? See [Add dependencies to a project](/docs/dependencies) for install commands, Go imports and YAML switches.
+
 ## Run your first service
 
 Use Go 1.27 or later, Git and the [GBL CLI](/docs/cli). Clone just the `examples` repository. Go resolves published dependencies from each example's `go.mod`. Start with the logging example, which runs without external services.

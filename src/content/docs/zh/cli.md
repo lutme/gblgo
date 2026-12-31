@@ -2,6 +2,8 @@
 
 GBL CLI 是独立的开发工具。它扫描活动源码中的注解，生成路由注册表，通过 overlay 交给 Go 工具构建。应用模块引入 `github.com/gblgo/gbl` 即可，部署时无需 CLI。
 
+已有项目要接入组件？参阅[在项目中添加依赖](/docs/dependencies)，查找安装命令、Go 导入和对应的 YAML 开关。
+
 ## 安装独立 CLI
 
 先确认 `go version` 显示 Go **1.27 或更高版本**。安装 CLI 后，用它运行和构建项目。应用使用的框架和插件由项目的 `go.mod` 管理。
@@ -330,6 +332,11 @@ CLI run / test / build 的生成文件与 manifest 使用独立的 checkout 外�
 
 | 现象 | 检查 |
 |---|---|
+| `export handler forwardId so main can reference it` | 子包里的路由、`@BeforeRequest` 和 `@Consumer` 都会触发此检查。将示例钩子改为 `ForwardId`，保留包级函数形式。见[注解与导出规则](/docs/annotations) |
+| `export client variable users so main can bind it` | 将子包里的接收变量改为 `var Users userClient`，同步更新使用处。接口名可以小写 |
+| `@Client requires explicit methods accessible from main` | 逐个声明接口方法，避免嵌入接口。将子包里的 `getUser` 改为 `GetUser` |
+| `export type user so main can reference it` | 检查客户端方法的参数与返回类型，把子包中声明的 `user` 改为 `User`，并同步修改 `*User`、`[]User` 等引用 |
+| `has multiple target variables` 或 `declare one uninitialized variable` | 每个 `@Client` 接口都要在同一文件中声明且只声明一个显式指定接口类型、未初始化的包级接收变量。见[子包示例](/docs/microservices) |
 | `no Go files in ...` | 先创建包含 `package main` 和 `func main()` 的 Go 文件，并从入口所在目录执行 init；init 不生成应用源码 |
 | `run init in the application's main package` | 当前目录是库包而不是 main 包；进入应用入口目录 |
 | 安装 CLI 失败 | 检查 `go version`、模块代理和安装目录权限。应用模块只需依赖框架 |

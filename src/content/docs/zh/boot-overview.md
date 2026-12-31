@@ -2,11 +2,14 @@
 
 GBL Boot 负责加载配置和装配组件。应用仍然通过 `gbl.Run()` 启动，HTTP 服务、信号处理和关闭流程由 GBL 核心管理。只使用核心时，可以直接调用 `gbl.SetConfig`，无需安装 Boot。
 
+已有项目要接入组件？参阅[在项目中添加依赖](/docs/dependencies)，查找安装命令、Go 导入和对应的 YAML 开关。
+
 ## 给现有应用加上 Boot
 
 先[安装 CLI](/docs/cli)，再到包含 `go.mod` 的应用目录安装 Boot。Boot 是独立模块，版本可以和核心分别指定。
 
 ```bash
+go get github.com/gblgo/gbl@v0.2.0
 go get github.com/gblgo/gbl/boot@v0.2.0
 ```
 
@@ -41,7 +44,13 @@ gbl:
     timeout: 10s
 ```
 
-执行 `gbl run`，再从另一个终端验证端口和路由。响应正文为 `pong`。
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+在另一个终端验证端口和路由，响应正文为 `pong`。
 
 ```bash
 curl http://localhost:9821/ping

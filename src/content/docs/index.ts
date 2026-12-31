@@ -27,13 +27,14 @@ export const areas: DocArea[] = [
   {
     id: 'core',
     title: label('GBL 核心', 'GBL Core'),
-    description: label('声明路由与绑定参数，使用中间件处理请求。', 'Routing, parameter binding, middleware and responses.'),
+    description: label('用注解声明路由，用普通 Go 函数处理请求。', 'Declare routes with annotations and handle requests with Go functions.'),
     groups: [
       {
         title: label('快速起步', 'Essentials'),
         sections: [
           section('introduction', '简介', 'Introduction'),
           section('getting-started', '快速上手', 'Getting Started'),
+          section('dependencies', '在项目中添加依赖', 'Add Dependencies to a Project'),
           section('annotations', '注解路由与扫描', 'Annotated Routes & Scanning'),
         ],
       },

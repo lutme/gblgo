@@ -1,8 +1,14 @@
 # Introduction
 
-**GBL** is a Web framework built entirely on the Go standard library. Applications declare routes with annotations on ordinary package functions; the CLI generates their registration table at build time, and GBL binds request inputs from handler signatures and writes results as text or JSON.
+**GBL is an annotation-driven and function-oriented HTTP framework for Go.** Its core uses only the Go standard library.
+
+Place `@Get("/hello")` above a regular package-level Go function to declare the HTTP method and path. The GBL CLI scans these annotations at build time and generates the route table.
+
+Write your business logic in the function body. GBL binds request data to the function parameters and uses the return type to write the response as text or JSON.
 
 These docs describe the current framework source and require **Go 1.27 or later**. Do not copy older examples using `Configure`, `Compress`, `Context.Request`, `Abort()`, or `Aborted()` into a current application. See [API Reference](/docs/api-reference) for current entry points and migration differences.
+
+Adding an integration to an existing service? See [Add dependencies to a project](/docs/dependencies) for install commands, Go imports and YAML switches.
 
 ## Your first service
 

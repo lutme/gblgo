@@ -2,6 +2,8 @@
 
 Start a service with one annotated HTTP route, then learn how to handle query parameters, path parameters, JSON and middleware.
 
+Adding an integration to an existing service? See [Add dependencies to a project](/docs/dependencies) for install commands, Go imports and YAML switches.
+
 ## Install the CLI
 
 Use **Go 1.27 or later**. This example uses GBL core `v0.2.0` and CLI `v0.2.1`. Run these commands to install or update the CLI.

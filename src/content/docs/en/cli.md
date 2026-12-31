@@ -2,6 +2,8 @@
 
 The standalone GBL CLI scans active source files and supplies a generated route table to Go with a build overlay. The application module needs only `github.com/gblgo/gbl`. Deployed binaries run without the CLI.
 
+Adding an integration to an existing service? See [Add dependencies to a project](/docs/dependencies) for install commands, Go imports and YAML switches.
+
 ## Install the CLI
 
 Check that `go version` reports **Go 1.27 or later**. Install the CLI to run and build projects. Each application's `go.mod` manages its framework and plugin dependencies.
@@ -330,6 +332,11 @@ The next `prepare` / `prepare-test`, debug preparation (including IDE pre-launch
 
 | Symptom | Check |
 |---|---|
+| `export handler forwardId so main can reference it` | This check covers subpackage routes, `@BeforeRequest` and `@Consumer`. Rename the hook to `ForwardId` and keep it a package function. See [annotation export rules](/docs/annotations) |
+| `export client variable users so main can bind it` | Use `var Users userClient` in the subpackage and update callers. The interface name can stay private |
+| `@Client requires explicit methods accessible from main` | Declare each method explicitly. Avoid interface embedding. Rename a subpackage method such as `getUser` to `GetUser` |
+| `export type user so main can reference it` | Check client parameter and return types. Export the subpackage type as `User` and update references including `*User` and `[]User` |
+| `has multiple target variables` or `declare one uninitialized variable` | Declare exactly one uninitialized package variable explicitly typed as the `@Client` interface in the same file. See the [subpackage example](/docs/microservices) |
 | `no Go files in ...` | Create a Go file containing package main and func main(), then run init from that directory; init does not generate application source |
 | `run init in the application's main package` | The current directory is a library package; enter the application entry directory |
 | CLI installation fails | Check `go version`, module proxy access and permissions on the installation directory |

@@ -2,11 +2,14 @@
 
 GBL Boot loads configuration and wires components. Applications still start with `gbl.Run()`. The core manages HTTP, signals and shutdown. Applications that use only the core can call `gbl.SetConfig` directly.
 
+Adding an integration to an existing service? See [Add dependencies to a project](/docs/dependencies) for install commands, Go imports and YAML switches.
+
 ## Add Boot to an application
 
 [Install the CLI](/docs/cli), then add Boot in the application directory containing `go.mod`. Boot is a separate module that you can version independently of the core.
 
 ```bash
+go get github.com/gblgo/gbl@v0.2.0
 go get github.com/gblgo/gbl/boot@v0.2.0
 ```
 
@@ -41,7 +44,13 @@ gbl:
     timeout: 10s
 ```
 
-Run `gbl run`. In a second terminal, verify the port and route. The response body should be `pong`.
+```bash
+go mod tidy
+go mod verify
+gbl run .
+```
+
+In another terminal verify the port and route. Expect `pong`.
 
 ```bash
 curl http://localhost:9821/ping

@@ -2,6 +2,8 @@
 
 [示例仓库](https://github.com/gblgo/examples/tree/main/microservices)包含可独立启动的应用和多服务项目。表中第一列打开示例源码和 README，第二列打开对应的使用指南。
 
+已有项目要接入组件？参阅[在项目中添加依赖](/docs/dependencies)，查找安装命令、Go 导入和对应的 YAML 开关。
+
 ## 先跑通一个服务
 
 只需 Go 1.27 或更高版本、Git 和 [GBL CLI](/docs/cli)。普通用户只克隆 `examples` 仓库，Go 会按各示例的 `go.mod` 下载已发布的依赖。先用日志示例验证安装，它不依赖外部服务。
